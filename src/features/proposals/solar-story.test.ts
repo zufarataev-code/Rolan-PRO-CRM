@@ -120,3 +120,23 @@ test("solar PDF gives the photo benefits and the text benefits their own Letter 
   const benefitPages = deck.match(/<h2>\{t\(story\.benefitText\.title\)\}<\/h2>/g) || [];
   assert.equal(benefitPages.length, 2);
 });
+
+test("the КП dates are Los Angeles dates, also when the server is already on the next UTC day", async () => {
+  const React = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  (globalThis as any).React = React;
+  const { ClientProposalView } = await import("../../components/client-proposal-view");
+  const zone = process.env.TZ;
+  process.env.TZ = "UTC";
+  try {
+    const markup = renderToStaticMarkup(React.createElement(ClientProposalView as any, { initialProposal: {
+      status: "sent", items: [{ proposal_item_id: "a", client_selected: true, title_en: "Solar Window Film", line_price: 630, quantity: 42, unit_label: "sq ft" }],
+      created_at: "2026-12-22T00:12:00.000Z", valid_through: "2027-01-21T00:12:00.000Z",
+    } }));
+    assert.match(markup, /December 21, 2026/);
+    assert.match(markup, /January 20, 2027/);
+    assert.doesNotMatch(markup, /December 22, 2026|January 21, 2027/);
+  } finally {
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+  }
+});

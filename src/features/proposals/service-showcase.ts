@@ -331,6 +331,14 @@ export const SMART_SCHEMES: Array<{ code: SmartSchemeCode; mode: SmartControlMod
   { code: "D", mode: "multi", control: "wifi", unit: L("One unit, several zones", "Один блок, несколько зон"), switchName: L("Wi-Fi switch", "Wi-Fi выключатель") },
 ];
 
+/** Чем управляет помещение без выключателя в КП: пульт идёт в комплекте с блоком питания. */
+export const SMART_REMOTE_ONLY = L("Remote control", "Пульт");
+
+/** Схемы для подписи под чертежами; без выключателя в КП их две, и обе с пультом. */
+export function smartSchemesFor(wallSwitch: boolean) {
+  return wallSwitch ? SMART_SCHEMES : SMART_SCHEMES.filter((scheme) => scheme.control === "wired").map((scheme) => ({ ...scheme, switchName: SMART_REMOTE_ONLY }));
+}
+
 export function smartSchemeCode(mode: SmartControlMode, control: SmartSwitch): SmartSchemeCode {
   return SMART_SCHEMES.find((scheme) => scheme.mode === mode && scheme.control === control)!.code;
 }
@@ -342,6 +350,8 @@ export type SmartRoomPlan = {
   glasses: SmartGlass[];
   mode: SmartControlMode;
   control: SmartSwitch;
+  /** Есть ли в КП выключатель на стену; без него помещением управляет только пульт. */
+  wallSwitch: boolean;
   code: SmartSchemeCode;
   /** Сколько зон управления: «группа» — одна, мультизона — по стеклу. */
   zones: number;
@@ -384,6 +394,19 @@ export function inferredSwitch(items: ItemLike[]): SmartSwitch {
     : "wired";
 }
 
+const WALL_SWITCH = /(wall|wi-?fi|smart|lutron|extra|additional)[\s-]*(mounted\s*)?(light\s*)?switch(es)?\b|выключател/i;
+
+/**
+ * В КП есть выключатель на стену (Owner, 2026-12-20: «один доп выключатель на стену к пульту (пульт идёт
+ * в комплекте с блоком)»). Строка из замера помечена ролью `switch`; добавленную руками узнаём по названию.
+ * Опция, которую клиент не отметил, не считается.
+ */
+export function hasWallSwitch(items: ItemLike[] | null | undefined): boolean {
+  return (Array.isArray(items) ? items : []).some((item) =>
+    item?.client_selected !== false
+    && (item?.dynamic_fields?.smart_role === "switch" || [item?.title_en, item?.title_ru, item?.title].some((title) => WALL_SWITCH.test(String(title ?? "")))));
+}
+
 /**
  * План смарт-проекта по помещениям: стёкла из замера, схема и блок.
  *
@@ -391,12 +414,15 @@ export function inferredSwitch(items: ItemLike[]): SmartSwitch {
  * `window.smart.control` — их пишет прежняя CRM при публикации КП), а у
  * старых КП без них — по позициям: «Multi-Zone Power Supply» значит
  * мультизону, Wi-Fi/Lutron/голосовое управление — Wi-Fi выключатель.
+ * Без строки выключателя в КП (`hasWallSwitch`) помещением управляет пульт из комплекта блока:
+ * остаётся буква по блоку, A или C, а выключателя, приложения и голоса на чертеже нет.
  */
 export function smartRoomPlans(items: ItemLike[]): SmartRoomPlan[] {
   const list = Array.isArray(items) ? items : [];
   const smartItems = list.filter((item) => proposalItemDirection(item) === "smart");
   const fallbackMode = inferredMode(smartItems);
   const fallbackSwitch = inferredSwitch(smartItems);
+  const wallSwitch = hasWallSwitch(list);
   const rooms = new Map<string, { glasses: Array<Omit<SmartGlass, "code">>; modes: string[]; controls: string[]; models: string[] }>();
 
   for (const item of smartItems) {
@@ -437,7 +463,8 @@ export function smartRoomPlans(items: ItemLike[]): SmartRoomPlan[] {
 
   return [...rooms.entries()].map(([room, entry]) => {
     const mode: SmartControlMode = entry.modes.length ? (entry.modes.includes("multi") ? "multi" : "group") : fallbackMode;
-    const control: SmartSwitch = entry.controls.length ? (entry.controls.includes("wifi") ? "wifi" : "wired") : fallbackSwitch;
+    const measured: SmartSwitch = entry.controls.length ? (entry.controls.includes("wifi") ? "wifi" : "wired") : fallbackSwitch;
+    const control: SmartSwitch = wallSwitch ? measured : "wired";
     const glasses = entry.glasses.map((glass, index) => ({ ...glass, code: `Z${mode === "multi" ? index + 1 : 1}` }));
     const sqft = glasses.reduce((sum, glass) => sum + glass.sqft, 0);
     const loadW = sqft * SQFT_TO_M2 * SMART_STANDARD.wattsPerSquareMetre;
@@ -452,6 +479,7 @@ export function smartRoomPlans(items: ItemLike[]): SmartRoomPlan[] {
       glasses,
       mode,
       control,
+      wallSwitch,
       code: smartSchemeCode(mode, control),
       zones: mode === "multi" ? glasses.length : 1,
       sqft,
@@ -501,7 +529,7 @@ export function smartDrawingSvg(plan: SmartRoomPlan, options: { project?: string
   const count = glasses.length;
   const out: string[] = [];
   const text = (x: number, y: number, value: string, cls: string, extra = "") => out.push(`<text x="${x}" y="${y}" class="${cls}" ${extra}>${value}</text>`);
-  const scheme = SMART_SCHEMES.find((candidate) => candidate.code === plan.code)!;
+  const scheme = smartSchemesFor(plan.wallSwitch).find((candidate) => candidate.code === plan.code)!;
   const schemeName = `${localized(scheme.unit, options.language ?? "en")} · ${localized(scheme.switchName, options.language ?? "en")}`;
 
   out.push(`<svg viewBox="0 0 1000 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escapeXml(`${ru ? "Чертёж смарт-стекла" : "Smart glass drawing"} ${plan.room}`)}">
@@ -575,8 +603,10 @@ export function smartDrawingSvg(plan: SmartRoomPlan, options: { project?: string
   text(250, 516, plan.unitW ? `${plan.unitW} W` : (ru ? "расчёт инженера" : "engineering"), "tz", 'text-anchor="middle" style="font-size:15px"');
   text(250, 534, `out ${SMART_STANDARD.outputVolts}V AC`, "tz", 'text-anchor="middle" style="font-weight:500"');
   text(178, 527, "IN", "tz", 'style="font-size:9px"');
-  out.push(`<rect x="236" y="578" width="28" height="12" rx="2" fill="${C.offWhite}" stroke="${C.emerald}"/>`);
-  text(250, 572, "SW", "tz", 'text-anchor="middle" style="font-size:9px"');
+  if (plan.wallSwitch) {
+    out.push(`<rect x="236" y="578" width="28" height="12" rx="2" fill="${C.offWhite}" stroke="${C.emerald}"/>`);
+    text(250, 572, "SW", "tz", 'text-anchor="middle" style="font-size:9px"');
+  }
   const wifi = plan.control === "wifi";
   if (wifi) out.push(`<path d="M300 482 a14 14 0 0 1 20 0 M304 487 a8 8 0 0 1 12 0" stroke="${C.mint}" stroke-width="2" fill="none"/><circle cx="310" cy="492" r="2" fill="${C.mint}"/>`);
 
@@ -601,14 +631,23 @@ export function smartDrawingSvg(plan: SmartRoomPlan, options: { project?: string
   text(452, 690, plan.mode === "multi"
     ? (ru ? "У каждой зоны свой кабель от блока." : "Each zone has its own cable from the unit.")
     : (ru ? "Все стёкла помещения включаются вместе." : "All glass in the room switches together."), "ts");
-  out.push(`<rect x="222" y="632" width="56" height="50" rx="8" fill="${C.offWhite}" stroke="${C.emerald}" stroke-width="1.6"/>`);
-  if (wifi) {
+  const switchBox = `<rect x="222" y="632" width="56" height="50" rx="8" fill="${C.offWhite}" stroke="${C.emerald}" stroke-width="1.6"/>`;
+  if (!plan.wallSwitch) {
+    // Пульт: кнопка питания и три клавиши, связь с блоком по радио (пунктир).
+    out.push(`<rect x="235" y="620" width="30" height="66" rx="9" fill="${C.emerald}"/><circle cx="250" cy="635" r="6" fill="${C.offWhite}"/><path d="M243 652 H257 M243 662 H257 M243 672 H257" stroke="${C.mint}" stroke-width="4" stroke-linecap="round"/>`);
+    out.push(`<path d="M250 614 V590" stroke="${C.mid}" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>`);
+    text(290, 650, ru ? "Пульт" : "Remote control", "tb");
+    text(290, 666, ru ? "в комплекте с блоком" : "comes with the power unit", "ts");
+    text(290, 681, ru ? "без проводов к блоку" : "no wires to the unit", "ts");
+  } else if (wifi) {
+    out.push(switchBox);
     out.push(`<path d="M236 664 a20 20 0 0 1 28 0 M241 670 a13 13 0 0 1 18 0" stroke="${C.emerald}" stroke-width="2" fill="none"/><circle cx="250" cy="675" r="2.5" fill="${C.emerald}"/><rect x="238" y="641" width="24" height="12" rx="3" fill="${C.emerald}"/>`);
     out.push(`<path d="M262 630 L300 590" stroke="${C.mid}" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>`);
     text(290, 650, ru ? "Wi-Fi выключатель / Lutron" : "Wi-Fi switch / Lutron", "tb");
     text(290, 666, ru ? "приложение · Alexa · Google · Apple" : "app · Alexa · Google · Apple", "ts");
     text(290, 681, ru ? "без проводов к блоку" : "no wires to the unit", "ts");
   } else {
+    out.push(switchBox);
     out.push(`<rect x="240" y="640" width="20" height="34" rx="4" fill="${C.emerald}"/><path d="M244 640 V590 M256 640 V590" stroke="${C.ink}" stroke-width="1.6"/>`);
     text(290, 650, ru ? "Настенный выключатель" : "Wall switch", "tb");
     text(290, 666, ru ? "2 провода к клеммам SW" : "2 wires to SW terminals", "ts");
@@ -630,7 +669,7 @@ export function smartDrawingSvg(plan: SmartRoomPlan, options: { project?: string
     [ru ? "Стёкла" : "Glass", ru ? `${count} шт.` : `${count} piece${count === 1 ? "" : "s"}`],
     [ru ? "Площадь плёнки" : "Film area", `${oneDecimal(plan.sqft)} sq ft`],
     [ru ? "Блок питания" : "Power unit", unit],
-    [ru ? "Управление" : "Control", wifi ? (ru ? "Wi-Fi, приложение, голос" : "Wi-Fi switch, app, voice") : (ru ? "Настенный выключатель + пульт" : "Wired wall switch + remote")],
+    [ru ? "Управление" : "Control", !plan.wallSwitch ? localized(SMART_REMOTE_ONLY, options.language ?? "en") : wifi ? (ru ? "Wi-Fi, приложение, голос" : "Wi-Fi switch, app, voice") : (ru ? "Настенный выключатель + пульт" : "Wired wall switch + remote")],
     [ru ? "Дата" : "Date", escapeXml(options.date ?? "")],
   ];
   rows.forEach(([label, value], index) => {

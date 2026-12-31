@@ -43,8 +43,8 @@ async function main() {
   let browser: any;
   try {
     dealId = (await db.deal.create({data: {title: 'Smart film', client_id: client.client_id, pipeline_status_id: status.pipeline_status_id}})).deal_id;
-    const publish = async (withSwitch: boolean) => {
-      const token = `e2e-smart-scheme-${withSwitch ? 'switch' : 'remote'}-${tag}`;
+    const publish = async (withSwitch: boolean, hideSizes = true) => {
+      const token = `e2e-smart-${hideSizes ? 'scheme' : 'drawing'}-${withSwitch ? 'switch' : 'remote'}-${tag}`;
       const line = (title: string, price: number, sort_order: number, extra: object = {}) =>
         ({service_type_id: service.service_type_id, title_en: title, title_ru: title, line_price: price, unit_label: 'service', sort_order, ...extra});
       const lines = [
@@ -58,7 +58,7 @@ async function main() {
       const total = lines.reduce((sum, item) => sum + item.line_price, 0);
       await db.proposal.create({data: {
         deal_id: dealId, client_id: client.client_id, created_by: owner.user_id, title: 'Smart film', status: 'sent', access_token: token,
-        hide_sizes: true, subtotal_amount: total, selected_total_amount: total, total_with_tax: total, sent_at: new Date(),
+        hide_sizes: hideSizes, subtotal_amount: total, selected_total_amount: total, total_with_tax: total, sent_at: new Date(),
         expires_at: new Date(Date.now() + 30 * 86400000), proposal_items: {create: lines},
       }});
       return token;
@@ -124,7 +124,35 @@ async function main() {
         await context.close();
       }
     }
-    console.log('Smart scheme: computer, phone and PDF, with and without the wall switch — OK');
+    // The detailed drawing (sizes open) follows the same rule: no switch line, no switch, no voice.
+    for (const withSwitch of [false, true]) {
+      const token = await publish(withSwitch, false);
+      for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
+        const label = `drawing-${withSwitch ? 'with' : 'without'}-switch-${viewport.width}`;
+        const context = await browser.newContext({viewport, timezoneId: 'America/Los_Angeles', ...(viewport.width < 500 ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
+        await context.addInitScript('window.__name = window.__name || ((fn) => fn);');
+        const page = await context.newPage();
+        const errors: string[] = [];
+        page.on('pageerror', (error: Error) => errors.push(error.message));
+        await page.goto(`${base}/proposal/${token}`, {waitUntil: 'networkidle'});
+        await page.locator('.sps-techcta button').click();
+        const sheet = page.locator('.sps-sheet.is-open');
+        const drawing = sheet.locator('.pss-drawing').first();
+        await drawing.waitFor({state: 'visible'});
+        const text = `${await sheet.locator('.pss-specs').innerText()} ${(await sheet.locator('.pss-drawing svg, .pss-schemes').allTextContents()).join(' ')}`;
+        assert.ok(text.includes('101'), `${label}: the sizes are on the detailed drawing`);
+        assert.equal(/wall switch|wi-fi|lutron|alexa|voice/i.test(text), withSwitch, `${label}: wall switch and voice`);
+        assert.equal(await sheet.locator('.pss-schemes > div').count(), withSwitch ? 4 : 2, `${label}: schemes under the drawing`);
+        await drawing.scrollIntoViewIfNeeded();
+        await shot(drawing, label);
+        const legend = sheet.locator('.pss-schemes');
+        await legend.scrollIntoViewIfNeeded();
+        await shot(legend, `${label}-legend`);
+        assert.deepEqual(errors, [], `${label}: page errors`);
+        await context.close();
+      }
+    }
+    console.log('Smart scheme: computer, phone and PDF, with and without the wall switch, general and detailed — OK');
   } catch (error) {
     if (browser) {
       const page = browser.contexts()[0]?.pages()[0];
