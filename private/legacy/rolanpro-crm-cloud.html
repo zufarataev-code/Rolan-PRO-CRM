@@ -37328,12 +37328,22 @@ function filmFoldedPickerHtml({ oid, key, film, note = '', emptyText = 'не в�
 }
 /** Services of the direction that keep another film than the project's: said in the bar, never silent. */
 function projectFilmServiceNotes(o, scope, projectId) {
-  return projectFilmOfferings(o, scope).map(offering => {
+  const notes = projectFilmOfferings(o, scope).map(offering => {
     const film = getCatalogItem(projectOfferingCatalogId(o, offering.id));
     if (film && film.id !== projectId) return `${offering.name}: ${catalogShortLabel(film)}`;
     if (!film && projectId && !projectFilmFits(scope, offering.id, getCatalogItem(projectId))) return `${offering.name}: эта плёнка к услуге не привязана`;
     return '';
   }).filter(Boolean);
+  // Historical services store their film on the active line, not offeringCatalogIds.
+  // Report it without changing the project-wide default or overwriting a manual selection.
+  for (const line of projectActiveQuickLines(o)) {
+    if (line.serviceType !== scope || !projectLineUsesFilm(line) || serviceOfferingNoFilm(serviceOffering(line.offeringId))) continue;
+    const film = getCatalogItem(line.catalogId);
+    const name = line.label || serviceOffering(line.offeringId)?.name || 'Услуга';
+    if (film && film.id !== projectId) notes.push(`${name}: ${catalogShortLabel(film)}`);
+    else if (!film && line.manualFilmName) notes.push(`${name}: ${line.manualFilmName}`);
+  }
+  return [...new Set(notes)];
 }
 function projectFilmBarHtml(o, scopes, editable = true, steps = false) {
   const list = (Array.isArray(scopes) ? scopes : [scopes]).filter(Boolean);
@@ -37348,7 +37358,7 @@ function projectFilmBarHtml(o, scopes, editable = true, steps = false) {
     const draft = projectFilmDraft(o.id, scope, selected);
     const notes = projectFilmServiceNotes(o, scope, selectedId);
     return `<div class="project-film-pick"><span>Плёнка на весь проект${list.length > 1 ? ` · ${academyEsc(title)}` : ''}</span>
-      ${filmFoldedPickerHtml({ oid: o.id, key: scope, film: selected, editable, steps, direct: !notes.length, emptyText: !selected && notes.length > 1 ? 'у услуг разные плёнки' : 'не выбрана', picker: () => filmBrandPickerHtml(films, selectedId, draft, {
+      ${filmFoldedPickerHtml({ oid: o.id, key: scope, film: selected, editable, steps, direct: !notes.length, emptyText: !selected && notes.length ? (notes.length > 1 ? 'у услуг разные плёнки' : 'выбрана в услуге') : 'не выбрана', picker: () => filmBrandPickerHtml(films, selectedId, draft, {
         category: `projectSetFilmDraft('${o.id}','${scope}','category'`,
         brand: `projectSetFilmDraft('${o.id}','${scope}','brand'`,
         query: `projectSetFilmDraft('${o.id}','${scope}','query',this.value)`,

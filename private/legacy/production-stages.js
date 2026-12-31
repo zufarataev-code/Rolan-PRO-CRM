@@ -10528,7 +10528,7 @@ function renderHistoryEntryCard(o) {
       // Owner, 2026-12-17: a new service has no direction until the manager picks one (it used to show «Смарт»).
       const offerings = row.serviceType ? serviceOfferingsFor(serviceOfferingDirection(row.serviceType), { includeId: row.offeringId }) : [];
       return `<div class="hist-svc" data-hist-row="${academyEsc(row.id)}">
-      <div class="hist-svc-head"><b>Услуга ${index + 1}</b><span class="hist-pill man">без размеров</span></div>
+      <div class="hist-svc-head"><b>Услуга ${index + 1}</b>${historyMeasuresComplete(row.measures) ? `<span class="hist-pill ok">по размерам · ${historyMeasureCount(row.measures)} ${historyWindowsWord(historyMeasureCount(row.measures))}</span>` : `<span class="hist-pill man">${row.measures.length ? 'уточните размеры' : 'без размеров'}</span>`}</div>
       <div class="hist-g2">
         <label class="hist-f">Направление<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','serviceType',this.value)">${row.serviceType ? '' : '<option value="" selected disabled>— выберите направление —</option>'}${filmDirections().map(service => `<option value="${service.id}" ${row.serviceType === service.id ? 'selected' : ''}>${academyEsc(service.title)}</option>`).join('')}</select></label>
         <label class="hist-f">Услуга<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','offeringId',this.value)"><option value="">${row.serviceType ? '— выберите —' : 'сначала направление'}</option>${offerings.map(offering => `<option value="${offering.id}" ${offering.id === row.offeringId ? 'selected' : ''}>${academyEsc(offering.name)}</option>`).join('')}</select></label>
@@ -10615,6 +10615,7 @@ function renderHistoryEntryCard(o) {
     <section class="hist-sec">
       <h4><span class="hist-num">3</span>Услуги</h4>
       ${typeof claimProjectBarHtml === 'function' ? claimProjectBarHtml(o) : ''}
+      ${editable && typeof claimCanManage === 'function' && claimCanManage() ? `<div class="hist-add-row"><button type="button" class="hist-add" data-hist-add-claim onclick="claimOpenCreate('${o.id}',true)">+ Рекламация</button></div>` : ''}
       ${typeof projectFilmBarHtml === 'function' ? projectFilmBarHtml(o, projectFilmScopes(o), editable) : ''}
       ${projectCrew}
       ${rows.length ? rows.map(serviceBlock).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу ниже или внесите размеры.</div>'}
