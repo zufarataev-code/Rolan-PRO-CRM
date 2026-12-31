@@ -817,6 +817,76 @@ html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installe
   -webkit-text-fill-color: #002e32 !important;
   border-color: #b9d3c7 !important;
 }
+/* Light theme: the installer order is a pale emerald sheet. Dark cards stay in the dark theme only. */
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.order-clean-stage, .order-action-card, .order-clean-shell .card, [data-installer-services] .bg-white, .order-clean-topbar) {
+  background: #e7f6ef !important;
+  background-image: none !important;
+  color: #002e32 !important;
+  border: 1px solid #8fd0b4 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.order-action-title, .order-action-sub, .order-clean-stage-sub, .order-clean-stage .text-xs, .order-clean-topbar, .order-clean-topbar *) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .order-clean-stage-title {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.status-badge, .tag, .order-clean-topbar .tag, .card .bg-emerald-50, .card .bg-emerald-50 *) {
+  background: #d2e3da !important;
+  background-image: none !important;
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+  border-color: #8fd0b4 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer [data-installer-services] :is(b, span, .text-gray-500, .text-xs),
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .card :is(.text-gray-600, .text-sm, a) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .card .installer-payout,
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .card .installer-payout .installer-payout-value,
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .card .installer-payout b {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .installer-pay-breakdown,
+html:not([data-rp-crm-theme="emerald"]) body .installer-pay-breakdown * {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #8fd0b4 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .modal-content:has(.tech-sheet),
+html:not([data-rp-crm-theme="emerald"]) body .modal-content:has(.cut-sheet),
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .tech-sheet,
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .cut-sheet {
+  background: #e7f6ef !important;
+  color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .tech-sheet :is(h1, h2, h3, p, b, div, span),
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .cut-sheet :is(h1, h2, h3, p, b, div, span):not(.cut-continuous-piece):not(.cut-continuous-piece *) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .modal-content:has(.tech-sheet) .measure-head,
+html:not([data-rp-crm-theme="emerald"]) body .modal-content:has(.cut-sheet) .measure-head,
+html:not([data-rp-crm-theme="emerald"]) body .modal-content:has(.tech-sheet) .measure-head *,
+html:not([data-rp-crm-theme="emerald"]) body .modal-content:has(.cut-sheet) .measure-head * {
+  background: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .tech-window,
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .tech-sheet .bg-slate-50,
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .cut-roll-run,
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .cut-sheet-help,
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .cut-continuous-scale {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #8fd0b4 !important;
+}
 #rolanpro-cloud-status {
   background: #0d2821 !important;
   color: #F4FFF9 !important;

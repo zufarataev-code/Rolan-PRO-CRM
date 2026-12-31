@@ -47,14 +47,17 @@ const MORE_LIGHT_BOXES = [
   '.modal-content [style*="background:#EEF2F8" i]', '.modal-content [style*="background: #EEF2F8" i]',
 ];
 
-/** Dark in both themes: their own rules paint them so. */
+/** Dark in both themes: their own rules paint them so. Photo banners keep a dark scrim. */
 const ALWAYS_DARK = [
   ".rates-hero", ".ops-hero", ".rp-cashier-crumb.current",
-  ".hist-num", ".modal-content.workspace-modal:has(#client-contact-phone)",
-  ".modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea)",
+  ".hist-num",
   ".order-workspace-modal:has(.client-passport) .order-workspace-modal-head",
   ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
-  // Extra payments to installers: the panel, its window and the «Из чего сумма» list.
+];
+/** Dark in the dark theme only. In the light theme these boxes are pale, so the default dark ink holds. */
+const DARK_ONLY_IN_EMERALD = [
+  ".modal-content.workspace-modal:has(#client-contact-phone)",
+  ".modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea)",
   ".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown",
 ];
 
@@ -85,8 +88,11 @@ ${EMERALD} :where(.btn-ghost, .tag) { background: #145a4c !important; }
 /* One window or room opened beside the list of sizes: its light boxes stand on the panel's own dark ground. */
 ${EMERALD} .mm-cs-panel :is(.manager-window-card, .manager-window-card-head, .manager-window-service-bar, .manager-room-focus-head, .manager-measure-services, .manager-size-placeholder) { ${LIGHT_INK} ${ALIASES} }
 ${ANY} :where(${ALWAYS_DARK.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
-/* Measurement v2 stays a dark emerald sheet in the light theme too. Its body and footer are light boxes, so they need light letters here. */
-${ANY} :where(.manager-measure-modal.mm-v2-on, .manager-measure-modal.mm-v2-on .manager-measure-body, .manager-measure-modal.mm-v2-on .manager-measure-footer) { ${LIGHT_INK} ${ALIASES} }
+${EMERALD} :where(${DARK_ONLY_IN_EMERALD.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
+/* Light theme: the extra-pay window keeps a dark emerald title strip with light letters. */
+${LIGHT} :where(.modal-content.installer-adjust-modal h3) { ${LIGHT_INK} ${ALIASES} }
+/* Measurement v2 is a dark emerald sheet in the dark theme. In the light theme the sheet is pale, so its letters stay dark. */
+${EMERALD} :where(.manager-measure-modal.mm-v2-on, .manager-measure-modal.mm-v2-on .manager-measure-body, .manager-measure-modal.mm-v2-on .manager-measure-footer) { ${LIGHT_INK} ${ALIASES} }
 /* Owner, 2026-12-26: the project overview is dark only in the dark theme. In the light theme its cards are white
    (living-glass.ts), so its letters take the dark ink of that theme, and its heading needs no plate. */
 ${EMERALD} :where(.rpc) { ${LIGHT_INK} ${ALIASES} }
@@ -112,12 +118,22 @@ ${EMERALD} :where(${FIELD})${NOT_DOCUMENT} {
   background-color: #0f3d30 !important;
   border-color: #8fd0b4 !important;
 }
-/* The window of an extra payment stays dark in both themes, and so do its fields.
+/* The extra-payment window is dark only in the dark theme. In the light theme its fields keep dark letters.
    The claim window is white in the light theme, so its fields keep the dark letters of that theme.
    The document exception stays here too: it adds weight, without it the general rule above wins. */
-${LIGHT} :where(.installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} }
+${EMERALD} :where(.installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} }
+${LIGHT} :where(.installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
 ${LIGHT} :where(.claim-dialog) :where(${FIELD})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
-${LIGHT} :where(.manager-measure-modal.mm-v2-on) :where(${FIELD})${NOT_DOCUMENT},
+${LIGHT} :where(.manager-measure-modal.mm-v2-on) :where(${FIELD})${NOT_DOCUMENT} {
+  ${DARK_INK} ${ALIASES}
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  background-color: #ffffff !important;
+  border-color: #8fd0b4 !important;
+}
+${LIGHT} :where(.manager-measure-modal.mm-v2-on) :where(.mm-property-pill.on, .mm-v2-pill.on, .mm-v2-chip.on, .mm-v2-tabs button.on, .mm-v2-add, .mm-v2-sticky-add, .mm-v2-film.is-ok, .mm-v2-badge.ok, .mm-v2-ready.ok, .mm-v2-waste.ok, .manager-measure-footer) {
+  ${LIGHT_INK} ${ALIASES}
+}
 ${EMERALD} :where(.manager-measure-modal.mm-v2-on) :where(${FIELD})${NOT_DOCUMENT} {
   ${LIGHT_INK} ${ALIASES}
   color: #f7fffb !important;

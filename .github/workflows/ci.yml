@@ -881,6 +881,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Light theme windows stay light, with readable letters
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+        run: node --import tsx e2e/light-theme-surfaces.browser.ts
+
+      - name: Light theme surface screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: light-theme-surfaces
+          path: test-results/light-theme-surfaces/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Every screen, window and chip is readable
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

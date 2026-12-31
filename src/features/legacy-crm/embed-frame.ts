@@ -170,14 +170,18 @@ html[data-rp-embed="1"] .claim-card :is(b, label, p, .claim-muted, .claim-check)
 }
 html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-card,
 html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-dialog {
-  background: #ffffff !important;
-  background-color: #ffffff !important;
-  color: #002e32 !important;
-  border-color: #d2e3da !important;
+  background: #e7f6ef !important;
+  background-color: #e7f6ef !important;
+  color: #004d4f !important;
+  border-color: #8fd0b4 !important;
 }
-html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-card :is(h3, b, label, p, .claim-muted, .claim-check, .claim-sla) {
-  color: #002e32 !important;
-  -webkit-text-fill-color: #002e32 !important;
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-card :is(h3, b, label, p, button, .btn-ghost, .claim-muted, .claim-check, .claim-sla) {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-card .btn-ghost {
+  background: #ffffff !important;
+  border: 1px solid #8fd0b4 !important;
 }
 @media (max-width: 767px) {
   html[data-rp-embed="1"] body,

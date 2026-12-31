@@ -1089,13 +1089,27 @@ html:has(.rp-crm-working-section.is-shown) body {
 }
 
 .rp-crm .crm-contractors-lead {
-  color: #e7f6ef !important;
-  -webkit-text-fill-color: #e7f6ef;
-  background: rgb(4 28 32 / .72);
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f;
+  background: #e7f6ef;
+  border: 1px solid #8fd0b4;
+  border-left: 4px solid #004d4f;
   border-radius: 6px;
   padding: 0.55rem 0.7rem;
 }
 .rp-crm .crm-contractors-hired {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32;
+  border-color: #8fd0b4 !important;
+  background: #d2e3da;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-contractors-lead {
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef;
+  background: rgb(4 28 32 / .72);
+  border-color: transparent;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-contractors-hired {
   color: #e7f6ef !important;
   -webkit-text-fill-color: #e7f6ef;
   border-color: #8fd0b4 !important;
@@ -1106,12 +1120,22 @@ html:has(.rp-crm-working-section.is-shown) body {
   min-height: 44px;
   padding: 0 16px;
   border-radius: 10px;
-  border: 1px solid rgb(143 208 180 / .55);
-  background: #0d2821;
-  color: #e8f5ef;
+  border: 1px solid #8fd0b4;
+  background: #e7f6ef;
+  color: #002e32;
   font-weight: 700;
 }
 .rp-crm .crm-team-tabs button.is-on {
+  background: #004d4f;
+  color: #f7f8f9;
+  border-color: #004d4f;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-team-tabs button {
+  border: 1px solid rgb(143 208 180 / .55);
+  background: #0d2821;
+  color: #e8f5ef;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-team-tabs button.is-on {
   background: #1c6b52;
   color: #f4fff9;
   border-color: #8fd0b4;
@@ -2212,6 +2236,11 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district { color: #002e
   html body .rp-crm .crm-cal-mini {
     color: var(--crm-cal-ink) !important;
     -webkit-text-fill-color: var(--crm-cal-ink) !important;
+  }
+  /* Month chips are short: the time sits on the solid end of the fill, which must still read at 4.5:1. */
+  html body .rp-crm .crm-cal-mini {
+    background-color: color-mix(in srgb, var(--crm-cal-bg) 72%, #fff) !important;
+    background-image: none !important;
   }
   html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) .crm-cal-chip,
   html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) .crm-cal-chip * {

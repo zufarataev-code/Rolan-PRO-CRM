@@ -8861,8 +8861,10 @@
     .installer-adjust-modal label.installer-adjust-person { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; width: 100%; }
     .installer-adjust-modal input[type="number"], .installer-adjust-modal input[type="date"], .installer-adjust-modal input[type="text"], .installer-adjust-modal input[type="search"] { width: 100%; margin: 0.25rem 0 0.6rem; background: #0a2c24 !important; color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; border: 1px solid #8fd0b4 !important; border-radius: 0.5rem; padding: 0.45rem 0.6rem; }
     .installer-adjust .btn-ghost, .installer-adjust-modal .btn-ghost { color: #f7fffb !important; }
-    .installer-pay-breakdown { margin-top: 0.4rem; padding: 0.45rem 0.55rem; border-radius: 0.6rem; background: #0f3d30; color: #f7fffb; }
-    .installer-pay-breakdown, .installer-pay-breakdown * { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; }
+    .installer-pay-breakdown { margin-top: 0.4rem; padding: 0.45rem 0.55rem; border-radius: 0.6rem; background: #e7f6ef; color: #002e32; border: 1px solid #8fd0b4; }
+    html[data-rp-crm-theme="emerald"] .installer-pay-breakdown { background: #0f3d30; color: #f7fffb; border-color: transparent; }
+    html[data-rp-crm-theme="emerald"] .installer-pay-breakdown, html[data-rp-crm-theme="emerald"] .installer-pay-breakdown * { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; }
+    html:not([data-rp-crm-theme="emerald"]) .installer-pay-breakdown, html:not([data-rp-crm-theme="emerald"]) .installer-pay-breakdown * { color: #002e32 !important; -webkit-text-fill-color: #002e32 !important; }
 
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
