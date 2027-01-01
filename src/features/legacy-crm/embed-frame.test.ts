@@ -102,7 +102,7 @@ test("the early embed part goes into <head>, ahead of the working CRM's own scri
 });
 
 test("shared field iframe keeps the document and dark measurer headings legible without the installer navigation palette", () => {
-  assert.match(EMBED_LOOK_CSS, /data-rp-crm-theme="emerald".*role-measurer :is\(\.field-section-head h3, h3\[data-measurer-pay-head\]\) \{[\s\S]*?color: #eaf7f1/);
+  assert.match(EMBED_LOOK_CSS, /data-rp-crm-theme="emerald".*role-measurer :is\(\.field-section-head h3, h3\[data-measurer-pay-head\], \.field-task-card h3\) \{[\s\S]*?color: #eaf7f1/);
   assert.match(EMBED_LOOK_CSS, /role-installer \.order-clean-shell \.order-clean-stage-sub \{[\s\S]*?color: #475569/);
   assert.match(EMBED_LOOK_CSS, /role-installer \.tech-sheet \.tech-window > div:first-child \{[\s\S]*?background: #fff/);
   assert.match(EMBED_LOOK_CSS, /role-installer \.tech-sheet \.tech-window \.tag\[style\*="#d97706" i\] \{[\s\S]*?color: #92400e/);

@@ -251,6 +251,7 @@ function UserChip({ name, role }: { name: string; role: Role }) {
     <details className="rp-user">
       <summary
         className="rp-user-summary"
+        aria-label={isFieldRole(role) ? "Меню сотрудника" : undefined}
         onClick={(event) => {
           if (photo || isFieldRole(role)) return;
           if (!window.matchMedia("(max-width: 767px)").matches) return;
@@ -262,6 +263,12 @@ function UserChip({ name, role }: { name: string; role: Role }) {
           // The card stores the person's own photo. It is not a remote URL.
           // eslint-disable-next-line @next/next/no-img-element
           <img src={photo} alt="" className="rp-user-photo" />
+        ) : isFieldRole(role) ? (
+          // The avatar is the whole summary on a phone. A nested photo button
+          // would consume the only tap before the native details menu opens.
+          <span className="rp-user-photo rp-user-photo-empty" aria-hidden="true">
+            {PHOTO_CAMERA}
+          </span>
         ) : (
           <button
             type="button"

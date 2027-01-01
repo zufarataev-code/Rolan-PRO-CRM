@@ -166,3 +166,11 @@ test("a quiet background save does not leave «Объединяем измене
   assert.match(legacy, /if \(announceSave\) cloudStatus\('Сохранено', 'green'\);\n\s*else cloudStatusClear\(\);/);
   assert.match(legacy, /function cloudStatusClear\(\)/);
 });
+
+
+test("field avatar opens the shared role menu instead of intercepting its only mobile tap", () => {
+  const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
+  assert.match(shell, /aria-label=\{isFieldRole\(role\) \? "Меню сотрудника" : undefined\}/);
+  assert.match(shell, /\) : isFieldRole\(role\) \? \([\s\S]*?<span className="rp-user-photo rp-user-photo-empty" aria-hidden="true">/);
+  assert.match(shell, /onClick=\{\(\) => pickOwnPhoto\(setPhoto\)\}>\{photo \? "Заменить фото" : "Добавить фото"\}/);
+});

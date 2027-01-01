@@ -333,7 +333,7 @@ html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-card :is(h3, b
 /* Field roles now share the CRM shell. Keep content legibility independently
    from the old installer navigation palette. The technical sheet stays a
    light document; the surrounding shell keeps its chosen theme. */
-html[data-rp-embed="1"][data-rp-crm-theme="emerald"] body #app > .app-shell.role-measurer :is(.field-section-head h3, h3[data-measurer-pay-head]) {
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] body #app > .app-shell.role-measurer :is(.field-section-head h3, h3[data-measurer-pay-head], .field-task-card h3) {
   color: #eaf7f1 !important;
   -webkit-text-fill-color: #eaf7f1 !important;
 }
