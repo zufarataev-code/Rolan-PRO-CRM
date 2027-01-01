@@ -222,7 +222,7 @@ async function main() {
         }
         // 5. The stage «Замер» with sizes: the sizes themselves.
         await page.goto('about:blank');
-        await page.goto(role === 'measurer' ? `${BASE}/legacy-crm#/order/${SIZED}/card` : `${BASE}/crm/projects/${SIZED}`, {waitUntil: 'domcontentloaded'});
+        await page.goto(`${BASE}/crm/projects/${SIZED}`, {waitUntil: 'domcontentloaded'});
         const sized = await crm(SIZED);
         await page.waitForTimeout(600);
         await stageOf(sized);
@@ -308,7 +308,7 @@ async function main() {
         // 6. The measurer's own day: both visits, also the one whose sizes were marked before the booking.
         if (role === 'measurer') {
           await page.goto('about:blank');
-          await page.goto(`${BASE}/legacy-crm`, {waitUntil: 'domcontentloaded'});
+          await page.goto(`${BASE}/crm`, {waitUntil: 'domcontentloaded'});
           let day: any = null;
           for (let i = 0; i < 180 && !day; i += 1) {
             for (const item of page.frames()) if (!day && await item.locator('.field-day-hero').isVisible().catch(() => false)) day = item;

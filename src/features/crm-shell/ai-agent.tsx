@@ -10,11 +10,11 @@ import { CRM_AGENT_PATH } from "@/features/crm-shell/nav";
  * it at its own address, in the one working CRM of the visit (Owner, 2026-12-08: one CRM, no second copy in a
  * side panel); a working section shown inside the frame already has its own button.
  */
-export function CrmAiAgent({ hidden }: { hidden: boolean }) {
+export function CrmAiAgent({ hidden, href = CRM_AGENT_PATH }: { hidden: boolean; href?: string }) {
   if (hidden) return null;
   return (
     <Link
-      href={CRM_AGENT_PATH}
+      href={href}
       data-crm-ai-launcher
       aria-label="Агент Rolan PRO"
       className="fixed right-4 z-40 size-14 overflow-hidden rounded-full border-2 transition-transform hover:scale-105"

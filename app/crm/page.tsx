@@ -10,6 +10,7 @@ import type { CrmOverview, CrmUrgentRow } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
+import { useCrmRole } from "@/features/crm-shell/shell";
 import { OwnerHome } from "@/features/crm-shell/owner-home-view";
 
 import "./three-sections.css";
@@ -157,6 +158,12 @@ function Figures({ data }: { data: CrmOverview }) {
  * the money in «Деньги», the tables in «Аналитика» (owner, 2026-12-25).
  */
 export default function CrmHomePage() {
+  const role = useCrmRole();
+  if (role === "installer" || role === "measurer") return null;
+  return <OfficeHomePage />;
+}
+
+function OfficeHomePage() {
   const { data, error, loading, reload } = useCrmData<CrmOverview>("/api/v1/crm-ui/overview?period=week&shift=0");
   const today = useViewerToday();
   const owner = data?.user.role === "owner";

@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import { FIELD_GROUPS, FIELD_SECTIONS, fieldFrame, isFieldRole, type FieldRole } from "./field-sections";
 import {
   BanknoteIcon,
   BarChart3Icon,
@@ -137,6 +138,10 @@ export const CRM_NAV: CrmNavGroup[] = [
   },
 ];
 
+const FIELD_ICONS: Record<string, LucideIcon> = { today: LayoutDashboardIcon, calendar: CalendarDaysIcon, jobs: HardHatIcon, tasks: CheckSquareIcon, payroll: BanknoteIcon, analytics: BarChart3Icon, documents: FileTextIcon, academy: GraduationCapIcon, gena: UsersIcon, agent: UsersIcon, profile: UsersRoundIcon };
+const fieldNav = (role: FieldRole): CrmNavGroup[] => FIELD_GROUPS.map(title => ({ title, items: FIELD_SECTIONS[role].filter(entry => entry.group === title && !entry.offMenu).map(entry => ({title: entry.title, href: entry.href, icon: FIELD_ICONS[entry.key] ?? CheckSquareIcon, image: entry.image})) }));
+const FIELD_NAV: Readonly<Record<FieldRole, CrmNavGroup[]>> = { installer: fieldNav("installer"), measurer: fieldNav("measurer") };
+
 const ALL_ITEMS = CRM_NAV.flatMap((group) => group.items);
 
 /** Working screens that stay reachable by address after their section was redrawn. */
@@ -152,7 +157,7 @@ export const CRM_LEGACY_SECTIONS = [...ALL_ITEMS.filter((item) => item.section),
 
 /** The working CRM address for a section; null when there is no such section or this role may not open it. */
 export function crmSectionSrc(key: string, role: "owner" | "manager" | "installer" | "measurer") {
-  if (role === "installer" || role === "measurer") return null;
+  if (isFieldRole(role)) return fieldFrame(role, `/crm/section/${key}`);
   const kept = KEPT[key] ?? KEPT_OWNER[key];
   const item = kept ? { title: kept, ownerOnly: Boolean(KEPT_OWNER[key]) } : ALL_ITEMS.find((entry) => entry.section === key);
   if (!item || (item.ownerOnly && role !== "owner")) return null;
@@ -160,7 +165,7 @@ export function crmSectionSrc(key: string, role: "owner" | "manager" | "installe
 }
 
 export function crmNavFor(role: "owner" | "manager" | "installer" | "measurer" | undefined): CrmNavGroup[] {
-  if (role === "installer" || role === "measurer") return [];
+  if (isFieldRole(role)) return FIELD_NAV[role];
   return CRM_NAV.map((group) => ({ ...group, items: group.items.filter((item) => (role === "owner" ? !item.managerOnly : !item.ownerOnly)) })).filter(
     (group) => group.items.length,
   );
@@ -238,6 +243,7 @@ export function crmMoneyFrame(pathname: string, role: "owner" | "manager" | "ins
 
 /** Sections with a screen of their own in /crm: an old address or bookmark opens the new one. */
 export function crmSectionMoved(key: string, role: "owner" | "manager" | "installer" | "measurer"): { title: string; href: string } | null {
+  if (isFieldRole(role)) return null;
   if (key === "team") return { title: "Команда", href: "/crm/team" };
   if (role !== "owner") return null;
   if (key === "accounting") return { title: "Деньги", href: "/crm/money?tab=operations" };

@@ -20,7 +20,7 @@ export const ROUTE_ROLE_RULES: Array<{
   { prefix: "/crm/calendar", roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER, ROLE_CODES.CONSULTANT] },
   {
     prefix: "/crm",
-    roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER],
+    roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER, ROLE_CODES.CONSULTANT],
   },
   { prefix: "/api/v1/crm-ui/calendar", roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER, ROLE_CODES.CONSULTANT] },
   // Read models of the new interface under /crm (one admin template for every screen).

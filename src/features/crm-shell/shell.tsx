@@ -12,6 +12,7 @@ import { CrmAiAgent } from "@/features/crm-shell/ai-agent";
 import { CrmLink } from "@/features/crm-shell/crm-link";
 import { GlobalSearch } from "@/features/crm-shell/global-search";
 import { LivingLogo, setHolidayLogoEnabled, useHolidayLogoEnabled, useLivingLogoSeason } from "@/features/crm-shell/living-logo";
+import { fieldDock, fieldFrame, fieldMayOpen, fieldPathFor, isFieldRole } from "@/features/crm-shell/field-sections";
 import { crmNavActive, crmNavFor, crmNavImage, crmAgentFrame, crmMoneyFrame, crmMoneyTab, crmNavigateTarget, crmProjectFrame, crmSectionSrc, crmTeamFrame, type CrmMoneyTab, type CrmNavItem } from "@/features/crm-shell/nav";
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { TopBarProvider, useTopBar } from "@/features/crm-shell/top-bar";
@@ -128,20 +129,11 @@ function NavLink({ item, pathname, onNavigate }: { item: CrmNavItem; pathname: s
 }
 
 function dockFor(role: Role) {
-  return role === "installer" ? [
-    { title: "Сегодня", href: "/legacy-crm#/dashboard", icon: LayoutDashboardIcon },
-    { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
-    { title: "Зарплата", href: "/legacy-crm#/payroll", icon: BanknoteIcon },
-    { title: "Аналитика", href: "/legacy-crm#/analytics", icon: BarChart3Icon, image: "reports" },
-  ] : role === "measurer" ? [
-    // The measurer's own dock, the same as in his working screens: only the calendar lives here.
-    // Owner, 2026-12-24 «сделай такой же»: every dock button wears the same colour icon as the owner's dock.
-    { title: "Сегодня", href: "/legacy-crm#/dashboard", icon: LayoutDashboardIcon },
-    { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
-    { title: "Статистика", href: "/legacy-crm#/analytics", icon: BarChart3Icon, image: "reports" },
-    { title: "Зарплата", href: "/legacy-crm#/payroll", icon: WalletIcon },
-    { title: "Мои задачи", label: "Задачи", href: "/legacy-crm#/tasks", icon: CircleCheckBigIcon, image: "tasks" },
-  ] : [
+  if (isFieldRole(role)) {
+    const items = crmNavFor(role).flatMap(group => group.items);
+    return fieldDock(role).flatMap(section => items.filter(item => item.href === section.href).map(item => ({...item, label: section.dock})));
+  }
+  return [
     { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
     { title: "Новые лиды", label: "Лиды", href: "/crm/leads", icon: InboxIcon },
     { title: "Проекты", href: "/crm/projects", icon: KanbanSquareIcon },
@@ -154,7 +146,7 @@ function NavGroups({ role, pathname, onNavigate }: { role: Role; pathname: strin
     <nav className="flex flex-col gap-5" aria-label="Разделы CRM">
       {/* Owner, 2026-12-24 «сделай такой же»: on a computer installers and measurers get the same side menu as the
           office, with their own sections (the ones in their phone dock), not an empty dark strip. */}
-      {(role === "installer" || role === "measurer" ? [{ title: "Работа", items: dockFor(role) as CrmNavItem[] }] : crmNavFor(role)).map((group) => (
+      {crmNavFor(role).map((group) => (
         <div key={group.title} className="flex flex-col gap-1">
           <div className="rp-nav-group px-3 text-[11px] font-semibold tracking-[0.14em] uppercase">{group.title}</div>
           {group.items.map((item) => (
@@ -167,6 +159,9 @@ function NavGroups({ role, pathname, onNavigate }: { role: Role; pathname: strin
 }
 
 type StaffWindow = {
+  cloudOtherRoleCards?: () => {id:string;role?: string}[];
+  teamRoleName?: (card:{id:string;role?:string}) => string;
+  cloudSwitchRole?: (id:string) => void;
   currentUser?: () => { photo?: string; name?: string } | null;
   openOrderModal?: () => void;
   openRoleTesting?: () => void;
@@ -227,34 +222,37 @@ function UserChip({ name, role }: { name: string; role: Role }) {
   const [photo, setPhoto] = useState("");
   const [soundOn, setSoundOn] = useState(true);
   const [lang, setLang] = useState("ru");
+  const [otherRoles, setOtherRoles] = useState<{id:string;name:string}[]>([]);
   const holidayOn = useHolidayLogoEnabled();
   const roleLabel = roleTitle(role);
   useEffect(() => {
     const read = () => {
-      const next = readWorkingCrm<StaffWindow, { photo: string; sound: boolean; lang: string } | null>((win) => {
+      const next = readWorkingCrm<StaffWindow, { photo: string; sound: boolean; lang: string; others:{id:string;name:string}[] } | null>((win) => {
         const user = win.currentUser?.();
         return {
           photo: typeof user?.photo === "string" && /^(data:image\/|https?:\/\/|\/)/.test(user.photo) ? user.photo : "",
           sound: win.notifySoundEnabled?.() !== false,
           lang: win.crmUiLanguage?.() === "en" ? "en" : "ru",
+          others: isFieldRole(role) ? (win.cloudOtherRoleCards?.() ?? []).map(card => ({id:card.id,name:win.teamRoleName?.(card) ?? ""})).filter(card=>card.name) : [],
         };
       });
       if (!next) return;
       setPhoto((current) => (current === next.photo ? current : next.photo));
       setSoundOn(next.sound);
       setLang(next.lang);
+      setOtherRoles(next.others);
     };
     read();
     const timer = window.setInterval(read, 5000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [role]);
   const call = (run: (win: StaffWindow) => void) => readWorkingCrm<StaffWindow, void>(run);
   return (
     <details className="rp-user">
       <summary
         className="rp-user-summary"
         onClick={(event) => {
-          if (photo) return;
+          if (photo || isFieldRole(role)) return;
           if (!window.matchMedia("(max-width: 767px)").matches) return;
           event.preventDefault();
           pickOwnPhoto(setPhoto);
@@ -303,6 +301,7 @@ function UserChip({ name, role }: { name: string; role: Role }) {
         </button>
         <button type="button" onClick={() => setHolidayLogoEnabled(!holidayOn)}>{holidayOn ? "Выключить праздничный логотип" : "Включить праздничный логотип"}</button>
         {role === "owner" ? <button type="button" onClick={() => call((win) => win.openRoleTesting?.())}>Проверка ролей</button> : null}
+        {otherRoles.map(card => <button key={card.id} type="button" onClick={() => call(win=>win.cloudSwitchRole?.(card.id))}>Кабинет: {card.name}</button>)}
         <LogoutButton className="w-full" />
       </div>
     </details>
@@ -403,9 +402,6 @@ export function CrmShell({ role, userName, children, preview = false }: { role: 
     return () => window.removeEventListener("rp-crm-money-tab", sync);
   }, [pathname]);
 
-  useEffect(() => {
-    if ((role === "installer" || role === "measurer") && !pathname.startsWith("/crm/calendar")) window.location.replace("/legacy-crm");
-  }, [role, pathname]);
 
   // Owner, 2026-12-18: no light text on a light field anywhere in the CRM, frames included.
   useEffect(() => guardFieldContrast(document), []);
@@ -439,12 +435,20 @@ export function CrmShell({ role, userName, children, preview = false }: { role: 
     return () => window.removeEventListener("message", follow);
   }, [router]);
 
+  useEffect(() => {
+    if (!isFieldRole(role)) return;
+    const hash = window.location.hash;
+    if (/^#\//.test(hash)) router.replace(fieldPathFor(role, hash));
+    else if (!fieldMayOpen(role, pathname)) router.replace("/crm");
+  }, [role, pathname, router]);
+
   const sectionKey = pathname.match(/^\/crm\/section\/(\w+)\/?$/)?.[1] ?? "";
   // The short form lives on this address. The old intake window is not opened here.
   const embedKey = sectionKey === "newProject" ? "" : sectionKey;
-  const section = embedKey ? crmSectionSrc(embedKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname) ?? crmTeamFrame(pathname, role, teamOffstaff) ?? crmMoneyFrame(pathname, role, moneyTab));
+  const section = isFieldRole(role) ? fieldFrame(role, pathname) : embedKey ? crmSectionSrc(embedKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname) ?? crmTeamFrame(pathname, role, teamOffstaff) ?? crmMoneyFrame(pathname, role, moneyTab));
 
   const dock = dockFor(role);
+  if (isFieldRole(role) && !fieldMayOpen(role, pathname)) return null;
 
   return (
     <RoleContext.Provider value={role}>
@@ -455,7 +459,7 @@ export function CrmShell({ role, userName, children, preview = false }: { role: 
       data-rp-crm-role={role}
       // Owner, 2026-12-26: the installer's calendar is the owner's calendar «один в один», so on /crm/calendar
       // his screen takes the office look; everywhere else he keeps the installer look of #977.
-      data-rp-crm-look={role === "installer" && pathname.startsWith("/crm/calendar") ? "office" : role}
+      data-rp-crm-look={isFieldRole(role) ? "office" : role}
       data-holiday={holidayOn ? logoSeason : "off"}
     >
       <aside className="rp-side-brand fixed inset-y-0 left-0 z-30 hidden flex-col lg:flex">
@@ -489,13 +493,13 @@ export function CrmShell({ role, userName, children, preview = false }: { role: 
             <Link href={"/crm/clients/history/project?project="+encodeURIComponent(pathname.split("/")[3])}
               className="hidden md:inline-flex shrink-0 text-xs underline">История проекта</Link>
           )}
-          <GlobalSearch />
+          <GlobalSearch clients={!isFieldRole(role)} />
           <div className="rp-theme-desk ml-auto hidden lg:block">
             <CrmThemeToggle />
           </div>
           <div className="rp-bar-end">
             <OfficeBar />
-            <UnreadBell className="shrink-0" />
+            <UnreadBell className="shrink-0" clientMessages={!isFieldRole(role)} />
             <UserChip name={userName} role={role} />
           </div>
         </div>
@@ -519,7 +523,7 @@ export function CrmShell({ role, userName, children, preview = false }: { role: 
               <span className="text-sm font-semibold">Тема</span>
               <CrmThemeToggle />
             </div>
-            <Button variant="outline" className="w-full" onClick={() => {
+            {!isFieldRole(role) ? <Button variant="outline" className="w-full" onClick={() => {
               setMenuOpen(false);
               if (pathname === "/crm/section/inbox") {
                 readWorkingCrm<{ location: { hash: string }; parseHash?: () => void; render?: () => void }, void>((win) => {
@@ -535,8 +539,8 @@ export function CrmShell({ role, userName, children, preview = false }: { role: 
               router.push("/crm/section/inbox");
             }}>
               Сообщения
-            </Button>
-            <Button variant="outline" className="w-full" onClick={() => { setMenuOpen(false); router.push("/crm/agent"); }}>
+            </Button> : null}
+            <Button variant="outline" className="w-full" onClick={() => { setMenuOpen(false); router.push(role === "installer" ? "/crm/section/gena" : "/crm/agent"); }}>
               Агент
             </Button>
             <MenuToolsSlot />
@@ -547,7 +551,7 @@ export function CrmShell({ role, userName, children, preview = false }: { role: 
       </Sheet>
 
       <WorkingSections src={section?.src ?? null} title={section?.title ?? "Раздел CRM"} visible={Boolean(section)} />
-      <CrmAiAgent hidden={Boolean(section)} />
+      <CrmAiAgent hidden={Boolean(section)} href={role === "installer" ? "/crm/section/gena" : undefined} />
 
       <div className="rp-main-brand">
         {/* /crm/team keeps its tabs mounted while the staff frame opens and closes. */}
@@ -574,9 +578,9 @@ export function CrmShell({ role, userName, children, preview = false }: { role: 
             </CrmLink>
           );
         })}
-        <button type="button" className="text-muted-foreground flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium" onClick={() => role === "installer" ? window.location.assign("/legacy-crm#/more") : role === "measurer" ? window.location.assign("/legacy-crm#/menu") : setMenuOpen(true)}>
-          {role === "installer" ? <img src="/brand/menu/team.webp" alt="" aria-hidden="true" width={26} height={26} className="shrink-0" style={{ width: 26, height: 26 }} /> : <MenuIcon className="size-5" />}
-          {role === "installer" || role === "measurer" ? "Ещё" : "Меню"}
+        <button type="button" className="text-muted-foreground flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium" onClick={() => setMenuOpen(true)}>
+          <MenuIcon className="size-5" />
+          Меню
         </button>
       </nav>
     </div>

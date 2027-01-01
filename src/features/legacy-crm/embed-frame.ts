@@ -451,7 +451,7 @@ export const EMBED_FRAME_SCRIPT = `
               const decoded = decodeURIComponent(raw);
               if (/^\\/crm(?:\\/[A-Za-z0-9_%.-]+)*\\/?(?:\\?[A-Za-z0-9_.=&%-]*)?$/.test(decoded) && !/^\\/crm\\/projects\\/[^/]+/.test(decoded.split('?')[0])) return decoded;
             } catch (error) { /* stay with the list */ }
-            return '/crm/projects';
+            return window.__RP_FIELD_ROLE__ ? (window.__RP_FIELD_ROLE__ === 'installer' ? '/crm/section/jobs' : '/crm') : '/crm/projects';
           };
           // Capture the explicit Back before the old onclick can replace the project
           // with its orders/calendar screen. The normal browser Back and other
@@ -477,9 +477,9 @@ export const EMBED_FRAME_SCRIPT = `
             let path = '';
             try { path = String(window.parent.location.pathname || ''); } catch (error) { return; }
             const now = String(window.location.hash || '');
-            const order = now.match(/^#\\/order\\/([^/]+)(\\/edit)?\\/?$/);
+            const order = now.match(/^#\\/order\\/([^/]+)(\\/edit|\\/card)?\\/?$/);
             if (order) {
-              if (order[2]) return;
+              if (order[2] === '/edit') return;
               let id = '';
               try { id = decodeURIComponent(order[1]); } catch (error) { return; }
               const href = '/crm/projects/' + encodeURIComponent(id) + String(window.parent.location.search || '');
