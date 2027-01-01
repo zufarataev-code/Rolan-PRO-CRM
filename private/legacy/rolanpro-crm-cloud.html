@@ -33018,6 +33018,14 @@ function renderSettings() {
         <button class="btn-primary" onclick="openWizHistoryCsv()">Проверить CSV истории TintWiz</button>
         <button class="btn-ghost" onclick="viewWizHistory()">Открыть историю TintWiz</button>
         <button class="btn-ghost" onclick="openTintWizAppointmentHistory()">Восстановить визиты TintWiz (JSON)</button>
+        <div class="mt-3">
+          <label for="tintwiz-open-draft-file" class="text-sm font-medium">Открытые исторические проекты TintWiz (только черновики)</label>
+          <p class="text-xs text-gray-500">Проверенный JSON с исходными ID, историческими датами и размерами. Без оплаты, склада, зарплаты и уведомлений.</p>
+          <input id="tintwiz-open-draft-file" type="file" accept=".json,application/json" class="text-sm">
+          <label for="tintwiz-open-draft-json" class="text-xs text-gray-500 block mt-2">Или вставьте содержимое JSON</label>
+          <textarea id="tintwiz-open-draft-json" class="input w-full" rows="4" placeholder="Вставить проверенный JSON"></textarea>
+          <button class="btn-ghost" onclick="previewTintWizOpenDrafts()">Предпросмотр исторических черновиков</button>
+        </div>
         <a class="btn-ghost" href="/api/v1/legacy-crm/tintwiz-history-import?format=json">Экспорт истории (отдельный JSON)</a>
       </div>` : ''}
       <div class="mt-4 pt-4 border-t">
@@ -47791,6 +47799,36 @@ function openWizHistoryCsv() {
 }
 
 /** Owner-only explicit preview: calendar history, not the actual completion/payment dates. */
+async function previewTintWizOpenDrafts() {
+  if (!ROLANPRO_CLOUD || currentUser()?.role !== 'owner') return;
+  const file = document.getElementById('tintwiz-open-draft-file')?.files?.[0];
+  const pasted = document.getElementById('tintwiz-open-draft-json')?.value?.trim() || '';
+  if (file && pasted) return alert('Используйте один источник: файл или вставленный JSON.');
+  if ((!file && !pasted) || (file && file.size > 1000000) || pasted.length > 1000000) return alert('Выберите или вставьте проверенный JSON до 1 МБ.');
+  try {
+    const source = JSON.parse(pasted || await file.text());
+    if (!Array.isArray(source.previewRows)) return alert('Нужен проверенный JSON со списком previewRows.');
+    const submit = async (action, extra = {}) => {
+      const response = await fetch('/api/v1/legacy-crm/tintwiz-history-import/open-drafts', {
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action,rows:source.previewRows,...extra}),
+      });
+      const result = await response.json().catch(()=>null);
+      if (!response.ok || !result?.data) throw new Error(result?.errors?.[0]?.message || 'Сервер не подтвердил обработку.');
+      return result.data;
+    };
+    const plan = await submit('preview');
+    const details = plan.ready.map(item => item.number + ' · ' + item.sourceDate + ' · ' + item.sourceStatus + ' · ' + item.direction + ' · ' + item.panes + ' стёкол · ' + item.visits + ' визитов').join('\n');
+    const held = plan.hold.map(item=>item.sourceCode + ' (' + item.reason + ')').join(', ');
+    const label = 'Черновиков к добавлению: ' + plan.ready.length + '\nУже существует: ' + plan.existing.length +
+      '\nСовпадения на ручную сверку: ' + plan.hold.length + (held ? '\n' + held : '') + '\n' + details;
+    if (!plan.ready.length) return alert(label + '\nНичего не внесено.');
+    if (!confirm(label + '\n\nСоздать только эти черновики? Никаких оплат, факта монтажа, склада, зарплаты или уведомлений.')) return;
+    const done = await submit('apply',{revision:plan.revision,archiveRevision:plan.archiveRevision,token:plan.token,confirmation:'HISTORICAL_DRAFTS_ONLY'});
+    alert('Сервер подтвердил новые черновики: ' + done.created.length + '. Обновите CRM, чтобы увидеть их. Не нажимайте «Добавить проект» без сверки.');
+  } catch(error) { alert('Импорт не подтверждён: ' + error.message + ' Повторите предпросмотр.'); }
+}
+
 function openTintWizAppointmentHistory() {
   if (!ROLANPRO_CLOUD || currentUser()?.role !== 'owner') return;
   const picker = document.createElement('input');
