@@ -5,6 +5,7 @@ import vm from "node:vm";
 
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+const finance = stages.slice(stages.indexOf("function projectOwnerFinanceHtml("), stages.indexOf("function projectFeedHtml("));
 const block = stages.slice(stages.indexOf("function projectIsHistory(o) {"), stages.indexOf("// ---------- ИМПОРТ TINTWIZ"));
 
 /** Owner, 2026-11-30: one entry card for finished / imported / after-the-fact projects, no funnel. */
@@ -19,10 +20,14 @@ function sandbox(order: any, role = "owner") {
     getUser: (id: string) => users.find(u => u.id === id),
     getOrder: () => order, getClient: () => ({ name: "Nathan Wannich" }), orderAddress: () => "9321 Cherokee Lane",
     usersByRole: (r: string) => users.filter(u => u.role === r),
+    orderUserCanSeeInternalEconomics: (_o: unknown, u: any) => u?.role === "owner", orderPaidTotal: () => 0,
+    orderClientOwes: () => true, orderDebt: (o: any) => ctx.orderPaidBeforeCrm(o) ? 0 : Math.max(0, 10448.51 - (Number(o.paid)||0)),
+    projectMissingCosts: () => ["плёнка"], projectIsSoldForMargin: () => true,
     orderUserCanSeeMoney: () => true, orderRevenue: () => 10448.51, fmtMoney: (n: number) => `$${n}`, fmtMoneyCents: (n: number) => `$${n.toFixed(2)}`,
     projectTotalAdjustableLines: () => [{ price: 5574 }],
     academyEsc: (v: any) => String(v ?? ""), jsQuote: (v: any) => String(v),
     projectHistoricalEntryLines: (o: any) => (o.extraServices || []).filter((l: any) => l.quickProjectLine),
+    windowActualAreaSqft: () => 493.56,
     projectLines: () => [{ kind: "windows", key: "offering:mag", name: "Magnetron", windows: [{ id: "w", measureScope: "solar_film", catalogId: "sp70" }], qty: 493.56, price: 5574, offeringId: "mag" }],
     orderMeasureScope: () => "solar_film", primaryServiceInfo: () => ({ icon: "☀️", title: "Солнцезащитная плёнка" }),
     projectQuickLineFilms: () => [{ id: "sp70" }], getCatalogItem: (id: string) => ({ id, brand: "Rolan PRO", model: "SP 70" }), catalogLabel: (f: any) => f.model,
@@ -38,7 +43,7 @@ function sandbox(order: any, role = "owner") {
     quickFilmAllowanceFactor: () => 1.25,
   });
   vm.runInContext(html.slice(html.indexOf("const OLD_ORDERS_PAID_BEFORE"), html.indexOf("/** What the client owes now")), ctx);
-  vm.runInContext(block, ctx);
+  vm.runInContext(finance + "\n" + block, ctx);
   return { ctx, saved };
 }
 const order = (): any => ({ id: "o900", number: "Zakaz #900", status: "completed", _importSource: "wiz", _imported: true, installerIds: ["i1"], extraServices: [], extraExpenses: [], paid: 5000 });
@@ -55,6 +60,7 @@ test("an old TintWiz order does not ask for the rest of the money", () => {
   const { ctx } = sandbox(order());
   const old = { ...order(), installationDoneAt: "2026-10-30T17:00:00Z" };
   assert.match(ctx.renderHistoryEntryCard(old), /Старый заказ, оплачен до CRM/);
+  assert.match(ctx.renderHistoryEntryCard(old), /data-owner-finance/);
   assert.doesNotMatch(ctx.renderHistoryEntryCard(old), /Осталось: /);
   assert.match(ctx.renderHistoryEntryCard({ ...old, oldOrderStillOwed: { at: "2026-12-26" } }), /Осталось: \$5448\.51/);
 });
@@ -84,8 +90,9 @@ test("edits on a closed project go through: price with history flag, total force
   assert.equal(installer.historyCardEditable(order()), false);
 });
 
-test("the project page opens the entry card for history projects and editing them does not reopen the funnel", () => {
-  assert.match(html, /\(projectIsHistory\(o\) \|\| plainEditOpen\) && historyCardEditable\(o\) && !state\.historyFullCard\?\.\[o\.id\]/);
+test("the project page opens overview for history projects; explicit entry editing does not reopen the funnel", () => {
+  assert.match(html, /\(plainEditOpen \|\| \(orderIsHistoricalDraft\(o\) && !state\.historyFullCard\?\.\[o\.id\]\)\) && historyCardEditable\(o\)/);
+  assert.match(html, /projectIsHistory\(o\) && !orderIsHistoricalDraft\(o\)[^\n]+renderHistoricalProjectOverview\(o, c, u\)/);
   assert.match(html, /function invalidateProjectEstimate\(o, reason = ''\) \{\n  if \(!o\) return;\n[^\n]*\n[^\n]*\n  if \(typeof projectIsHistory === 'function' && projectIsHistory\(o\)\) return;/);
   assert.match(stages, /function projectSetLinePrice\(oid, key, value, opts = \{\}\)/);
   assert.doesNotMatch(block, /^(const|let) /m);

@@ -1,5 +1,10 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-31 — Measurement keypad in the existing measurer card (draft)
+
+- Owner asked for the measuring panel to work with a physical keyboard-compatible distance meter as well as manual numeric entry. Use the existing assigned measurer's mobile measurement editor, not a second project or measurement store. Width → height → quantity → explicit row save; next existing pane stays the same row. Inch fractions are represented up to 1/16 without losing a stored value. Physical accuracy is a separate matter.
+- A digital reading or manual keypad input is a draft until row save and remains unverified until the existing survey confirmation. Unsaved edits cannot be handed in as the previous value. HID handling uses text input and an enabled keyboard suffix, not an assertion about connected hardware. Existing owner/customer form, camera, role scope and verified measurement provenance remain canonical. Pending owner review/release.
+
 ## 2026-12-30 — A manager prices and films each КП, and one project may carry several КП
 
 - Owner, 2026-12-30. After a smart-film measurement the client asked for a price for black smart film and for white smart film. The manager makes a second КП in the same project: the rooms and sizes are copied, and that КП has its own film, its own price and its own total. The client opens either link and sees the options side by side. Approving or signing one closes the others.

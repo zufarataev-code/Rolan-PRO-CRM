@@ -87,6 +87,24 @@ test("surveyor receives only assigned work and no customer or company money", ()
   assert.deepEqual((field.tasks as Array<Record<string, unknown>>).map((task) => task.id), ["task-a"]);
 });
 
+test("the assigned surveyor reads the owner's HID permission without gaining settings write access", () => {
+  const configured = { ...workspace, settings: { ...workspace.settings, inputUnits: "inches", measureLaserHidEnabled: true } };
+  const surveyor = createFieldWorkspace(configured, [ROLE_CODES.CONSULTANT], ["measure"]);
+  const settings = surveyor.settings as Record<string, unknown>;
+  assert.equal(settings.measureLaserHidEnabled, true);
+  assert.equal(settings.inputUnits, "inches");
+  assert.equal("stripe" in settings, false);
+  const installerSettings = createFieldWorkspace(configured, [ROLE_CODES.INSTALLER], ["install"]).settings as Record<string, unknown>;
+  assert.equal("measureLaserHidEnabled" in installerSettings, false);
+  const merged = mergeFieldWorkspace(configured, { ...surveyor, settings: { ...settings, measureLaserHidEnabled: false, inputUnits: "mm" } }, [ROLE_CODES.CONSULTANT], ["measure"]) as Record<string, unknown>;
+  assert.equal((merged.settings as Record<string, unknown>).measureLaserHidEnabled, true);
+  assert.equal((merged.settings as Record<string, unknown>).inputUnits, "inches");
+  const offSettings = createFieldWorkspace({ ...configured, settings: { ...configured.settings, measureLaserHidEnabled: false } }, [ROLE_CODES.CONSULTANT], ["measure"]).settings as Record<string, unknown>;
+  assert.equal(offSettings.measureLaserHidEnabled, false);
+  const malformed = createFieldWorkspace({ ...configured, settings: { ...configured.settings, measureLaserHidEnabled: { secret: "not a flag" } } }, [ROLE_CODES.CONSULTANT], ["measure"]).settings as Record<string, unknown>;
+  assert.equal(malformed.measureLaserHidEnabled, false);
+});
+
 test("installer sees masked payout details and a save keeps the full value only on the server card", () => {
   const field = createFieldWorkspace({
     ...workspace,

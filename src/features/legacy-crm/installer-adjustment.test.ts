@@ -62,7 +62,7 @@ test('an installer sees only their own adjustment amount', async () => {
 
 test('the project card and the installer breakdown name the adjustment', () => {
   assert.match(stages, /\+ Доплата монтажнику/);
-  assert.match(html, /installerAdjustmentPanelHtml/);
+  assert.match(stages, /installerAdjustmentPanelHtml/); // the panel now lives inside the project feed
   assert.match(stages, /installerAdjustmentPanelHtml\(o\)/);
   assert.match(html, /Доплата:/);
   assert.match(html, /seniorInstallerBonusEnabled !== true/);

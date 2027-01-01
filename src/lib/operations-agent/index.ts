@@ -31,6 +31,8 @@ import { createCrmProposal, editCrmProjectWindow, setCrmProjectFilm, updateCrmPr
 import { publishCrmProposal } from "@/lib/operations-agent/crm-proposal-publish";
 import { addCrmTask, listCrmTasks, listCrmTeam } from "@/lib/operations-agent/crm-tasks";
 import { addStockReceipt } from "@/lib/operations-agent/stock-receipts";
+import { reconcileCrmHistoricalStripeReceipt } from "@/lib/operations-agent/crm-historical-stripe-receipt";
+import { recordCrmProjectActualCost, correctCrmProjectActualCost } from "@/lib/operations-agent/crm-project-actual-cost";
 import { draftCrmMeasurements } from "@/lib/operations-agent/measurement-draft";
 
 const RECEIPT_ACTION_KEY = "operations_agent.request";
@@ -1257,6 +1259,18 @@ async function executeWrite(
       record_id: resolution.project.project_id,
       project_id: resolution.project.project_id,
     };
+  }
+
+  if (action === "reconcile_crm_historical_stripe_receipt") {
+    const result = await reconcileCrmHistoricalStripeReceipt(args, {actorUserId:actor.user_id,scope:actor.cold_scope ?? null,source:receiptSource(initiator)});
+    if(!result.ok) return invalidResult(action,result.message,result.code);
+    return {ok:true,action,summary:result.duplicate ? "The same verified receipt is already recorded." : result.changed ? "Historical receipt recorded on the existing project. No charge, bank movement, deposit or completion." : "Verified historical receipt preview; owner confirmation is required.",entity_type:"crm_project",entity_id:result.project_id,updated:result.changed?1:0,duplicate:result.duplicate,receipt:{payment:result.payment,review_token:result.review_token,warnings:result.warnings}};
+  }
+
+  if (action === "record_crm_project_actual_cost" || action === "correct_crm_project_actual_cost") {
+    const result = await (action === "correct_crm_project_actual_cost" ? correctCrmProjectActualCost : recordCrmProjectActualCost)(args, {actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator)});
+    if (!result.ok) return invalidResult(action, result.message, result.code);
+    return {ok:true,action,summary:result.duplicate ? "The same actual cost is already recorded." : result.changed ? "Recorded actual project cost, no payment or stock movement." : "Preview only; owner confirmation is required.",entity_type:"crm_project",entity_id:result.project_id,expense_id:result.changed || result.duplicate ? String(result.expense.id) : undefined,updated:result.changed ? 1 : 0,duplicate:result.duplicate,receipt:{expense:result.expense,review_token:result.review_token}};
   }
 
   if (action === "record_project_expense") {

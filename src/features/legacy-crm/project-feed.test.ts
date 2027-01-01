@@ -10,10 +10,11 @@ const stages = readFileSync('private/legacy/production-stages.js', 'utf8');
 test('the project card is one compact feed without duplicate stages', () => {
   const feed = stages.slice(stages.indexOf('function projectFeedHtml('), stages.indexOf('\n}\n', stages.indexOf('function projectFeedHtml(')));
   // Owner, 2026-11-06: the stage buttons open every step, so the feed keeps only the next step, the composition and the document chips.
-  const order = ['class="project-feed-top"', '>Состав проекта</h3>', '<div class="project-feed-docs">', 'projectFeedCheckHtml(o, lines, proposal)'];
+  const order = ['class="project-feed-top"', '<h3>Документы проекта</h3>', '>Состав проекта</h3>', 'projectFeedCheckHtml(o, lines, proposal)'];
+  assert.match(feed,/class="project-feed-docs project-feed-section"[\s\S]*?projectTouchTrackerHtml/);
   let last = -1;
   for (const name of order) { const at = feed.indexOf(name); assert.ok(at > last, `${name} after the previous section`); last = at; }
-  assert.match(feed, /<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг<\/div>/);
+  assert.match(feed, /<div class="project-feed-next"><div class="project-feed-next-kicker">Рабочий блок этапа · Следующий шаг<\/div>/);
   // Owner, 2026-11-06: «Следующий шаг» и «До монтажа» — одна компактная строка, не полоса на весь экран.
   assert.match(feed, /<div class="project-feed-top">\$\{primary \? `<div class="project-feed-next">[\s\S]*?projectCardGateChecklist\(o, \{ canManage, owner: u\?\.role === 'owner' \}\) : ''\}<\/div>/);
   assert.match(feed, /projectFeedBtn\('Invoice', `openProjectInvoice\('\$\{o\.id\}'\)`\)/);

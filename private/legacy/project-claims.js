@@ -248,14 +248,15 @@ function claimOpenPicker() {
   render();
   setTimeout(() => document.getElementById('claim-pick-q')?.focus(), 60);
 }
-function claimOpenCreate(orderId) {
+function claimOpenCreate(orderId, fromHistory = false) {
   if (!claimCanManage()) return alert('Рекламацию открывает владелец или менеджер.');
   const order = getOrder(orderId);
-  if (!order) return;
+  if (!order || (fromHistory && (typeof historyCardEditable !== 'function' || !historyCardEditable(order)))) return;
+  const returnToHistory = !!(fromHistory && state.modal && typeof projectOpenWorkspaceId === 'function' && projectOpenWorkspaceId('quick-project') === orderId);
   claimEnsureCss();
   const { lines, windows } = claimServiceChoices(order);
   const crew = [...new Set([...(order.installerIds || []), ...lines.flatMap(line => line.installerIds || [])])];
-  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content claim-dialog" style="max-width:36rem" data-claim-create="${academyEsc(orderId)}">
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)claimCloseCreate('${orderId}',${returnToHistory})"><div class="modal-content claim-dialog" style="max-width:36rem" data-claim-create="${academyEsc(orderId)}">
     <h3>Новая рекламация</h3>
     <p class="claim-muted">${academyEsc([order.number, getClient(order.clientId)?.name].filter(Boolean).join(' · '))}. Клиенту ничего не уходит: уведомления выключены, пока владелец не скажет «да».</p>
     <label>Что случилось<textarea id="claim-description" placeholder="Опишите дефект"></textarea></label>
@@ -269,7 +270,7 @@ function claimOpenCreate(orderId) {
     <div class="claim-muted">Кто делал исходную работу</div>
     ${crew.map(id => `<label class="claim-check"><input type="checkbox" name="claim-crew" value="${academyEsc(id)}" checked><span>${academyEsc(getUser(id)?.name || id)}</span></label>`).join('') || '<div class="claim-muted">Исполнители не указаны.</div>'}
     <div class="claim-file"><div class="claim-muted">Фото или видео</div><input id="claim-files" class="claim-file-input" type="file" accept="image/*,.heic,.heif,video/mp4,video/quicktime" multiple onchange="claimShowFileNames(this)"><label class="claim-file-btn" for="claim-files">Добавить фото/видео</label><span class="claim-file-name" id="claim-file-name">Файлы не выбраны</span></div>
-    <div class="claim-actions"><button type="button" class="btn-primary" onclick="claimSaveCreate('${orderId}')">Сохранить</button><button type="button" class="btn-ghost" onclick="closeModal()">Отмена</button></div>
+    <div class="claim-actions"><button type="button" class="btn-primary" onclick="claimSaveCreate('${orderId}',${returnToHistory})">Сохранить</button><button type="button" class="btn-ghost" onclick="claimCloseCreate('${orderId}',${returnToHistory})">Отмена</button></div>
   </div></div>`;
   render();
 }
@@ -294,7 +295,14 @@ async function claimReadFiles(input) {
   }
   return { photos, videos };
 }
-async function claimSaveCreate(orderId) {
+function claimCloseCreate(orderId, returnToHistory = false) {
+  if (returnToHistory && typeof openQuickProjectEntry === 'function') {
+    openQuickProjectEntry(orderId, state.historyLegacyForm === true);
+    return;
+  }
+  closeModal();
+}
+async function claimSaveCreate(orderId, returnToHistory = false) {
   if (!claimCanManage()) return;
   const order = getOrder(orderId);
   if (!order) return;
@@ -327,7 +335,7 @@ async function claimSaveCreate(orderId) {
   order.timeline = order.timeline || [];
   order.timeline.push({ at: claim.createdAt, by: state.currentUserId, key: 'complaint_opened', note: `Рекламация: ${description}` });
   // Client notification stays off until the owner turns the setting on. Nothing is sent from here.
-  save(); closeModal(); render();
+  save(); claimCloseCreate(orderId, returnToHistory); render();
 }
 function claimOpenAssign(orderId, claimId) {
   if (!claimCanManage()) return;

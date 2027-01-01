@@ -51,7 +51,7 @@ async function main() {
       id, number, clientId, address: ADDRESS, title: 'QA', status: 'measurement_scheduled', createdAt: new Date(Date.now() - 86_400_000).toISOString(),
       managerId: people.manager.card.id, measurerId: people.measurer.card.id, measurementAt: at, serviceType: 'solar_film', serviceTypes: ['solar_film'],
       offeringIds: ['visit-film'], offeringUnits: {'visit-film': 'sqft'}, installerIds: [], extraServices: [], extraExpenses: [], payments: [], timeline: [], paid: 0, measurements: {rooms: []}, ...extra});
-    payload.settings = {...payload.settings, serviceOfferings: [...(payload.settings?.serviceOfferings || []), {id: 'visit-film', name: 'Солнцезащитная плёнка', unit: 'sqft', serviceType: 'solar_film', pricePerSqft: 20, active: true}]};
+    payload.settings = {...payload.settings, inputUnits: 'inches', measureLaserHidEnabled: true, serviceOfferings: [...(payload.settings?.serviceOfferings || []), {id: 'visit-film', name: 'Солнцезащитная плёнка', unit: 'sqft', serviceType: 'solar_film', pricePerSqft: 20, active: true}]};
     payload.clients = [
       {id: 'visit-c1', name: 'Анна Тестова', phone: '+13105551801', email: 'anna@example.com', address: ADDRESS, createdAt: at},
       {id: 'visit-c2', name: 'Борис Пример', phone: '+13105551802', email: 'boris@example.com', address: ADDRESS, createdAt: at}];
@@ -238,6 +238,70 @@ async function main() {
         await modules(sized).waitFor({state: 'visible', timeout: 15_000});
         const wide = await sized.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         need(wide <= 2, `the page scrolls sideways by ${wide}`);
+        if (role === 'measurer' && phone) {
+          // The assigned measurer's real project entry path, not a second measurement screen.
+          // Simulated physical keyboard/HID text and suffix; real Bluetooth hardware is not attached.
+          const entry = sized.locator('.mm-v2-guided');
+          const width = entry.locator('#mm-width-visit-w1');
+          const height = entry.locator('#mm-height-visit-w1');
+          const qty = entry.locator('#mm-v2-qty');
+          const advance = entry.locator('.mm-v2-pad .go');
+          // The server's field projection must carry this read-only owner flag.
+          need(await sized.evaluate(`db.settings.measureLaserHidEnabled === true`), 'owner HID permission missing from assigned surveyor workspace');
+          need((await entry.locator('.mm-v2-status').innerText()).includes('клавиатура HID'), 'HID permission indicator not visible');
+          await readable(sized, '.mm-v2-guided-help', 'the keypad guide');
+          // The visit is not yet started, so both arrival buttons occupy the
+          // bottom of the phone. Exercise the real user action to expand the
+          // panel before typing, rather than programmatic input in a clipped card.
+          await entry.locator('.mm-v2-show-pad').click();
+          need(await entry.locator('.mm-v2-pad-close').isVisible(), 'first digital keypad did not open');
+          need(await sized.evaluate(() => (document.querySelector('.mm-v2-stage.is-entry')?.getBoundingClientRect().height || 0) >= 180), 'the pre-arrival footer collapsed the measurement editor');
+          await width.focus();
+          await width.press('ControlOrMeta+a');
+          await width.pressSequentially('24.0625');
+          await width.press('Tab');
+          need(await sized.evaluate(() => document.activeElement?.id) === 'mm-height-visit-w1', 'HID Tab did not focus height');
+          need((await advance.innerText()).includes('количество'), 'advancing width did not expose next step');
+          await height.pressSequentially('49.8125');
+          await height.press('Enter');
+          need(await sized.evaluate(() => document.activeElement?.id) === 'mm-v2-qty', 'HID Enter did not focus quantity');
+          need(await sized.evaluate(`getOrder('${SIZED}').measurements.rooms[0].windows[0].width`) === mm(36), 'typing a draft overwrote confirmed project sizes');
+          await qty.fill('2.5');
+          await advance.click();
+          need((await entry.locator('.mm-v2-pad-error').innerText()).includes('целое'), 'invalid quantity was not rejected');
+          need(await sized.evaluate(`getOrder('${SIZED}').measurements.rooms[0].windows[0].width`) === mm(36), 'invalid draft overwrote the project');
+          await qty.focus();
+          await qty.press('ControlOrMeta+a');
+          await entry.locator('[data-measure-key="2"]').click();
+          await advance.click();
+          await entry.locator('.mm-v2-saved').waitFor({timeout: 10_000});
+          const result = await sized.evaluate(`(() => {const p=getOrder('${SIZED}').measurements.rooms[0].windows[0];return {width:p.width,height:p.height,qty:p.qty,verification:p.verificationStatus};})()`);
+          need(result.width === mm(24.0625) && result.height === mm(49.8125) && result.qty === 2 && result.verification === 'UNVERIFIED', `incorrect or falsely verified row: ${JSON.stringify(result)}`);
+          need(await width.inputValue() === '24 1/16' && await height.inputValue() === '49 13/16', 'fraction precision lost after redraw');
+          need((await entry.locator('.mm-v2-saved-actions .more').innerText()).includes('Следующее окно'), 'no next-existing-pane button');
+          await shot('6a-keypad-saved');
+          await entry.locator('.mm-v2-saved-actions .more').click();
+          const nextWidth = entry.locator('#mm-width-visit-w2');
+          await nextWidth.waitFor({timeout: 10_000});
+          need(await sized.evaluate(`getOrder('${SIZED}').measurements.rooms[0].windows.length`) === 2, 'next pane duplicated the project row');
+          await nextWidth.focus();
+          await nextWidth.press('ControlOrMeta+a');
+          await entry.locator('.mm-v2-show-pad').click();
+          need(await entry.locator('.mm-v2-pad-close').isVisible(), 'digital keypad focus mode did not open');
+          need((await entry.locator('.mm-v2-pad-readout').innerText()).includes('Ширина'), 'keypad did not show active field');
+          await entry.locator('[data-measure-key="2"]').click();
+          await entry.locator('[data-measure-key="4"]').click();
+          await entry.locator('.mm-v2-precision').click();
+          await entry.locator('[data-measure-key="1/16"]').click();
+          need(await nextWidth.inputValue() === '24 1/16', 'manual fractional keypad cannot correct the size');
+          await advance.click();
+          need(await sized.evaluate(() => document.activeElement?.id) === 'mm-height-visit-w2', 'manual next did not focus height');
+          need((await entry.locator('.mm-v2-pad-readout').innerText()).includes('Высота'), 'keypad readout did not follow height');
+          await readable(sized, '.mm-v2-pad', 'the measurement keypad');
+          await shot('6b-keypad-fractions');
+          await entry.locator('.mm-v2-pad-close').click();
+          need(await entry.locator('.mm-v2-photo').isVisible(), 'camera flow not restored from keypad');
+        }
         await sized.locator('[data-measure-back-project]').click();
         await modules(sized).waitFor({state: 'detached', timeout: 10_000});
         need(await sized.locator('.project-command-hero').isVisible(), 'the way back from the sizes does not lead to the project');

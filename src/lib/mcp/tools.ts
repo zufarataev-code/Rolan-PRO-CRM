@@ -273,7 +273,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "add_crm_project_expense",
     action: "record_project_expense",
     write: true,
-    description: "Record a project expense note. This does not pay anyone and does not move money.",
+    description: "Record an expense note only; it does NOT update project fact cost or profitability. For an actual direct cost use record_crm_project_actual_cost. No payment or money movement.",
     inputSchema: {
       type: "object",
       properties: {
@@ -285,6 +285,34 @@ export const MCP_TOOLS: McpTool[] = [
       },
       required: ["project_id", "category", "amount"],
     },
+  },
+  {
+    name: "reconcile_crm_historical_stripe_receipt",
+    action: "reconcile_crm_historical_stripe_receipt",
+    write: true,
+    repeatable: true,
+    description: "Owner-only historical final payment ALREADY captured in Stripe, not a new payment or advance. Verify the exact historical TintWiz project/invoice and captured provider charge. Preview first; owner confirms project, gross, date, evidence and exact review token before apply. May attach an exact pre-existing finance operation instead of duplicating it. Existing/ambiguous receipt, draft, refund, deposit, or duplicate identity is held for review. Never requests a charge, changes bank balances, pays wages, orders stock, messages a client or marks a project complete. Fees/net are reference evidence, not an extra expense or payout.",
+    inputSchema:{type:"object",properties:{mode:{type:"string",enum:["preview","apply"]},project:{type:"string",description:"Exact existing canonical project id or unique number."},tintwiz_project_id:{type:"string",description:"Exact internal source project id."},tintwiz_share_id:{type:"string",description:"Exact source share project id; not its URL."},tintwiz_invoice_id:{type:"string",description:"Exact source invoice number."},charge_id:{type:"string",description:"Verified Stripe charge ch_…; no credentials."},expected_amount:{type:"number",description:"Gross USD receipt from the source invoice."},source_paid_at:{type:"string",description:"Actual source payment timestamp incl. timezone, not a date alone."},review_token:{type:"string"},confirm:{type:"boolean"},idempotency_key:{type:"string"}},required:["mode","project","tintwiz_project_id","tintwiz_share_id","tintwiz_invoice_id","charge_id","expected_amount","source_paid_at"]},
+  },
+  {
+    name: "record_crm_project_actual_cost",
+    action: "record_crm_project_actual_cost",
+    write: true,
+    repeatable: true,
+    description: "Owner only: record a verified internal direct project cost in the existing project's actual expense rows, not merely a note. First mode=preview, then owner confirms the exact amount, project, evidence and review_token; mode=apply writes once. Do not use for wages, inventory purchases/consumption, invoices, bank transfers or customer receipts. owner_work means the owner's work cost, not a payout. Evidence is globally unique; an ambiguous existing expense or operation stops the write. No cash or stock movement.",
+    inputSchema: { type: "object", properties: {
+      mode: {type:"string",enum:["preview","apply"]}, project:{type:"string",description:"Exact existing project ID, preferably, or unique number."},
+      category:{type:"string",enum:["equipment","rent","delivery","consumables","gas","customs","owner_work","subcontractor","other"]},
+      label:{type:"string",description:"Purpose of this cost without private payment credentials."}, amount:{type:"number",description:"Actual USD cost, not paid-cash amount or wages."},
+      evidence_ref:{type:"string",description:"Stable one-per-cost reference from dated receipt or owner statement, not invented. Same reference never creates another expense."},
+      incurred_on:{type:"string",description:"Optional actual cost date YYYY-MM-DD; not payment date."},
+      service_id:{type:"string",description:"Optional exact existing service row key, otherwise whole project."}, review_token:{type:"string"}, confirm:{type:"boolean"}, idempotency_key:{type:"string"}
+    }, required:["mode","project","category","label","amount","evidence_ref"] },
+  },
+  {
+    name: "correct_crm_project_actual_cost", action: "correct_crm_project_actual_cost", write: true, repeatable: true,
+    description: "Owner only: correct one existing direct non-payroll project expense by exact project and expense IDs. Read current type, amount, actualAmount and actual (null for absent), preview exact evidence-backed correction, then confirm token. Updates the same row; never adds an expense, changes cash, payroll, inventory or signed scope. Existing accounting links hold for separate reconciliation.",
+    inputSchema: {type:"object",properties:{mode:{type:"string",enum:["preview","apply"]},project:{type:"string"},expense_id:{type:"string"},expected_type:{type:"string"},expected_amount:{type:"number"},expected_actual_amount:{type:["number","null"]},expected_actual:{type:["boolean","null"]},amount:{type:"number"},evidence_ref:{type:"string"},review_token:{type:"string"},confirm:{type:"boolean"},idempotency_key:{type:"string"}},required:["mode","project","expense_id","expected_type","expected_amount","expected_actual_amount","expected_actual","amount","evidence_ref"]},
   },
   {
     name: "create_crm_project",

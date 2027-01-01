@@ -51,7 +51,8 @@ function load(overrides: Record<string, unknown> = {}) {
 
 test('the project card has the list and the download next to what the project is made of', () => {
   const feed = stages.slice(stages.indexOf('function projectFeedHtml('), stages.indexOf('\n}\n', stages.indexOf('function projectFeedHtml(')));
-  assert.match(feed, />Состав проекта<\/h3>[^\n]*?\$\{projectSizesBarHtml\(o, windows\)\}<\/div>\$\{renderProjectCardServices/);
+  assert.match(feed, />Состав проекта<\/h3>[^\n]*?\$\{canManage \? \'\' : projectSizesBarHtml\(o, windows\)\}<\/div>\$\{renderProjectCardServices[^\n]*?sizes: canManage \? projectSizesBarHtml\(o, windows\) : \'\'/);
+  assert.ok(stages.includes('<div class="project-v2-size-actions">${sizes}</div>'), "office V2 keeps size actions within services, directly below the lines");
   assert.match(block, /Все размеры/);
   assert.match(block, /Скачать Excel/);
 });

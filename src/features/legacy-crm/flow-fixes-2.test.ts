@@ -38,7 +38,7 @@ test('a new window shows its typical size as a hint until a person types the siz
   assert.equal(c.windowSizeEntered({}), true, 'existing windows count as measured');
   const defaults = slice('function managerWindowDefaults(o, room, opts = {})', 'qty: 1,');
   assert.match(defaults, /sizePlaceholder: \{ width: true, height: true \}/);
-  const dim = slice('function managerUpdateWinDim(oid, rid, wid, field, val)', 'markWindowMeasurementUnverified(w);');
+  const dim = slice('function managerUpdateWinDim(oid, rid, wid, field, val, opts = {})', 'markWindowMeasurementUnverified(w);');
   assert.match(dim, /delete w\.sizePlaceholder\[field\]/);
   assert.match(html, /\$\{w\.sizePlaceholder\?\.width \? `value="" placeholder=/);
   assert.match(slice('function managerMeasureProgressHtml(order', 'const steps = ['), /windowSizeEntered\(w\)/, '«Размеры» is not green on typical sizes');
