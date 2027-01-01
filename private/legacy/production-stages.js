@@ -807,7 +807,9 @@ function managerProfitTermsList(user) {
       const metPct = item.metPct === undefined || item.metPct === null || item.metPct === '' ? pct : Math.max(0, Number(item.metPct) || 0);
       const teamPct = Math.max(0, Number(item.teamPct) || 0);
       const team = item.teamOf && item.teamOf !== user.id && teamPct > 0 ? { teamOf: String(item.teamOf), teamPct } : {};
-      return { since: item.since, baseSalary: Math.max(0, Number(item.baseSalary) || 0), pct, metPct, plan: Math.max(0, Number(item.plan) || 0), ...team };
+      const minRevenue = Math.max(0, Number(item.minRevenue) || 0);
+      const thresholds = { ...(minRevenue > 0 ? { minRevenue } : {}), ...(item.planStrict === true ? { planStrict: true } : {}), ...(team.teamOf && item.teamPlanRequired === true ? { teamPlanRequired: true } : {}) };
+      return { since: item.since, baseSalary: Math.max(0, Number(item.baseSalary) || 0), pct, metPct, plan: Math.max(0, Number(item.plan) || 0), ...team, ...thresholds };
     })
     .sort((a, b) => a.since.localeCompare(b.since));
 }
@@ -986,13 +988,18 @@ function managerOrderHold(o) {
  * percent of their profit that applies to the whole month. Always over all projects of the workspace, whatever period
  * is on the screen. Null while the old terms apply.
  */
+function managerRateForRevenue(terms, revenue) {
+  const met = terms.plan > 0 && (terms.planStrict ? revenue > terms.plan : revenue >= terms.plan);
+  const pct = revenue < (terms.minRevenue || 0) ? 0 : met ? terms.metPct : terms.pct;
+  return { met, pct };
+}
 function managerMonthResult(user, day = new Date()) {
   const terms = managerProfitTerms(user, day);
   if (!terms) return null;
   const key = managerMonthKey(day);
   const self = managerMonthResult;
   // The costs of a closed project also show the manager's pay, which asks for this month again.
-  if (self.busy) return { key, terms, plan: terms.plan, profit: 0, gross: 0, revenue: 0, projects: [], held: [], met: false, pct: terms.pct, left: terms.plan };
+  if (self.busy) return { key, terms, plan: terms.plan, profit: 0, gross: 0, revenue: 0, projects: [], held: [], met: false, pct: managerRateForRevenue(terms, 0).pct, left: terms.plan };
   if (self.cache && self.cache.orders !== db.orders) self.cache = null;
   const kept = self.cache?.months[`${user.id}:${key}`];
   if (kept && kept.payConfig === user.payConfig) return kept.result;
@@ -1014,9 +1021,8 @@ function managerMonthResult(user, day = new Date()) {
   } finally { self.busy = false; }
   result.profit = Math.round(result.profit * 100) / 100;
   result.revenue = Math.round(result.revenue * 100) / 100;
-  result.met = terms.plan > 0 && result.revenue >= terms.plan;
-  result.pct = result.met ? terms.metPct : terms.pct;
-  result.left = Math.max(0, terms.plan - result.revenue);
+  Object.assign(result, managerRateForRevenue(terms, result.revenue));
+  result.left = Math.max(0, terms.plan - result.revenue + (terms.planStrict && terms.plan > 0 ? 0.01 : 0));
   // Kept only until the current screen is drawn: any change of the data is counted afresh.
   if (typeof queueMicrotask === 'function') {
     if (!self.cache) { self.cache = { orders: db.orders, months: {} }; queueMicrotask(() => { self.cache = null; }); }
@@ -1055,6 +1061,11 @@ function managerTeamItems(user, startDate, endDate) {
     if (at < startDate || at > endDate) return;
     const terms = managerProfitTerms(user, date);
     if (terms?.teamOf !== o.managerId || managerOrderHold(o)) return;
+    if (terms.teamPlanRequired) {
+      const teammate = getUser(o.managerId);
+      const result = teammate && managerMonthResult(teammate, date);
+      if (!result?.met) return;
+    }
     const profit = Math.max(0, orderGrossProfitForCommission(o) + orderOthersFaultCost(o));
     const amount = Math.round(profit * terms.teamPct) / 100;
     if (!(amount > 0)) return;
@@ -1096,10 +1107,10 @@ function managerCommissionLabel(o, user, gross) {
 function managerProfitTermsText(terms) {
   const parts = [];
   if (terms.baseSalary > 0) parts.push(`Оклад ${fmtMoney(terms.baseSalary)} / мес`);
-  parts.push(`${terms.pct}% от валовой прибыли закрытых проектов`);
+  parts.push(`${terms.pct}% от валовой прибыли закрытых проектов${terms.minRevenue ? ` от ${fmtMoney(terms.minRevenue)} оборота` : ''}`);
   const raised = terms.plan > 0 && terms.metPct !== terms.pct;
-  return parts.join(' + ') + (terms.plan > 0 ? ` · план продаж ${fmtMoney(terms.plan)} / мес${raised ? `, при плане ${terms.metPct}% за весь месяц` : ''}` : '')
-    + (terms.teamOf ? ` · ещё ${terms.teamPct}% от прибыли закрытых проектов (${managerTeamName(terms)})` : '');
+  return parts.join(' + ') + (terms.plan > 0 ? ` · план продаж ${fmtMoney(terms.plan)} / мес${raised ? `, при ${terms.planStrict ? 'превышении плана' : 'плане'} ${terms.metPct}% за весь месяц` : ''}` : '')
+    + (terms.teamOf ? ` · ещё ${terms.teamPct}% от прибыли закрытых проектов (${managerTeamName(terms)})${terms.teamPlanRequired ? ' при выполнении его плана' : ''}` : '');
 }
 /** «Оклад $2,000 / мес + 5% от валовой прибыли · план $50,000» */
 function managerPayTermsText(user, day = new Date()) {
@@ -1134,11 +1145,10 @@ function managerPayConditions(user, day = new Date()) {
     ...terms, upcoming: terms.since > managerMonthKey(day), holdWithoutCosts: managerPaySettings().holdWithoutCosts,
     ...(terms.teamOf ? { teamName: managerTeamName(terms) } : {}),
     // A month under the plan, then the plan met with a thin margin and with a good one.
-    examples: [[0.8, 40], [1, 20], [1, 40]].map(([share, margin]) => {
+    examples: (terms.minRevenue || terms.planStrict ? [[0.6, 40], [0.9, 40], [1, 40], [1.2, 40]] : [[0.8, 40], [1, 20], [1, 40]]).map(([share, margin]) => {
       const sales = Math.round(full * share);
       const profit = sales * margin / 100;
-      const met = terms.plan > 0 && sales >= terms.plan;
-      const pct = met ? terms.metPct : terms.pct;
+      const { met, pct } = managerRateForRevenue(terms, sales);
       const percent = Math.round(profit * pct) / 100;
       return { sales, margin, profit, met, pct, percent, total: terms.baseSalary + percent };
     }),
@@ -1152,10 +1162,10 @@ function managerPayConditionsHtml(terms) {
   return `<details class="mgr-terms" data-manager-conditions ${currentUser()?.role === 'manager' ? 'open' : ''}>
     <summary>Мои условия · ${since}</summary>
     <ul>
-      <li><b>Оклад:</b> ${fmtMoney(terms.baseSalary)} в месяц. От проектов не зависит.</li>
-      <li><b>Процент:</b> ${terms.pct}% от валовой прибыли закрытых заказов. Прибыль: цена заказа минус его расходы (плёнка, монтаж, бензин, материалы и другое).</li>
-      ${terms.plan > 0 ? `<li><b>План:</b> ${fmtMoney(terms.plan)} продаж в месяц, считаются закрытые заказы.${raised ? ` Выполнен план: ${terms.metPct}% со всей прибыли месяца вместо ${terms.pct}%.` : ''}</li>` : ''}
-      ${terms.teamOf ? `<li><b>Заказы другого менеджера (${academyEsc(terms.teamName)}):</b> ещё ${terms.teamPct}% от валовой прибыли его закрытых заказов. В ваш план они не входят.</li>` : ''}
+      <li><b>Оклад:</b> ${fmtMoney(terms.baseSalary)} в месяц. От проектов не зависит.${terms.minRevenue || terms.planStrict ? ` Две равные выплаты по ${fmtMoney(terms.baseSalary / 2)}.` : ''}</li>
+      <li><b>Процент:</b> ${terms.pct}% от валовой прибыли закрытых заказов.${terms.minRevenue ? ` До ${fmtMoney(terms.minRevenue)} оборота — только оклад.` : ''} Прибыль: цена заказа минус его расходы (плёнка, монтаж, бензин, материалы и другое).</li>
+      ${terms.plan > 0 ? `<li><b>План:</b> ${fmtMoney(terms.plan)} продаж в месяц, считаются закрытые заказы.${raised ? ` ${terms.planStrict ? 'План превышен' : 'Выполнен план'}: ${terms.metPct}% со всей прибыли месяца вместо ${terms.pct}%.` : ''}</li>` : ''}
+      ${terms.teamOf ? `<li><b>Заказы другого менеджера (${academyEsc(terms.teamName)}):</b> ещё ${terms.teamPct}% от валовой прибыли его закрытых заказов. В ваш план они не входят.${terms.teamPlanRequired ? ' Начисляются только при выполнении его собственного плана.' : ''}</li>` : ''}
       <li><b>Заказ закрыт:</b> монтаж сделан и клиент оплатил всё. Заказ считается в том месяце, когда выполнено и то и другое.</li>
       <li><b>Ошибки:</b> переделка по вине монтажника или из-за брака плёнки процент не уменьшает. Переделка по вине менеджера уменьшает прибыль, с которой он считается. Из оклада ничего не вычитается.</li>
       ${terms.holdWithoutCosts ? '<li><b>Расходы:</b> если в закрытом заказе не внесены расходы, процент начислится после проверки владельца.</li>' : ''}
@@ -1189,12 +1199,16 @@ function managerProfitTermsFormHtml(user) {
         <input id="pc-profitPct" type="number" min="0" step="0.5" value="${value('pct')}">
         <label class="mt-2">План продаж в месяц ($)</label>
         <input id="pc-profitPlan" type="number" min="0" step="500" value="${value('plan')}">
+        <label class="mt-2">Минимальный оборот для комиссии ($)</label>
+        <input id="pc-profitMinRevenue" type="number" min="0" step="500" value="${value('minRevenue') || 0}">
+        <label class="flex items-center gap-2"><input id="pc-profitPlanStrict" type="checkbox" ${value('planStrict') ? 'checked' : ''}> Повышенная ставка только при превышении плана</label>
         <label class="mt-2">Процент, если план выполнен</label>
         <input id="pc-profitMetPct" type="number" min="0" step="0.5" value="${value('metPct')}">
         <label class="mt-2">Ещё процент с заказов другого менеджера</label>
         <select id="pc-profitTeamOf"><option value="">Нет</option>${others.map(item => `<option value="${academyEsc(item.id)}" ${item.id === last?.teamOf ? 'selected' : ''}>${academyEsc(item.name)}</option>`).join('')}</select>
         <label class="mt-2">Сколько процентов от прибыли его закрытых проектов</label>
         <input id="pc-profitTeamPct" type="number" min="0" step="0.5" value="${last?.teamPct || ''}" placeholder="например, 1">
+        <label class="flex items-center gap-2"><input id="pc-profitTeamPlanRequired" type="checkbox" ${last?.teamPlanRequired ? 'checked' : ''}> Только при выполнении плана другого менеджера</label>
         <p class="text-xs text-gray-500 mt-1">Этот процент компания платит сверху: у другого менеджера ничего не вычитается, в план он не входит.</p>
         <p class="text-xs text-gray-500 mt-1">Продажи и прибыль считаются по закрытым проектам: в том месяце, когда работа сделана и клиент всё оплатил. Повышенный процент берётся со всей прибыли месяца, поэтому процент лучше выплачивать после конца месяца. Месяцы раньше этой даты считаются по прежним условиям и не меняются.</p>
         ${history}
@@ -1211,9 +1225,11 @@ function managerProfitTermsSaved(user, form, now = new Date()) {
   const current = managerMonthKey(now);
   const teamPct = number(form.teamPct);
   const team = form.teamOf && form.teamOf !== user.id && teamPct > 0 ? { teamOf: form.teamOf, teamPct } : {};
+  const minRevenue = number(form.minRevenue);
+  const thresholds = { ...(minRevenue > 0 ? { minRevenue } : {}), ...(form.planStrict ? { planStrict: true } : {}), ...(team.teamOf && form.teamPlanRequired ? { teamPlanRequired: true } : {}) };
   return [
     ...list.filter(item => item.since < form.since && item.since <= current),
-    { since: form.since, baseSalary: number(form.baseSalary), pct, metPct: String(form.metPct ?? '').trim() === '' ? pct : number(form.metPct), plan: number(form.plan), ...team },
+    { since: form.since, baseSalary: number(form.baseSalary), pct, metPct: String(form.metPct ?? '').trim() === '' ? pct : number(form.metPct), plan: number(form.plan), ...team, ...thresholds },
   ];
 }
 /** Plan of the month that holds `day`: paid sales under the old terms, sales of closed projects under the new ones. */
@@ -1226,7 +1242,7 @@ function managerPlanProgress(user, day = new Date(), orders = db.orders) {
     return {
       start, end, profitTerms: true, plan: month.plan, sold: month.revenue, profit: month.profit, gross: month.gross, projects: month.projects.length,
       pct: month.plan > 0 ? month.revenue / month.plan : 0, left: month.left, held: month.held.length,
-      rate: month.pct, basePct: month.terms.pct, metPct: month.terms.metPct, met: month.met,
+      rate: month.pct, basePct: month.terms.pct, metPct: month.terms.metPct, met: month.met, ...(month.terms.minRevenue ? {minRevenue:month.terms.minRevenue} : {}), ...(month.terms.planStrict ? {planStrict:true} : {}),
     };
   }
   let sold = 0, projects = 0, gross = 0;
@@ -1359,7 +1375,7 @@ function managerPayDataHtml(user, data) {
   ].filter(Boolean).join(' + ');
   const raised = plan.profitTerms && plan.metPct !== plan.basePct;
   const foot = plan.profitTerms
-    ? `${plan.left > 0 ? `До плана осталось ${fmtMoney(plan.left)} продаж${raised ? `, тогда ${plan.metPct}% за весь месяц` : ''}` : `План выполнен${raised ? `: ${plan.metPct}% за весь месяц` : ''}`} · закрыто проектов: ${plan.projects} · прибыль для процента ${fmtMoney(plan.profit)}`
+    ? `${plan.planStrict && plan.sold === plan.plan ? `План достигнут; для повышенной ставки нужно превысить ${fmtMoney(plan.plan)}` : plan.left > 0 ? `До плана осталось ${fmtMoney(plan.left)} продаж${raised ? `, тогда ${plan.metPct}% за весь месяц` : ''}` : `План выполнен${raised ? `: ${plan.metPct}% за весь месяц` : ''}`} · закрыто проектов: ${plan.projects} · прибыль для процента ${fmtMoney(plan.profit)}${plan.minRevenue && plan.sold < plan.minRevenue ? ` · комиссия с ${fmtMoney(plan.minRevenue)}: пока 0%` : ''}`
     : `${plan.left > 0 ? `Осталось продать ${fmtMoney(plan.left)}` : 'План выполнен'} · ${plan.projects} оплаченных проектов · валовая прибыль ${fmtMoney(plan.gross)}`;
   return `<div class="mgr-pay" data-manager-pay="${academyEsc(user.id)}">
     <div class="mgr-pay-terms">${academyEsc(data.terms)}</div>

@@ -21,6 +21,7 @@ import { UnreadBell } from "@/features/crm-shell/unread-bell";
 import { CallbackReminder } from "@/features/crm-shell/callback-reminder";
 import { OfficeBar } from "@/features/crm-shell/office-bar";
 import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
+import { AgreementNotice } from "@/features/manager-pay-agreements/notice";
 
 type Role = "owner" | "manager" | "installer" | "measurer";
 
@@ -162,6 +163,7 @@ function NavGroups({ role, pathname, onNavigate }: { role: Role; pathname: strin
           ))}
         </div>
       ))}
+      {role === "owner" || role === "manager" ? <Link href="/crm/pay-agreements" className="rp-nav-group px-3 py-2 text-sm font-semibold" onClick={onNavigate}>Условия оплаты</Link> : null}
     </nav>
   );
 }
@@ -495,6 +497,7 @@ export function CrmShell({ role, userName, children, preview = false }: { role: 
           </div>
           <div className="rp-bar-end">
             <OfficeBar />
+            {role === "owner" || role === "manager" ? <AgreementNotice role={role} /> : null}
             <UnreadBell className="shrink-0" />
             <UserChip name={userName} role={role} />
           </div>

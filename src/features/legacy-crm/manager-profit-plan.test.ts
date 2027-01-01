@@ -428,3 +428,24 @@ test("the form saves whose orders bring the extra percent, and drops it when nob
   assert.deepEqual(plain(ctx.managerProfitTermsSaved(user, { ...form, teamOf: "", teamPct: "" }, new Date(2026, 11, 22))), [january]);
   assert.match(ctx.managerPayTermsText({ id: "m1", payConfig: mentor }, new Date(2027, 0, 10)), /ещё 1% от прибыли закрытых проектов \(Второй\)/);
 });
+
+
+test("2027 Danil tiers: base below $40k, 5% through $50k, 7% strictly above it; 2026 preserved", () => {
+  const newTerms = {...oldTerms, profitTerms: [{...january, minRevenue:40000, planStrict:true}]};
+  for (const [revenue, expected] of [[30000,1500],[39999,1500],[40000,2300],[45000,2400],[50000,2500],[60000,3180]]) {
+    const {ctx} = world(newTerms,[project("a",revenue)],{a:revenue*0.6});
+    assert.equal(total(ctx,month(2027,0)),expected);
+  }
+  const {ctx} = world(newTerms,[project("a",30000,{paidAt:"2026-12-15T12:00:00",installationDoneAt:"2026-12-10T12:00:00"})],{a:18000});
+  assert.equal(total(ctx,month(2026,11)),2600);
+});
+
+test("2027 Misha at $50k gets $750 + 4%; strict $30k boundary and manager override", () => {
+  const misha = {...oldTerms,profitTerms:[{...january,baseSalary:750,pct:0,metPct:4,plan:30000,planStrict:true}]};
+  for (const [revenue, expected] of [[30000,750],[50000,1550]]) {
+    const danil={...oldTerms,profitTerms:[{...january,minRevenue:40000,planStrict:true,teamOf:"m2",teamPct:1,teamPlanRequired:true}]};
+    const {ctx} = world(danil,[project("a",revenue,{managerId:"m2"})],{a:revenue*0.6},{other:misha});
+    assert.equal(total(ctx,month(2027,0),"m2"),expected);
+    assert.equal(total(ctx,month(2027,0),"m1"),revenue>30000?1700:1500);
+  }
+});

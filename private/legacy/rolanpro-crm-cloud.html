@@ -56224,7 +56224,7 @@ function saveUserPayConfig(userId) {
   // Owner, 2026-12-22: a percent of the profit, a higher one when the sales plan is met, from a month on.
   if (typeof managerProfitTermsSaved === 'function' && document.getElementById('pc-profitTermsOn')) {
     const field = id => document.getElementById(id)?.value;
-    const terms = managerProfitTermsSaved(u, { on: document.getElementById('pc-profitTermsOn').checked, since: field('pc-profitSince'), baseSalary: field('pc-profitBase'), pct: field('pc-profitPct'), metPct: field('pc-profitMetPct'), plan: field('pc-profitPlan'), teamOf: field('pc-profitTeamOf'), teamPct: field('pc-profitTeamPct') });
+    const terms = managerProfitTermsSaved(u, { on: document.getElementById('pc-profitTermsOn').checked, since: field('pc-profitSince'), baseSalary: field('pc-profitBase'), pct: field('pc-profitPct'), metPct: field('pc-profitMetPct'), plan: field('pc-profitPlan'), minRevenue: field('pc-profitMinRevenue'), planStrict: !!document.getElementById('pc-profitPlanStrict')?.checked, teamOf: field('pc-profitTeamOf'), teamPct: field('pc-profitTeamPct'), teamPlanRequired: !!document.getElementById('pc-profitTeamPlanRequired')?.checked });
     if (terms.length) pc.profitTerms = terms; else delete pc.profitTerms;
     // Payroll carries unpaid earlier weeks over, so the months before the new terms must stay as they were:
     // whoever comes to a percent from a salary keeps that salary there and gets no percent of old projects.
