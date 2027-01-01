@@ -310,6 +310,11 @@ export const MCP_TOOLS: McpTool[] = [
     }, required:["mode","project","category","label","amount","evidence_ref"] },
   },
   {
+    name: "correct_crm_project_actual_cost", action: "correct_crm_project_actual_cost", write: true, repeatable: true,
+    description: "Owner only: correct one existing direct non-payroll project expense by exact project and expense IDs. Read current type, amount, actualAmount and actual (null for absent), preview exact evidence-backed correction, then confirm token. Updates the same row; never adds an expense, changes cash, payroll, inventory or signed scope. Existing accounting links hold for separate reconciliation.",
+    inputSchema: {type:"object",properties:{mode:{type:"string",enum:["preview","apply"]},project:{type:"string"},expense_id:{type:"string"},expected_type:{type:"string"},expected_amount:{type:"number"},expected_actual_amount:{type:["number","null"]},expected_actual:{type:["boolean","null"]},amount:{type:"number"},evidence_ref:{type:"string"},review_token:{type:"string"},confirm:{type:"boolean"},idempotency_key:{type:"string"}},required:["mode","project","expense_id","expected_type","expected_amount","expected_actual_amount","expected_actual","amount","evidence_ref"]},
+  },
+  {
     name: "create_crm_project",
     action: "create_crm_project",
     write: true,

@@ -25,6 +25,7 @@ export const OPERATIONS_AGENT_WRITE_ACTIONS = [
   "update_project_notes",
   "record_project_expense",
   "record_crm_project_actual_cost",
+  "correct_crm_project_actual_cost",
   "reconcile_crm_historical_stripe_receipt",
   "create_task",
   "update_task",
