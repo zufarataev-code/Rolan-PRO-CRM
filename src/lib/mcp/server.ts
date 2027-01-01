@@ -22,6 +22,10 @@ const INSTRUCTIONS =
   "replace_crm_project_windows replaces a project's measured windows from a list of glass sizes in inches, each with its room (dry_run shows them first), " +
   "edit_crm_project_window adds, changes or removes one window, set_crm_project_film puts a catalog film on the project, a room or windows, " +
   "create_crm_proposal and update_crm_proposal prepare the КП draft (rooms and windows in it, film, payment, hidden sizes; prices from the catalog), publish_crm_proposal publishes that КП the way the CRM's own button does and gives the client link (dry_run shows the total first; it sends nothing), " +
+  "reconcile_crm_historical_stripe_receipt verifies an already captured source payment, previews and records once after owner confirmation; it never creates a charge or advance. " +
+  "record_crm_project_actual_cost previews and then records an owner-confirmed direct project cost, without another payment or inventory movement. " +
+  "Always find and read an existing project by exact ID, verify source references and check for duplicate projects/payments. Historical work and final receipts are not new leads, deposits or current warehouse issues. Distinguish a source note, confirmed cost, actual cash receipt, payroll, and stock; never report a note as a posted financial record. " +
+  "Use existing CRM links or tools for routine actions, rather than editing the application for each project. Preserve historical acceptance and the same project identity. No client-facing sends without separate owner approval. " +
   "and add_stock_receipt receives a supplier's invoice into the warehouse (the same invoice only once). " +
   "The connector cannot delete projects, pay, message clients, or change prices or payroll.";
 
