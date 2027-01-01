@@ -5457,8 +5457,14 @@ function projectOwnerFinanceHtml(o, u, { historical = false, compact = false } =
   const labor = historical ? e.staff + e.labor : e.installers;
   const managerPay = historical ? e.managerPay : e.manager;
   const total = historical ? e.cost + e.managerPay + e.road : e.total;
-  const other = total - film - labor - managerPay;
-  const result = revenue - total;
+  // Marketing is allocated from a monthly budget, NOT an invoice or expense
+  // incurred by this individual project. Keep it separate from direct costs.
+  // Do not change the underlying PSS calculation: other reports still use it.
+  const marketingAllocation = historical ? 0 : Math.max(0, Number(e.marketing) || 0);
+  const directTotal = total - marketingAllocation;
+  const other = directTotal - film - labor - managerPay;
+  const result = revenue - directTotal;
+  const afterAllocation = revenue - total;
   const plan = calcFilmPlan(o);
   const cut = Number(plan?.consumedSqft) || 0;
   const missing = projectMissingCosts(o).slice();
@@ -5478,19 +5484,31 @@ function projectOwnerFinanceHtml(o, u, { historical = false, compact = false } =
       ${metric('film', cut > 0 ? `Плёнка · раскрой ${cut.toFixed(1)} sqft` : 'Плёнка · себестоимость', fmtMoneyCents(film))}
       ${metric('labor', 'Монтаж / работы', fmtMoneyCents(labor))}
       ${metric('manager', manager ? `Менеджер · ${manager}` : 'Менеджер · расчёт', fmtMoneyCents(managerPay))}
-      ${metric('other', historical ? 'Прочие прямые расходы' : 'Прочие расходы / распределение', fmtMoneyCents(other))}
-      ${metric('total', 'Всего затраты', fmtMoneyCents(total))}
+      ${metric('other', 'Прочие затраты проекта', fmtMoneyCents(other))}
+      ${metric('total', 'Прямые расходы проекта', fmtMoneyCents(directTotal))}
+      ${!historical ? metric('marketing', 'Реклама · доля бюджета месяца (не прямой расход)', fmtMoneyCents(marketingAllocation)) : ''}
+      ${!historical ? metric('allocated_total', 'С учётом распределённой рекламы', fmtMoneyCents(total)) : ''}
     </div>
-    <div class="rp-owner-finance-result" data-finance-tone="${tone}"><span>${missing.length ? 'Остаток по внесённым затратам' : 'Расчётная прибыль до налога'}</span><b>${fmtMoneyCents(result)}${revenue > 0 && !missing.length ? ` · ${(result / revenue * 100).toFixed(1)}%` : ''}</b></div>
+    <div class="rp-owner-finance-result" data-finance-tone="${tone}"><span>${missing.length ? 'Маржа по внесённым прямым затратам' : 'Валовая прибыль по прямым затратам'}</span><b>${fmtMoneyCents(result)}${revenue > 0 && !missing.length ? ` · ${(result / revenue * 100).toFixed(1)}%` : ''}</b></div>
+    ${!historical ? `<div class="rp-owner-finance-note" data-finance-allocation>Реклама распределена по выручке месяца: ${fmtMoneyCents(marketingAllocation)}. Она не является отдельной закупкой/выплатой по этому объекту. Результат после распределения рекламы: ${fmtMoneyCents(afterAllocation)}. Это управленческий расчёт, не подтверждённый убыток.</div>` : ''}
+    ${!historical ? `<details class="rp-owner-finance-note" data-finance-components><summary>Показать все составляющие затрат</summary><div>
+      ${metric('gas', 'Бензин / выезд', fmtMoneyCents(e.gas))}
+      ${metric('measurer', 'Замерщик', fmtMoneyCents(e.measurer))}
+      ${metric('consumables', 'Расходники', fmtMoneyCents(e.consumables))}
+      ${metric('rent', 'Аренда оборудования', fmtMoneyCents(e.rent))}
+      ${metric('extra_services', 'Материалы дополнительных услуг', fmtMoneyCents(e.extraServicesCost))}
+      ${metric('manual', 'Внесённые дополнительные расходы', fmtMoneyCents(e.manual))}
+      ${metric('travel', 'Компенсация поездок', fmtMoneyCents(e.travelCompensation))}
+    </div></details>` : ''}
     ${crewNames ? `<div class="rp-owner-finance-note">Начисления: ${academyEsc(crewNames)}</div>` : ''}
     ${missing.length ? `<div class="rp-owner-finance-note" data-finance-missing>Неполные затраты: ${academyEsc([...new Set(missing)].join(', '))}. Это не подтверждённая прибыль.</div>` : ''}
     <div class="rp-owner-finance-note">${closed ? 'Данные проекта; начисления не означают выплату.' : 'Предварительный расчёт; до завершения расходы могут измениться.'}${hasHistoricalPayment && !paid ? ' Оплачен до CRM, отдельные поступления не записаны.' : ''}</div>
   </section>`;
   if (!compact) return detailed;
-  const cost = missing.length ? 'Неполный расчёт' : fmtMoneyCents(total);
+  const cost = missing.length ? 'Неполный расчёт' : fmtMoneyCents(directTotal);
   const profit = missing.length ? 'Нет полного расчёта' : fmtMoneyCents(result);
-  return `<div class="project-command-fact" data-project-owner-summary="cost"><span>Расходы проекта</span><strong>${academyEsc(cost)}</strong></div>
-    <div class="project-command-fact" data-project-owner-summary="profit"><span>Прибыль · расчётная</span><strong>${academyEsc(profit)}</strong></div>
+  return `<div class="project-command-fact" data-project-owner-summary="cost"><span>Прямые расходы проекта</span><strong>${academyEsc(cost)}</strong></div>
+    <div class="project-command-fact" data-project-owner-summary="profit"><span>Валовая прибыль · расчётная</span><strong>${academyEsc(profit)}</strong></div>
     <details class="project-owner-breakdown"><summary>Расшифровка расходов и прибыли · только владельцу</summary>${detailed}</details>`;
 }
 
