@@ -197,7 +197,7 @@ async function main() {
         await picker.selectOption(bmoId);
         assert.ok(!(await embedded.locator('#fin-manual-save').isEnabled()), `${label}: the bank choice allows a duplicate manual save`);
         await embedded.getByRole('button', {name:'Открыть операции',exact:true}).click();
-        await page.waitForURL(url => url.searchParams.get('tab')==='accounts' && url.searchParams.get('account')===bmoId, {timeout:20000});
+        await page.waitForURL((url: URL) => url.searchParams.get('tab')==='accounts' && url.searchParams.get('account')===bmoId, {timeout:20000});
         await page.getByText('Google Ads',{exact:true}).first().waitFor({state:'visible',timeout:20000});
         assert.equal(await page.getByText('Meta Ads',{exact:true}).count(),0,`${label}: the other account's operation leaked into BMO`);
         const afterBankChoice = await prisma.legacyWorkspace.findUniqueOrThrow({where:{workspace_id:'primary'}});
