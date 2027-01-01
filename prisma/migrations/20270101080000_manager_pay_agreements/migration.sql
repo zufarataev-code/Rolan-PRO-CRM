@@ -2,8 +2,8 @@
 -- payroll ledger; signing never creates a payment or rewrites earlier terms.
 CREATE TABLE "manager_pay_agreements" (
   "id" UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  "subject_id" UUID NOT NULL REFERENCES "users"("user_id") ON DELETE RESTRICT,
-  "owner_id" UUID NOT NULL REFERENCES "users"("user_id") ON DELETE RESTRICT,
+  "subject_id" UUID NOT NULL REFERENCES "users"("user_id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  "owner_id" UUID NOT NULL REFERENCES "users"("user_id") ON DELETE RESTRICT ON UPDATE CASCADE,
   "effective_month" VARCHAR(7) NOT NULL,
   "legal_name" TEXT NOT NULL,
   "jurisdiction" TEXT NOT NULL,
