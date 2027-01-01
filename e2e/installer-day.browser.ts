@@ -149,11 +149,33 @@ async function main() {
       assert.equal(answer.status(), 200, `${query}: ${await answer.text()}`);
     }
     const given = await own.text();
-    for (const secret of [String(CLIENT_PRICE), 'pricePerSqft', 'Артём', 'Образцов', '555018', '"margin"', '"cost"']) need(!given.includes(secret), `the installer is sent «${secret}»`);
-    const mine = JSON.parse(given).data.cabinet;
+    const assertPrivateCabinet = (body: string) => {
+      for (const secret of [String(CLIENT_PRICE), 'pricePerSqft', 'Артём', 'Образцов', '555018', '"margin"', '"cost"']) need(!body.includes(secret), `the installer is sent «${secret}»`);
+      return JSON.parse(body).data.cabinet;
+    };
+    const mine = assertPrivateCabinet(given);
     report.push(`pay: ${JSON.stringify(mine.pay.pay)} hours: ${JSON.stringify(mine.pay.hours)}`);
     need(mine.pay.share > 0 || past[0] < week, 'the share of the week is empty');
-    need(mine.history.length >= 1 && mine.history.every((item: any) => item.amount > 0), `history: ${JSON.stringify(mine.history).slice(0, 400)}`);
+    // The completed fixtures are 1, 3 and 4 days back; on the first day of a month
+    // (including Jan 1), the current month genuinely has no completed orders.
+    // Check exact membership of both months, and ensure that all three paid
+    // work rows survive the period boundary in the all-time history.
+    const finished = [['e2e-iday-97', past[0]], ['e2e-iday-96', past[2]], ['e2e-iday-95', past[3]]];
+    const assertHistory = (cabinet: any, expected: string[], label: string) => {
+      const rows = cabinet.history.filter((item: any) => String(item.id).startsWith('e2e-iday-'));
+      assert.deepEqual(rows.map((item: any) => item.id).sort(), [...expected].sort(), label);
+      assert.ok(rows.every((item: any) => item.amount > 0), `${label}: nonpositive installer work amount`);
+    };
+    const currentMonth = today.slice(0, 7);
+    const previousMonth = addDays(`${currentMonth}-01`, -1).slice(0, 7);
+    const expectedMonth = (month: string) => finished.filter(([, day]) => day.slice(0, 7) === month).map(([id]) => id);
+    assertHistory(mine, expectedMonth(currentMonth), 'current month history');
+    const previous = await context.request.get(`${api}?range=month&offset=-1`);
+    assert.equal(previous.status(), 200, await previous.text());
+    assertHistory(assertPrivateCabinet(await previous.text()), expectedMonth(previousMonth), 'previous month history');
+    const all = await context.request.get(`${api}?range=all`);
+    assert.equal(all.status(), 200, await all.text());
+    assertHistory(assertPrivateCabinet(await all.text()), finished.map(([id]) => id), 'all-time history');
     assert.equal((await context.request.get(`${api}/team`)).status(), 403, 'the owner screen is open to an installer');
     assert.equal((await context.request.post(`${api}/team`, {data: {action: 'terms', user_id: ids[0], hourly_rate: 90, weekly_hours: 40, starts_on: week}})).status(), 403);
 
