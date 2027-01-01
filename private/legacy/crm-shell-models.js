@@ -490,6 +490,92 @@ function crmShellProfitDirection(order) {
   const item = [...unique.values()][0];
   return {key:item.key || 'unknown',title:item.title || 'Без направления — сверить'};
 }
+/** A bad date must not become today's date via financeDate's older journal fallback. */
+function crmShellEvidenceDate(value) {
+  if (!value || typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return null;
+  const date = financeDate(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value) && crmShellDayKey(date) !== value) return null;
+  return date;
+}
+/** Read-only evidence for the owner's sale cohort. Never date sales from createdAt, recordedAt or a scheduled visit. */
+function crmShellFirstDeposit(order, price) {
+  const validDate = crmShellEvidenceDate;
+  const payments = (Array.isArray(order.payments) ? order.payments : []).filter(p => p && Number(p.amount) > 0 && p.confirmed !== false && !['pending','failed','refunded','cancelled'].includes(p.status));
+  const paid = crmShellCents(Math.max(Number(order.paid) || 0, Number(orderPaidTotal(order)) || 0));
+  if (paid <= 0 || !payments.length && !(Number(order.paid) > 0) && order.stripe?.paid !== true) return { state: 'none', paid: 0 };
+  const waived = order.paymentTerms === 'after_completion' || (order.timeline || []).some(e => e && e.key === 'deposit_waived');
+  const dated = payments.filter(p => !p.legacyPaid && validDate(p.date)).sort((a,b) => validDate(a.date) - validDate(b.date));
+  const explicit = dated.filter(p => { const note = String(p.note || p.kind || p.type || ''); return /(?:аванс|депозит|предоплат|deposit)/i.test(note) && !/(?:без аванса|не аванс|не депозит|not a deposit|final payment|остаток|окончательн)/i.test(note); });
+  if (waived) return { state: 'notDeposit', paid };
+  // The actual first partial receipt precedes any later deposit-mark timestamp. Legacy imports can set depositReceivedAt on the import day.
+  const first = dated[0];
+  const unknownEarlier = payments.some(p => p.legacyPaid || !validDate(p.date));
+  if (!unknownEarlier && first && (explicit.includes(first) || (order.depositReceived === true && Number(first.amount) < price - 0.01))) {
+    return { state: 'dated', date: validDate(first.date), amount: crmShellCents(first.amount), paid };
+  }
+  // Stripe's own recorded paid timestamp is receipt evidence, not a payment link or a pending deposit.
+  if (!payments.length && order.stripe?.paid === true && validDate(order.stripe.paidAt) && Number(order.stripe.amount) > 0 && Number(order.stripe.amount) < price - 0.01 && order.depositReceived === true) {
+    return { state: 'dated', date: validDate(order.stripe.paidAt), amount: crmShellCents(order.stripe.amount), paid };
+  }
+  if (!unknownEarlier && first && Number(first.amount) >= price - 0.01 && !explicit.includes(first)) return { state: 'notDeposit', paid };
+  return { state: 'review', paid };
+}
+/** Owner-only projection. One project id, canonical revenue/debt, and clear event dates.
+ * Sales are attributed to the first received deposit. Completed-in-period is the intersection of the sale cohort and actual work date.
+ * Open/partially done/debt reflect today's state of the selected sale cohort; historical snapshots are not invented.
+ */
+function crmShellSalesLifecycle(user, orders, start, end) {
+  if (user.role !== 'owner') return null;
+  const groups = { sold: [], completed: [], notStarted: [], inProgress: [], completedUnpaid: [], completedOutsidePeriod: [], review: [], depositReview: [], fullOnly: [] };
+  const inPeriod = date => date && date >= start && date < end;
+  const actualDate = crmShellEvidenceDate;
+  const closed = new Set(['installation_done','act_signed','payment_received','completed','review_received']);
+  const seen = new Set();
+  for (const order of financialOrders(orders)) {
+    if (!order || !order.id || seen.has(order.id) || ['cancelled','canceled','lost','archived'].includes(order.status)) continue;
+    seen.add(order.id);
+    if (!(Number(order.paid) > 0 || (order.payments || []).some(p=>Number(p?.amount)>0))) continue;
+    const price = crmShellCents(Math.max(0, Number(orderRevenue(order)) || 0));
+    const evidence = crmShellFirstDeposit(order, price);
+    if (evidence.state === 'none') continue;
+    const client = getClient(order.clientId) || {};
+    const paid = evidence.paid;
+    const doneDate = actualDate(order.installationDoneAt) || actualDate(order.actSignedAt);
+    const isClosed = closed.has(order.status);
+    const remaining = crmShellCents(orderDebt(order));
+    const row = { id: order.id, number: order.number || '', client: client.name || 'Клиент', price, paid, remaining, deposit: evidence.amount ?? null, depositDay: evidence.date ? crmShellDayKey(evidence.date) : null, completedDay: isClosed && doneDate ? crmShellDayKey(doneDate) : null, reason: '' };
+    if (evidence.state !== 'dated' || price <= 0) {
+      const dates = (order.payments || []).map(p => actualDate(p?.date)).filter(Boolean).sort((a,b) => a-b);
+      const date = dates[0] || actualDate(order.paidAt);
+      if (evidence.state === 'review' || evidence.state === 'dated' && price <= 0) {
+        if (!date || inPeriod(date) || dates.some(inPeriod) || inPeriod(evidence.date)) groups.depositReview.push({...row, reason: price <= 0 ? 'Сумма договора не подтверждена' : 'Не подтверждена дата первого аванса'});
+      } else if (evidence.state === 'notDeposit' && inPeriod(date)) groups.fullOnly.push({...row, reason: 'Оплата без выделенного аванса'});
+      continue;
+    }
+    if (!inPeriod(evidence.date)) continue;
+    groups.sold.push(row);
+    if (isClosed && doneDate) {
+      if (inPeriod(doneDate)) groups.completed.push(row);
+      else groups.completedOutsidePeriod.push(row);
+      if (remaining > 0.01) groups.completedUnpaid.push(row);
+      else if (paid < price - 0.01) groups.review.push({...row, reason: 'Историческая отметка оплаты не совпадает с учтёнными поступлениями'});
+    } else if (isClosed || doneDate) {
+      groups.review.push({...row, reason: 'Статус и дата завершения требуют сверки'});
+    } else {
+      // Appointment is not work. Only marked work/service progress is evidence of having started.
+      const working = order.status === 'installation_in_progress' || order.status === 'installation_started' || !!order.installationStartedAt || Object.values(order.serviceProgress || {}).some(p => p && ['in_progress','done'].includes(p.status));
+      (working ? groups.inProgress : groups.notStarted).push(row);
+    }
+  }
+  return Object.fromEntries(Object.entries(groups).map(([key, rows]) => [key, {
+    count: rows.length, value: crmShellCents(rows.reduce((sum,r)=>sum+r.price,0)),
+    received: crmShellCents(rows.reduce((sum,r)=>sum+r.paid,0)),
+    deposits: crmShellCents(rows.reduce((sum,r)=>sum+(r.deposit || 0),0)),
+    remaining: crmShellCents(rows.reduce((sum,r)=>sum+r.remaining,0)),
+    rows: rows.sort((a,b)=>String(a.depositDay || a.completedDay || '').localeCompare(String(b.depositDay || b.completedDay || '')) || a.number.localeCompare(b.number))
+  }]));
+}
+
 function crmShellPeriodPulse(user, period, shift) {
   const kind = ['day', 'month', 'quarter', 'year', 'all'].includes(period) ? period : 'week';
   const orders = crmShellOrders(user);
@@ -642,6 +728,7 @@ function crmShellPeriodPulse(user, period, shift) {
     timeZone: 'America/Los_Angeles',
     rows,
     totals,
+    salesLifecycle: crmShellSalesLifecycle(user, orders, start, end),
     directionMargins: [...directionMargins.values()].map(part => {
       const direct = part.film + part.installers + part.manager + part.otherDirect;
       const gross = part.revenue - direct;
