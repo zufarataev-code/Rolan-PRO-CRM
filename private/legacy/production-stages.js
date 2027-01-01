@@ -9016,6 +9016,7 @@ function historyNotifyFilmShortage(o, shortages) {
   return owners.length;
 }
 function historyIssueFilm(o, endDate) {
+  if (typeof historyExistingImportedWiz === 'function' && historyExistingImportedWiz(o)) return null; // never issue old imported stock today
   // Once per project: a project that already took its film (the funnel's own write-off) is left alone.
   if (!o || o._inventoryDeducted || o._historyFilmIssuedAt) return null;
   const date = historyDateValue(endDate) || new Date().toISOString().slice(0, 10);
@@ -9075,9 +9076,62 @@ function historyIssueFilmShortage(o, request) {
 function historyLiveEdit(o) {
   return !!o && typeof state !== 'undefined' && !!state?.plainEditOrderId && state.plainEditOrderId === o.id && !projectIsHistory(o);
 }
+/** An existing TintWiz record describes work outside today's stock workflow. */
+function historyExistingImportedWiz(o) {
+  return !!o && o._imported === true && o._importSource === 'wiz' && o.quickEntryDraft !== true && !o.deletedAt && !o.archivedAt && !o.archived;
+}
+async function historicalCloseRequest(payload) {
+  const response = await fetch('/api/v1/legacy-crm/historical-completion', {method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const json=await response.json();
+  if (!response.ok) throw new Error(json.errors?.[0]?.message || 'Не удалось проверить историческое окончание.');
+  return json.data;
+}
+function historyOpenImportedCloseReview(oid) {
+  const o=getOrder(oid);
+  if (!historyExistingImportedWiz(o) || currentUser()?.role !== 'owner') return alert('Историческое окончание подтверждает только владелец.');
+  state.historicalCloseReview=null;
+  state.modal=`<div class="modal-backdrop"><div class="modal-content p-5" style="max-width:34rem">
+    <h3 class="font-semibold">Подтвердить исторический монтаж</h3>
+    <p class="text-sm muted">Только фактические дни. Уже записанные деньги, акт, начисления, расход склада и закупки не меняются.</p>
+    <label>Основной монтаж <input id="hist-close-main" type="date"></label>
+    <label>Окончательный день (включая поздние работы) <input id="hist-close-final" type="date"></label>
+    <small>Не знаете последний день — оставьте пустым, запись остановится на сверке.</small>
+    <label>Основание / прошлые работы <textarea id="hist-close-note" maxlength="1200"></textarea></label>
+    <div id="hist-close-review-result"></div>
+    <div class="flex gap-2 mt-3"><button type="button" class="btn-ghost" onclick="closeModal()">Закрыть</button><button type="button" class="btn-primary" onclick="historyPreviewImportedClose('${jsQuote(oid)}')">Предпросмотр</button></div>
+  </div></div>`;
+  render();
+}
+async function historyPreviewImportedClose(oid) {
+  if (state.historicalCloseBusy || currentUser()?.role !== 'owner') return;
+  if (typeof cloudHasPendingChanges === 'function' && cloudHasPendingChanges()) return alert('Дождитесь сохранения правок CRM.');
+  const request={action:'preview',projectId:oid,mainDay:document.getElementById('hist-close-main')?.value||'',finalDay:document.getElementById('hist-close-final')?.value||'',note:document.getElementById('hist-close-note')?.value||''};
+  const result=document.getElementById('hist-close-review-result');
+  state.historicalCloseBusy=true;state.historicalCloseReview=null;
+  try{
+    const data=await historicalCloseRequest(request);state.historicalCloseReview={request,data};
+    const p=data.plan; if(!result?.isConnected)return;
+    result.innerHTML=`<div class="card mt-2"><b>${academyEsc(p.number)} · ${fmtMoneyCents(p.paidCents/100)} уже оплачено</b><p>Монтаж: ${academyEsc(p.mainDay)} · окончание: ${academyEsc(p.finalDay||'не подтверждено')}</p><p>Запись оплаты: ${academyEsc(p.receiptDay||'см. существующие платежи')} · акт не исправляется (${academyEsc(p.actDay||'не указан')})</p>${p.mode==='hold'?'<p role="alert">'+academyEsc(p.reason)+'</p>':'<label><input id="hist-close-confirm" type="checkbox"> Подтверждаю фактический окончательный день. Не начислять новые платежи и не списывать склад.</label><button type="button" class="btn-primary" onclick="historyApplyImportedClose()">Подтвердить завершение</button>'}</div>`;
+  }catch(error){if(result?.isConnected)result.textContent=error.message;}
+  finally{state.historicalCloseBusy=false;}
+}
+async function historyApplyImportedClose() {
+  const reviewed=state.historicalCloseReview;
+  if(state.historicalCloseBusy||currentUser()?.role!=='owner'||reviewed?.data?.plan?.mode!=='ready'||!document.getElementById('hist-close-confirm')?.checked)return;
+  if(['main','final','note'].some((key)=>(document.getElementById('hist-close-'+key)?.value||'')!==reviewed.request[key==='main'?'mainDay':key==='final'?'finalDay':'note']))return alert('Поля изменены; повторите предпросмотр.');
+  if(typeof cloudHasPendingChanges==='function'&&cloudHasPendingChanges())return alert('Дождитесь сохранения CRM и обновите предпросмотр.');
+  if(!confirm('Подтверждаете историческое завершение? Деньги, склад и выплаты повторно не записываются.'))return;
+  state.historicalCloseBusy=true;
+  try{
+    await historicalCloseRequest({...reviewed.request,action:'apply',revision:reviewed.data.revision,token:reviewed.data.token,confirmation:'CONFIRM_PAST_COMPLETION_NO_NEW_POSTINGS'});
+    location.reload();
+  }catch(error){state.historicalCloseReview=null;alert(error.message);}
+  finally{state.historicalCloseBusy=false;}
+}
 function historyFinish(oid) {
   const o = getOrder(oid);
   if (!o || currentUser()?.role !== 'owner' || historyLiveEdit(o)) return;
+  if (historyExistingImportedWiz(o)) return historyOpenImportedCloseReview(oid);
   const range = projectQuickDateRange(o);
   const method = historyPaymentMethodOf(o, oid);
   const accountId = document.getElementById('hist-close-account-' + oid)?.value || null;
@@ -9769,6 +9823,7 @@ function historyToggleInstaller(oid, userId, enabled) {
 function historyMarkDone(oid) {
   const o = getOrder(oid);
   if (!historyCardEditable(o) || CLOSED_PROJECT_STATUSES.includes(o.status) || historyLiveEdit(o)) return;
+  if (historyExistingImportedWiz(o)) return historyOpenImportedCloseReview(oid);
   const at = o.installationAt || new Date().toISOString();
   o.status = Number(o.paid) >= orderRevenue(o) - 0.005 && orderRevenue(o) > 0 ? 'completed' : 'installation_done';
   o.installationDoneAt = o.installationDoneAt || at;
@@ -10737,6 +10792,8 @@ function renderHistoryEntryCard(o) {
         ? `<button type="button" class="btn-primary" data-hist-save onclick="historyDone()">✓ Сохранить</button>`
         : draft && editable
         ? `<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button><button type="button" class="btn-primary" data-hist-add onclick="historyAddProject('${o.id}')">✓ Добавить проект</button>`
+        : historyExistingImportedWiz(o)
+        ? `<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button>${owner && editable && !['completed','review_received','cancelled','lost','archived'].includes(o.status) ? `<button type="button" class="btn-primary" data-hist-imported-close onclick="historyOpenImportedCloseReview('${o.id}')">Подтвердить историческое окончание</button>` : ''}`
         : `${!closed && editable ? `<button type="button" class="hist-link" onclick="historyMarkDone('${o.id}')">Выполнен, но оплачен не весь</button>` : ''}<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button>${editable && owner && !draft && !(o.status === 'completed' && Number(o.paid) >= orderRevenue(o) - 0.5) ? `<button type="button" class="btn-primary" data-hist-finish onclick="historyFinish('${o.id}')">✓ Готово: смонтировано и оплачено</button>` : ''}`}</div>
     </div>
   </div>`;
