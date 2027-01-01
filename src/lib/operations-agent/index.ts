@@ -31,6 +31,7 @@ import { createCrmProposal, editCrmProjectWindow, setCrmProjectFilm, updateCrmPr
 import { publishCrmProposal } from "@/lib/operations-agent/crm-proposal-publish";
 import { addCrmTask, listCrmTasks, listCrmTeam } from "@/lib/operations-agent/crm-tasks";
 import { addStockReceipt } from "@/lib/operations-agent/stock-receipts";
+import { reconcileCrmHistoricalStripeDeposit } from "@/lib/operations-agent/crm-historical-stripe-deposit";
 import { reconcileCrmHistoricalStripeReceipt } from "@/lib/operations-agent/crm-historical-stripe-receipt";
 import { recordCrmProjectActualCost, correctCrmProjectActualCost } from "@/lib/operations-agent/crm-project-actual-cost";
 import { draftCrmMeasurements } from "@/lib/operations-agent/measurement-draft";
@@ -1259,6 +1260,12 @@ async function executeWrite(
       record_id: resolution.project.project_id,
       project_id: resolution.project.project_id,
     };
+  }
+
+  if (action === "reconcile_crm_historical_stripe_deposit") {
+    const result = await reconcileCrmHistoricalStripeDeposit(args,{actorUserId:actor.user_id,scope:actor.cold_scope ?? null,source:receiptSource(initiator),roles:actor.roles});
+    if (!result.ok) return invalidResult(action,result.message,result.code);
+    return {ok:true,action,summary:result.duplicate ? "The same verified deposit is already recorded." : result.changed ? "External historical deposit recorded; canonical contract and operational status unchanged." : "Verified deposit preview; owner confirmation required. External contract still requires reconciliation.",entity_type:"crm_project",entity_id:result.project_id,updated:result.changed?1:0,duplicate:result.duplicate,receipt:{payment:result.payment,external_evidence:result.external_evidence,review_token:result.review_token,warnings:result.warnings}};
   }
 
   if (action === "reconcile_crm_historical_stripe_receipt") {

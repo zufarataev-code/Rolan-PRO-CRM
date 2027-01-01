@@ -520,6 +520,20 @@ function crmShellFirstDeposit(order, price) {
   if (!unknownEarlier && first && Number(first.amount) >= price - 0.01 && !explicit.includes(first)) return { state: 'notDeposit', paid };
   return { state: 'review', paid };
 }
+/** External approval is evidence, not the canonical CRM proposal. The owner gets an explicit
+ * reconciliation warning, not another price source. Require the exact confirmed deposit
+ * row written with the evidence. Canonical price/debt and all operational states remain unchanged. */
+function crmShellExternalSaleEvidence(order) {
+  const source = order.historicalExternalDepositEvidence;
+  if (!source || source.source !== 'tintwiz' || source.kind !== 'approved_external_proposal' ||
+      source.status !== 'approved' || source.operationalHold !== true || order.proposalAcceptedAt ||
+      order.kpOnline?.signedAt || !['new','consultation_scheduled','consultation_done','measurement_scheduled','measurement_done','proposal_sent'].includes(order.status)) return null;
+  const price = crmShellCents(source.approvedTotal), deposit = crmShellCents(source.depositAmount);
+  if (!(price > deposit && deposit > 0) || !source.providerChargeId || !source.tintwizProposalId) return null;
+  const payments = (order.payments || []).filter(p=>p && p.kind === 'deposit' && p.confirmed === true &&
+    p.providerChargeId === source.providerChargeId && p.tintwizProposalId === source.tintwizProposalId && crmShellCents(p.amount) === deposit);
+  return payments.length === 1 ? {price,deposit} : null;
+}
 /** Owner-only projection. One project id, canonical revenue/debt, and clear event dates.
  * Sales are attributed to the first received deposit. Completed-in-period is the intersection of the sale cohort and actual work date.
  * Open/partially done/debt reflect today's state of the selected sale cohort; historical snapshots are not invented.
@@ -535,6 +549,7 @@ function crmShellSalesLifecycle(user, orders, start, end) {
     if (!order || !order.id || seen.has(order.id) || ['cancelled','canceled','lost','archived'].includes(order.status)) continue;
     seen.add(order.id);
     if (!(Number(order.paid) > 0 || (order.payments || []).some(p=>Number(p?.amount)>0))) continue;
+    const external = crmShellExternalSaleEvidence(order);
     const price = crmShellCents(Math.max(0, Number(orderRevenue(order)) || 0));
     const evidence = crmShellFirstDeposit(order, price);
     if (evidence.state === 'none') continue;
@@ -553,6 +568,10 @@ function crmShellSalesLifecycle(user, orders, start, end) {
       continue;
     }
     if (!inPeriod(evidence.date)) continue;
+    if (external) {
+      row.reason = 'Внешнее КП TintWiz $'+external.price.toFixed(2)+'; остаток $'+crmShellCents(Math.max(0,external.price-paid)).toFixed(2)+'. Сумма и остаток CRM не сверены с договором; требуется проверка состава и цены.';
+      groups.review.push(row);
+    }
     groups.sold.push(row);
     if (isClosed && doneDate) {
       if (inPeriod(doneDate)) groups.completed.push(row);
