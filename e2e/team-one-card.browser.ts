@@ -55,6 +55,23 @@ async function main() {
       };
       const boss = await signIn(owner.email);
       const stateUrl = base + '/api/v1/legacy-crm/state';
+      // Office preview uses the same shell as the employee's normal sign-in. The selected
+      // role and read-only boundary still come from the server, never from browser styling.
+      const manager = await prisma.user.findFirstOrThrow({where: {is_active:true, user_accesses:{some:{role:{code:ROLE_CODES.MANAGER}},none:{role:{code:ROLE_CODES.OWNER}}}}});
+      const startPreview = await boss.request.post(base+'/api/v1/team/preview',{data:{userId:manager.user_id,role:ROLE_CODES.MANAGER}});
+      assert.equal(startPreview.status(),200);
+      assert.equal((await startPreview.json()).data.redirectTo,'/crm');
+      const previewPage = await boss.newPage();
+      await previewPage.goto(base+'/crm',{waitUntil:'domcontentloaded'});
+      await previewPage.locator('.rp-crm[data-rp-crm-role="manager"]').waitFor({state:'visible'});
+      await previewPage.locator('[data-crm-preview-banner]').waitFor({state:'visible'});
+      assert.equal(await previewPage.locator('[data-crm-preview-banner]').count(),1);
+      assert.equal((await boss.request.put(stateUrl,{data:{revision:-1,payload:{users:[],clients:[],orders:[]}}})).status(),403);
+      await previewPage.getByRole('button',{name:'Выйти из просмотра',exact:true}).click();
+      await previewPage.waitForURL((url:URL)=>url.pathname==='/crm/team',{timeout:20000});
+      await previewPage.locator('.rp-crm[data-rp-crm-role="owner"]').waitFor({state:'visible'});
+      assert.equal(await previewPage.locator('[data-crm-preview-banner]').count(),0);
+      await previewPage.close();
       if ((await boss.request.get(stateUrl)).status() === 404) {
         assert.equal((await boss.request.put(stateUrl, {data: {revision: 0, payload: {users: [], clients: [], orders: [], settings: {}}}})).status(), 200);
       }

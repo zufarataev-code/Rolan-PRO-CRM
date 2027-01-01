@@ -348,11 +348,21 @@ function SideSnow() {
  * One frame for every screen of the new interface: the menu on the left on a
  * computer, a top bar with a bottom dock and a slide-out menu on a phone.
  */
-export function CrmShell({ role, userName, children }: { role: Role; userName: string; children: ReactNode }) {
+export function CrmShell({ role, userName, children, preview = false }: { role: Role; userName: string; children: ReactNode; preview?: boolean }) {
   const pathname = usePathname() ?? "/crm";
   const logoSeason = useLivingLogoSeason();
   const holidayOn = useHolidayLogoEnabled();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [leavingPreview, setLeavingPreview] = useState(false);
+  const [previewError, setPreviewError] = useState(false);
+  async function leavePreview() {
+    setLeavingPreview(true); setPreviewError(false);
+    try {
+      const response = await fetch('/api/v1/team/preview', { method: 'DELETE' });
+      if (!response.ok) throw new Error('preview exit failed');
+      window.location.assign('/crm/team');
+    } catch { setPreviewError(true); setLeavingPreview(false); }
+  }
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [teamOffstaff, setTeamOffstaff] = useState(false);
   const [moneyTab, setMoneyTab] = useState<CrmMoneyTab>("overview");
@@ -461,6 +471,11 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
       </aside>
 
       <header className="rp-crm-topbar sticky top-0 z-30 border-b">
+        {preview ? <div data-crm-preview-banner role="status" className="bg-card flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-sm font-semibold">
+          <span className="min-w-0 wrap-anywhere">Вы смотрите глазами: {userName}. Только просмотр — изменения не сохраняются.</span>
+          <Button variant="outline" size="sm" disabled={leavingPreview} onClick={() => void leavePreview()}>{leavingPreview ? 'Выхожу…' : 'Выйти из просмотра'}</Button>
+          {previewError ? <span role="alert" className="text-destructive text-xs">Не удалось выйти. Повторите попытку.</span> : null}
+        </div> : null}
         <div className="rp-crm-topbar-inner min-w-0 items-center gap-2 sm:gap-3">
           <Button variant="ghost" size="icon" className="rp-menu-btn max-md:hidden lg:hidden" aria-label="Открыть меню" onClick={() => setMenuOpen(true)}>
             <MenuIcon className="size-5" />
