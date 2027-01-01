@@ -49,7 +49,7 @@ export function planProjectActualCost(payload: Row, revision: number, args: Row,
   const owner=teamOf(payload).find(p=>p.role==='owner');
   if(!owner) return fail('owner_not_found','No active owner in this CRM workspace.');
   const review_token=fingerprint('project_actual_cost_review',{revision,fields:normalized,actor:input.actorUserId,source:input.source});
-  const expense: Row = {id:stableId,type:normalized.type,label,plannedAmount:0,actualAmount:amount/100,amount:amount/100,actual:true,projectDirect:true,createdAt:now.toISOString(),agentEvidenceRef:ref,agentFingerprint:fingerprint('cost_fields',normalized),...(serviceId?{serviceId}:{}),...(incurredOn?{incurredOn}:{}),...(category==='owner_work'?{ownerWork:true}:{})};
+  const expense: Row = {id:stableId,type:normalized.type,label,plannedAmount:0,actualAmount:amount/100,amount:amount/100,actual:true,actualCostOnly:true,projectDirect:true,createdAt:now.toISOString(),agentEvidenceRef:ref,agentFingerprint:fingerprint('cost_fields',normalized),...(serviceId?{serviceId}:{}),...(incurredOn?{incurredOn}:{}),...(category==='owner_work'?{ownerWork:true}:{})};
   const order: Row={...found,extraExpenses:[...prior,expense],updatedAt:now.toISOString(),projectEstimateUpdatedAt:now.toISOString(),timeline:[...rows(found.timeline),{at:now.toISOString(),by:owner.id,key:'ai_gateway_actual_cost',note:`Фактический расход ${label}: $${(amount/100).toFixed(2)} — подтверждён владельцем через CRM; без выплаты.`}]};
   const next={...payload,orders:orders.map(o=>o===found?order:o)};
   const error=validateProjectDirectExpenses(payload,next,true,[]);

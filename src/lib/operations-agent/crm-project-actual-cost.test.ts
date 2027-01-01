@@ -12,7 +12,7 @@ const apply=(payload:any,a:any=args,revision=12,token?:string)=>planProjectActua
 test('preview is read-only, apply stores the same direct actual row used in one project card and no other accounting record',()=>{
  const original=state(), before=structuredClone(original); const p=preview(original); assert.equal(p.changed,false);assert.deepEqual(original,before);
  const r=apply(original);assert.ok(r.ok&&r.changed&&r.payload);const next=r.payload as any;const expense=next.orders[0].extraExpenses[0];
- assert.equal(expense.amount,113.57);assert.equal(expense.actualAmount,113.57);assert.equal(expense.plannedAmount,0);assert.equal(expense.actual,true);assert.equal(expense.projectDirect,true);assert.equal(expense.incurredOn,'2026-12-11');assert.equal(expense.paidAt,undefined);assert.equal(expense.accountId,undefined);
+ assert.equal(expense.amount,113.57);assert.equal(expense.actualAmount,113.57);assert.equal(expense.plannedAmount,0);assert.equal(expense.actual,true);assert.equal(expense.actualCostOnly,true);assert.equal(expense.projectDirect,true);assert.equal(expense.incurredOn,'2026-12-11');assert.equal(expense.paidAt,undefined);assert.equal(expense.accountId,undefined);
  assert.deepEqual(next.orders[0].payments,before.orders[0].payments);assert.equal(next.orders[0].paid,1000);assert.equal(next.orders[0].status,'completed');assert.deepEqual(next.orders[0].projectEstimateSnapshot,before.orders[0].projectEstimateSnapshot);assert.deepEqual(next.orders[0].inventoryMovements,before.orders[0].inventoryMovements);assert.deepEqual(next.orders[0].installerIds,before.orders[0].installerIds);assert.deepEqual(next.finance,before.finance);assert.deepEqual(next.payrollPayments,before.payrollPayments);assert.deepEqual(next.inventory,before.inventory);assert.deepEqual(next.orders[1],before.orders[1]);
  const repeat=planProjectActualCost(next,13,{...args,mode:'apply',confirm:true,review_token:p.review_token},owner,t);assert.ok(repeat.ok&&repeat.duplicate&&!repeat.changed);assert.equal(repeat.expense.id,expense.id);
  const collision=planProjectActualCost(next,13,{...args,project:'o2'},owner,t);assert.ok(!collision.ok&&collision.code==='duplicate_evidence');
@@ -68,4 +68,11 @@ test('legacy unallocated cash projection does not change when repairing actual a
  const p2=planExistingProjectActualCost(s,12,a,owner,t);assert.ok(p2.ok&&p2.review_token);const r2=planExistingProjectActualCost(s,12,{...a,mode:'apply',confirm:true,review_token:p2.review_token},owner,t);assert.ok(r2.ok&&r2.changed&&r2.payload);
  const cash=(state:any)=>state.orders[0].extraExpenses.filter((e:any)=>(e.actual===true&&e.actualCostOnly!==true)||e.paid===true||e.paidAt).reduce((sum:number,e:any)=>sum+e.amount,0);
  assert.equal(cash(r.payload),cash(s));assert.equal(cash(r2.payload),cash(s));
+});
+
+test('new actual cost is P&L fact only and leaves existing cash projection unchanged',()=>{
+ const s=correctionState(),r=apply(s,{...args,amount:113.57});assert.ok(r.ok&&r.changed&&r.payload);assert.equal(r.expense.actualCostOnly,true);
+ const cash=(state:any)=>state.orders[0].extraExpenses.filter((e:any)=>(e.actual===true&&e.actualCostOnly!==true)||e.paid===true||e.paidAt).reduce((sum:number,e:any)=>sum+e.amount,0);
+ const costs=(state:any)=>state.orders[0].extraExpenses.reduce((sum:number,e:any)=>sum+e.amount,0);
+ assert.equal(cash(r.payload),cash(s));assert.equal(Math.round((costs(r.payload)-costs(s))*100),11357);
 });
