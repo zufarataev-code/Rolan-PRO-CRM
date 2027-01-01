@@ -116,6 +116,7 @@ export const CRM_NAV: CrmNavGroup[] = [
       // operations are tabs of «Деньги»; the profit, the managers and the lead sources are «Аналитика».
       { title: "Деньги", href: "/crm/money", icon: CircleDollarSignIcon, ownerOnly: true },
       { title: "Аналитика", href: "/crm/analytics", icon: BarChart3Icon, ownerOnly: true },
+      { title: "Реклама", href: "/crm/advertising", icon: BarChart3Icon, ownerOnly: true, image: "dynamics" },
       { ...section("Отчёты", "reports", BarChart3Icon), managerOnly: true },
       section("Зарплата", "payroll", BanknoteIcon),
       section("Ожидают оплаты", "paymentsdue", HandCoinsIcon, true),

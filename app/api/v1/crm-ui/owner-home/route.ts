@@ -26,6 +26,7 @@ import {
   type OwnerOrder,
   type OwnerPeriod,
 } from "@/features/crm-shell/owner-home";
+import { AD_DELIVERY_WORKSPACE, verifiedDeliveryForRange } from "@/features/advertising-delivery/evidence";
 import type { CrmCalendar, CrmOverview, CrmProjectsBoard } from "@/features/crm-shell/types";
 
 export const dynamic = "force-dynamic";
@@ -56,16 +57,19 @@ export async function GET(request: NextRequest) {
       select: { lead_id: true, source_tag: true, source_tag_detail: true, created_at: true },
     }).catch(() => null),
     prisma.googleAdsDailyCost.findMany({
-      where: { currency: "USD", segments_date: { gte: new Date(`${range.start}T00:00:00Z`), lt: new Date(`${range.end}T00:00:00Z`) } },
-      select: { cost_amount: true, segments_date: true },
+      where: { segments_date: { gte: new Date(`${range.start}T00:00:00Z`), lt: new Date(`${range.end}T00:00:00Z`) } },
+      select: { customer_id: true, currency: true, cost_amount: true, segments_date: true },
     }).catch(() => null),
+    prisma.legacyWorkspace.findUnique({ where: { workspace_id: AD_DELIVERY_WORKSPACE }, select: { payload: true } }).catch(() => undefined),
   ]);
   const periodOnly = request.nextUrl.searchParams.get("part") === "period";
   const settings = (payload.settings && typeof payload.settings === "object" ? payload.settings : {}) as Record<string, unknown>;
   const rules = businessRules(settings.businessRules ?? settings);
   const orders = (Array.isArray(payload.orders) ? payload.orders : []) as OwnerOrder[];
   const periodInputs = async (pulse: CrmOverview["periodPulse"], bank: CrmOverview["bank"]) => {
-    const [leads, spendRows] = await periodQueries;
+    const [leads, observedRows, reviewedEvidence] = await periodQueries;
+    const spendRows = observedRows?.filter(row => row.currency === "USD") ?? null;
+    const verifiedDeliveryByDay = reviewedEvidence === undefined ? null : verifiedDeliveryForRange(reviewedEvidence?.payload, range, observedRows);
     const spend = spendRows && spendRows.length ? Math.round(spendRows.reduce((sum, row) => sum + Number(row.cost_amount), 0) * 100) / 100 : null;
     const googleByDay: Record<string, number> = {};
     for (const row of spendRows ?? []) {
@@ -73,7 +77,7 @@ export async function GET(request: NextRequest) {
       googleByDay[day] = (googleByDay[day] ?? 0) + Number(row.cost_amount);
     }
     const periodCosts = pulse ? ownerPeriodCosts({
-      pulse, range, opex: payload.opex, googleByDay, taxPercent: rules.taxPercent,
+      pulse, range, opex: payload.opex, googleByDay, verifiedDeliveryByDay, taxPercent: rules.taxPercent,
       bankByDay: bank?.connected && !bank.test ? bank.advertisingByDay ?? null : null,
     }) : null;
     return {

@@ -10,7 +10,10 @@ export function historySameOrigin(request: Pick<NextRequest, "headers" | "nextUr
   if (!appUrl) return false;
   try {
     const publicUrl = new URL(appUrl);
-    return publicUrl.protocol === "https:" && !publicUrl.username && !publicUrl.password &&
+    // Permit an explicitly configured loopback HTTP origin for local development/E2E only.
+    // Do not trust forwarded headers or allow public HTTP or another host.
+    const localHttp = publicUrl.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(publicUrl.hostname);
+    return (publicUrl.protocol === "https:" || localHttp) && !publicUrl.username && !publicUrl.password &&
       publicUrl.origin === origin && request.headers.get("host")?.toLowerCase() === publicUrl.host;
   } catch {
     return false;

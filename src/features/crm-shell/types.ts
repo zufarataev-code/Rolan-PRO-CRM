@@ -231,6 +231,7 @@ export type CrmLeadSourceRow = { code: string; label: string; color: string; lea
 
 /** «Аналитика»: what the company earned in a period. */
 export type CrmAnalytics = {
+  advertising?: import("@/features/advertising-delivery/report").AdvertisingData;
   user: CrmShellUser;
   period: CrmPeriodView;
   projects: number;

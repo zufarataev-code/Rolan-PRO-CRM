@@ -400,7 +400,43 @@ function crmShellAnalytics(user, request) {
     spentInCrm: crmShellMoneySpentInCrm(start, end, false),
     fixedPulse: crmShellFixedPulse(user),
     leadLinks: crmShellLeadLinks(user).links,
+    ...(request.advertising ? {advertisingOutcomes: crmShellAdvertisingOutcomes(user)} : {}),
   };
+}
+
+/** The lead cohort uses the same canonical project links, never a name/phone match.
+ * Measurements, commercial offers, recorded receipts and completed work remain separate. */
+function crmShellAdvertisingOutcomes(user) {
+  if (user.role !== 'owner') return {};
+  const outcomes = {};
+  const links = crmShellLeadLinks(user).links;
+  for (const [leadId, link] of Object.entries(links)) {
+    if (link.archived || !link.projectId) continue;
+    const order = getOrder(link.projectId);
+    if (!order || !orderIncludedInFinancialReports(order)) continue;
+    let direction = 'Не определено';
+    try {
+      if (orderHasOwnDirection(order)) {
+        const scopes = orderMeasureScopes(order);
+        if (scopes.length > 1) direction = 'Несколько направлений';
+        else direction = measureScopeInfo(scopes[0] || orderMeasureScope(order)).short || 'Не определено';
+      }
+    } catch (_) {}
+    const measured = !!order.measurementDoneAt && Number.isFinite(Date.parse(order.measurementDoneAt));
+    const proposed = [order.proposalSentAt, ...(Array.isArray(order.premiumProposals) ? order.premiumProposals.map(p => p?.sentAt) : [])].some(value => value && Number.isFinite(Date.parse(value)));
+    const completed = !!crmShellWorkDay(order);
+    let gross = null;
+    // No unreviewed or estimated costs advertised as known gross profit.
+    if (completed && order.costsReviewed?.at) {
+      try { if (!projectMissingCosts(order).length) {
+        const n = orderGrossProfitForCommission(order); if (Number.isFinite(n)) gross = crmShellCents(n);
+      } } catch (_) {}
+    }
+    outcomes[leadId] = {projectId:link.projectId,direction,measured,proposed,approved:link.ordered,
+      paid:link.paid>0,completed,approvedValue:link.ordered?link.sum:0,received:link.paid,
+      completedValue:completed?crmShellCents(Number(orderRevenue(order))||0):0,gross};
+  }
+  return outcomes;
 }
 
 /** What cannot wait: money for finished work, today's installs, proposals the client has not answered. */

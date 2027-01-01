@@ -4,6 +4,8 @@ import { periodProfit, type ProjectCosts } from "@/features/crm-shell/profit";
 import type { CrmLeadIntake, CrmLeadLink, CrmLeadSourceRow, CrmMissedRow, CrmMoneyGroup, CrmOwnerHome, CrmPeriodView } from "@/features/crm-shell/types";
 import { leadSourceRows, losAngelesMidnight } from "@/features/crm-shell/lead-sources";
 import { prisma } from "@/lib/db";
+import { AD_DELIVERY_WORKSPACE } from "@/features/advertising-delivery/evidence";
+import { advertisingDeliveryReport, advertisingFunnel, type AdOutcome } from "@/features/advertising-delivery/report";
 
 export const LEAD_CALL_SLA_HOURS = 24;
 export const PROPOSAL_FOLLOW_UP_DAYS = 3;
@@ -139,19 +141,32 @@ export async function withBankMoney(result: Record<string, unknown>) {
 }
 
 export async function withAnalyticsMoney(result: Record<string, unknown>) {
-  const { costs, spentInCrm, leadLinks, ...rest } = result as { costs: ProjectCosts; spentInCrm: CrmMoneyGroup[]; leadLinks: Record<string, CrmLeadLink>; revenue: number; period: CrmPeriodView };
+  const { costs, spentInCrm, leadLinks, advertisingOutcomes, ...rest } = result as { costs: ProjectCosts; spentInCrm: CrmMoneyGroup[]; leadLinks: Record<string, CrmLeadLink>; advertisingOutcomes?:Record<string,AdOutcome>; revenue: number; period: CrmPeriodView };
   const { start, end } = rest.period;
-  const [bank, leads] = await Promise.all([
+  const [bank, leads, observed, evidence] = await Promise.all([
     safeBank(start, end),
+
     prisma.lead
-      .findMany({ where: { created_at: { gte: losAngelesMidnight(start), lt: losAngelesMidnight(end) } }, select: { lead_id: true, source_tag: true, source_tag_detail: true } })
+      .findMany({ where: { created_at: { gte: losAngelesMidnight(start), lt: losAngelesMidnight(end) } }, select: { lead_id: true, source_tag: true, source_tag_detail: true,created_at:true } })
       .catch((error: unknown) => {
         console.error("[crm-shell] lead sources", error);
         return null;
       }),
+    advertisingOutcomes ? prisma.googleAdsDailyCost.findMany({where:{segments_date:{gte:new Date(start+"T00:00:00Z"),lt:new Date(end+"T00:00:00Z")}},select:{customer_id:true,currency:true,segments_date:true,cost_amount:true}}).catch(()=>null) : Promise.resolve(null),
+    advertisingOutcomes ? prisma.legacyWorkspace.findUnique({where:{workspace_id:AD_DELIVERY_WORKSPACE},select:{payload:true}}).catch(()=>undefined) : Promise.resolve(undefined),
   ]);
+  const mapLead=(lead:{lead_id:string;source_tag:string;source_tag_detail:string|null})=>({id:lead.lead_id,code:lead.source_tag,detail:lead.source_tag_detail});
+  const sourceLeads=leads?.map(mapLead)??null;
+  const delivery=advertisingOutcomes?advertisingDeliveryReport({range:{start,end},today:laDayKey(),evidence:evidence===undefined?null:evidence?.payload,observed}):null;
+  const closedLeads=delivery?leads?.filter(lead=>laDayKey(lead.created_at)<delivery.closedEnd).map(mapLead)??null:null;
   return {
     ...rest,
+    ...(delivery&&advertisingOutcomes?{advertising:{
+      bank:bank?.connected&&!bank.test&&bank.since&&bank.since<=start ? bank.advertisingChannels : null,
+      delivery,
+      funnel:advertisingFunnel(sourceLeads,advertisingOutcomes??{}),
+      closedFunnel:advertisingFunnel(closedLeads,advertisingOutcomes),
+    }}:{}),
     profit: periodProfit({ revenue: rest.revenue, costs, bank, spentInCrm }),
     sources: leads ? leadSourceRows(leads.map((lead) => ({ id: lead.lead_id, code: lead.source_tag, detail: lead.source_tag_detail })), leadLinks) : null,
     bankSince: bank?.since ?? null,

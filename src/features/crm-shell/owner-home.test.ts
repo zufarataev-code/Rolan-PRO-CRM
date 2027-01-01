@@ -183,3 +183,59 @@ test("retired mirrored salary rows are excluded even if incorrectly marked activ
   const days=ownerFixedByDay(plans,{start:"2026-11-01",end:"2026-12-01"})!;
   assert.equal(Math.round(Object.values(days).reduce((a,b)=>a+b,0)*100),1232000);
 });
+
+test("confirmed advertising completely replaces planned share and never doubles bank or CRM cash", () => {
+  const range = {start:"2026-12-30",end:"2027-01-01"};
+  const rows = ["2026-12-30","2026-12-31"].map(key => ({key,label:key,revenue:1000,received:900,installs:1,works:1,payroll:200,costs:400,net:600,marginPct:60,advertisingAllocated:50,advertisingCash:70}));
+  const totals = {revenue:2000,received:1800,installs:2,works:2,payroll:400,payrollToPay:0,costs:800,net:1200,marginPct:60};
+  const pulse = {period:"week" as const,shift:0,start:range.start,end:"2026-12-31",weekStarts:"monday" as const,timeZone:"America/Los_Angeles",rows,totals};
+  const base = {pulse,range,opex:[{amount:310,frequency:"monthly"}],googleByDay:{"2026-12-30":60},bankByDay:{"2026-12-30":550},taxPercent:25};
+  const verified = {"2026-12-30":{google:60,meta:40,total:100},"2026-12-31":{google:0,meta:0,total:0}};
+  const actual = ownerPeriodCosts({...base,verifiedDeliveryByDay:verified});
+  assert.equal(actual.incompleteAdvertising,false);
+  assert.equal(actual.adSource,"verified_delivery");
+  assert.equal(actual.actualAdvertising,100);
+  assert.equal(actual.recordedAdvertising,100);
+  assert.equal(actual.grossBeforeAdvertising,1300);
+  assert.equal(actual.recordedProfit?.beforeTax,1180);
+  assert.equal(actual.recordedProfit?.net,885);
+  assert.equal(actual.rows[0].actualBeforeTax,540);
+  assert.equal(actual.rows[1].actualBeforeTax,640);
+  assert.equal(actual.bankPosted,550);
+  assert.equal(actual.crmRecorded,140);
+  assert.equal(actual.allocation,100);
+  assert.equal(actual.contribution,1200);
+  const partial = ownerPeriodCosts({...base,verifiedDeliveryByDay:{"2026-12-30":verified["2026-12-30"]}});
+  assert.equal(partial.incompleteAdvertising,true);
+  assert.equal(partial.actualAdvertising,null);
+  assert.equal(partial.coverage.coveredDays,1);
+  assert.equal(partial.coverage.expectedDays,2);
+  assert.equal(partial.rows[1].actualBeforeTax,null);
+  assert.equal(partial.adSource,"bank");
+  const zero = ownerPeriodCosts({...base,verifiedDeliveryByDay:{"2026-12-30":{google:0,meta:0,total:0},"2026-12-31":verified["2026-12-31"]}});
+  assert.equal(zero.actualAdvertising,0);
+  assert.equal(zero.recordedAdvertising,0);
+  assert.equal(zero.adSource,"verified_delivery");
+});
+
+test("actual daily coverage reaggregates across day, week, month, quarter and year, including leap day", () => {
+  const now=new Date("2024-12-31T20:00:00Z");
+  for(const unit of ["day","week","month","quarter","year"] as const) {
+    const range=ownerPeriodRange(unit,0,now);
+    const start=Date.parse(range.start+"T00:00:00Z"), end=Date.parse(range.end+"T00:00:00Z");
+    const dates=Array.from({length:(end-start)/86400000},(_,i)=>new Date(start+i*86400000).toISOString().slice(0,10));
+    const verified=Object.fromEntries(dates.map(date=>[date,{google:1.01,meta:2.02,total:3.03}]));
+    const totals={revenue:0,received:0,installs:0,works:0,payroll:0,payrollToPay:0,costs:0,net:0,marginPct:0};
+    const pulse={period:unit,shift:0,start:range.start,end:dates.at(-1)!,weekStarts:"monday" as const,timeZone:"America/Los_Angeles",rows:[],totals};
+    const input={pulse,range,opex:[{amount:1,frequency:"daily"}],googleByDay:null,bankByDay:null,verifiedDeliveryByDay:verified};
+    const complete=ownerPeriodCosts(input);
+    assert.equal(complete.incompleteAdvertising,false,unit);
+    assert.equal(complete.coverage.expectedDays,dates.length);
+    assert.equal(complete.actualAdvertising,Number((dates.length*3.03).toFixed(2)));
+    assert.equal(complete.recordedProfit?.tax,0);
+    if(unit==="year") assert.equal(dates.length,366);
+    delete verified[dates[0]];
+    assert.equal(ownerPeriodCosts(input).incompleteAdvertising,true,unit);
+    assert.equal(ownerPeriodCosts(input).actualAdvertising,null);
+  }
+});
