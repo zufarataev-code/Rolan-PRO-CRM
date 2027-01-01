@@ -544,6 +544,15 @@ test('closed historical 3-day job: two exact manual groups $1600.37 + $1399.63 s
   assert.equal(vm.runInContext('installerVisitExtras(order).travel.perPerson',ctx),0);
   assert.deepEqual(order.travelCompensation,{a:19,b:19});
   assert.equal(order.payouts.length,1); assert.equal(order.payments.length,1);
+  // Stitched historical accrual path uses the same exact cent split, not a second calculation.
+  ctx.projectHistoricalEntryLines=()=>[{id:'q'}];
+  ctx.projectQuickDateValue=()=>'';ctx.projectLineQtyText=(l:Row)=>String(l.qty);
+  vm.runInContext(fn(stages,'historicalProjectInstallerAccruals'),ctx);
+  for(const user of ['a','b']){
+    const rows=ctx.historicalProjectInstallerAccruals(order,ctx.getUser(user));
+    assert.equal(rows.length,2);assert.equal(rows.reduce((sum:number,r:Row)=>sum+r.amount,0),1500);
+    assert.ok(rows.every((r:Row)=>r.date===order.installationDoneAt));
+  }
   lines[1].installerPayTyped=false;
   assert.equal(vm.runInContext('installerVisitExtras(order).travel.perPerson',ctx),90,'partly rated historical project keeps normal rules');
 });
