@@ -66,7 +66,19 @@ async function main() {
       await previewPage.locator('.rp-crm[data-rp-crm-role="manager"]').waitFor({state:'visible'});
       await previewPage.locator('[data-crm-preview-banner]').waitFor({state:'visible'});
       assert.equal(await previewPage.locator('[data-crm-preview-banner]').count(),1);
-      assert.equal((await boss.request.put(stateUrl,{data:{revision:-1,payload:{users:[],clients:[],orders:[]}}})).status(),403);
+      // The app is served over HTTP on the CI loopback. Playwright's standalone request
+      // client omits a Secure preview cookie there, even though Chromium shows it on
+      // loopback. Exercise the write through the actual preview browser, with a valid
+      // current payload. A validation/revision error is not proof of read-only access.
+      const write = await previewPage.evaluate(async () => {
+        const path = '/api/v1/legacy-crm/state';
+        const read = await fetch(path, {cache:'no-store'});
+        const state = (await read.json()).data;
+        const response = await fetch(path, {method:'PUT',headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({revision:state?.revision ?? 0,payload:state?.payload ?? {users:[],clients:[],orders:[],settings:{}}})});
+        return {status:response.status,body:await response.text()};
+      });
+      assert.equal(write.status,403,write.body);
       await previewPage.getByRole('button',{name:'Выйти из просмотра',exact:true}).click();
       await previewPage.waitForURL((url:URL)=>url.pathname==='/crm/team',{timeout:20000});
       await previewPage.locator('.rp-crm[data-rp-crm-role="owner"]').waitFor({state:'visible'});
