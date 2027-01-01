@@ -114,7 +114,10 @@ async function main() {
       const managerCard = cardOf(manager), installerCard = cardOf(installer);
       assert.ok(managerCard && installerCard, 'the team is linked to the legacy cards');
       const now = new Date();
-      const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      // Same civil month as the manager's browser and business payroll. At UTC
+      // midnight on Jan 1 it is still Dec 31 in Los Angeles: UTC would seed
+      // future terms, hide the present plan and make the genuine assertions time out.
+      const month = new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit'}).format(now).slice(0, 7);
       const closedAt = now.toISOString();
       const ids = {rework: `e2epay-${label}-1`, thin: `e2epay-${label}-2`, held: `e2epay-${label}-3`, active: `e2epay-${label}-4`, other: `e2epay-${label}-5`};
       const team = {managerId: managerCard.id, installerId: installerCard.id};
