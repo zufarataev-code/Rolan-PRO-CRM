@@ -120,7 +120,7 @@ export function OwnerHome() {
       {!data && (loading || !error) ? <LoadingBlock /> : null}
       {data && overview ? (
         <>
-          {pulse?.salesLifecycle ? <OwnerSaleIndicators data={pulse.salesLifecycle} periodKey={`${period}:${shift}`} /> : null}
+          {pulse?.salesLifecycle ? <OwnerSaleIndicators data={pulse.salesLifecycle} periodKey={`${period}:${shift}`} periodLabel={data.label} /> : null}
           <MoneyCard className="is-wide is-ok-card" label="Главные цифры" title="Деньги и прибыль">
             <section data-owner-period-metrics data-period={period} data-shift={shift} aria-label="Показатели за выбранный период">
               <p className="crm-m-note"><strong>За выбранный период · {data.label}</strong></p>

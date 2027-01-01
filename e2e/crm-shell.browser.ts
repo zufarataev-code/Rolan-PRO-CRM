@@ -203,6 +203,13 @@ async function main() {
           assert.equal(await details.locator('.crm-sale-projects li').count(),model.inProgress.count);
           await indicators.locator('[data-sale-indicator="inProgress"]').click();
           await details.waitFor({state:'hidden'});
+          const carry = page.locator('[data-sale-carryover]');
+          assert.equal(await carry.locator('[data-carryover-indicator]').count(), 3);
+          await carry.locator('[data-carryover-indicator="carryoverNotStarted"]').click();
+          await details.waitFor({state:'visible'});
+          assert.equal(await details.locator('.crm-sale-projects li').count(),model.carryoverNotStarted.count);
+          await carry.locator('[data-carryover-indicator="carryoverNotStarted"]').click();
+          await details.waitFor({state:'hidden'});
         }
         if (name === 'home' && viewport.width === 375) {
           const group = page.getByRole('group', {name: 'Период', exact: true});
