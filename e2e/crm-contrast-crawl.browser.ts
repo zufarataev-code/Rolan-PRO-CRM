@@ -441,7 +441,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
           if (!(el instanceof HTMLElement) || !el.checkVisibility({checkVisibilityCSS: true})) continue;
           const box = el.getBoundingClientRect();
           if (box.width < 2 || box.height < 2) continue;
-          if (box.right > limit && !scrolls(el)) return (el.className && String(el.className).slice(0, 40)) + ' ' + Math.round(box.right);
+          if (box.right > limit && !scrolls(el)) return el.tagName.toLowerCase() + (el.className ? '.' + String(el.className).slice(0, 80) : '') + (el.id ? '#' + el.id : '') + ' (parent ' + (el.parentElement?.className || el.parentElement?.tagName || '') + ', style ' + (el.getAttribute('style') || 'none').slice(0, 100) + ') right=' + Math.round(box.right);
         }
         // The week on a phone shows all seven day columns of cards at once (Owner, 2026-12-20 and 26): the week
         // fits the screen, nothing in it scrolls sideways, and each of the seven day columns is at least 30px wide.

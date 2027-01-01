@@ -330,6 +330,48 @@ html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-card :is(h3, b
     grid-template-columns: minmax(0, 1fr) !important;
   }
 }
+/* Field roles now share the CRM shell. Keep content legibility independently
+   from the old installer navigation palette. The technical sheet stays a
+   light document; the surrounding shell keeps its chosen theme. */
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] body #app > .app-shell.role-measurer :is(.field-section-head h3, h3[data-measurer-pay-head]) {
+  color: #eaf7f1 !important;
+  -webkit-text-fill-color: #eaf7f1 !important;
+}
+html[data-rp-embed="1"] body #app > .app-shell.role-installer .order-clean-shell .order-clean-stage > .order-clean-stage-head > div > .text-xs {
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+}
+html[data-rp-embed="1"] body #app > .app-shell.role-installer .order-clean-shell .order-clean-stage-sub {
+  color: #475569 !important;
+  -webkit-text-fill-color: #475569 !important;
+}
+html[data-rp-embed="1"] body #app > .app-shell.role-installer .tech-sheet .tech-window > div:first-child {
+  background: #fff !important;
+  background-color: #fff !important;
+}
+html[data-rp-embed="1"] body #app > .app-shell.role-installer .tech-sheet svg text[fill="#475569"],
+html[data-rp-embed="1"] body #app > .app-shell.role-installer .tech-sheet svg g[stroke="#475569"] text {
+  fill: #0f172a !important;
+  stroke: none !important;
+}
+html[data-rp-embed="1"] body #app > .app-shell.role-installer .tech-sheet .tech-window .tag[style*="#d97706" i] {
+  color: #92400e !important;
+  -webkit-text-fill-color: #92400e !important;
+}
+html[data-rp-embed="1"] body #app > .app-shell.role-installer .tech-sheet .cut-roll-run-controls button:not(.active) {
+  color: #475569 !important;
+  -webkit-text-fill-color: #475569 !important;
+}
+@media (max-width: 767px) {
+  html[data-rp-embed="1"] body #app > .app-shell.role-installer .tech-sheet .tech-window {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  html[data-rp-embed="1"] body #app > .app-shell.role-installer .tech-sheet :is(.tech-window, .tech-window > div, .tech-window svg) {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+}
+
 `;
 
 export const EMBED_FRAME_SCRIPT = `
