@@ -1,6 +1,8 @@
 export type GmailUserLabel = { id: string; name: string };
 export type GmailMessageMutation =
   | { action: "read" }
+  | { action: "trash" }
+  | { action: "restore" }
   | { action: "star"; starred: boolean }
   | { action: "label"; labelId: string; add: boolean };
 
@@ -23,6 +25,8 @@ export function parseGmailMessageMutation(value: unknown): GmailMessageMutation 
   const body = value as Record<string, unknown>;
   const keys = Object.keys(body);
   if (keys.length === 0 || (body.action === "read" && keys.length === 1)) return { action: "read" };
+  if (body.action === "trash" && keys.length === 1) return { action: "trash" };
+  if (body.action === "restore" && keys.length === 1) return { action: "restore" };
   if (body.action === "star" && keys.length === 2 && typeof body.starred === "boolean") {
     return { action: "star", starred: body.starred };
   }
@@ -34,6 +38,8 @@ export function parseGmailMessageMutation(value: unknown): GmailMessageMutation 
 
 export function providerLabelChange(mutation: GmailMessageMutation) {
   const { id, add } = mutation.action === "read" ? { id: "UNREAD", add: false }
+    : mutation.action === "trash" ? { id: "TRASH", add: true }
+    : mutation.action === "restore" ? { id: "TRASH", add: false }
     : mutation.action === "star" ? { id: "STARRED", add: mutation.starred }
     : { id: mutation.labelId, add: mutation.add };
   return add ? { addLabelIds: [id] } : { removeLabelIds: [id] };
