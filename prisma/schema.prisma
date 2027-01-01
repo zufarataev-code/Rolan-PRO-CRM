@@ -18,6 +18,8 @@ model User {
   last_login_at           DateTime?        @db.Timestamptz(6)
   created_at              DateTime         @default(now()) @db.Timestamptz(6)
   updated_at              DateTime         @updatedAt @db.Timestamptz(6)
+  manager_pay_agreements ManagerPayAgreement[] @relation("manager_pay_agreement_subject")
+  owner_pay_agreements ManagerPayAgreement[] @relation("manager_pay_agreement_owner")
   user_accesses           UserAccess[]
   leads_assigned          Lead[]           @relation("lead_manager")
   deals_assigned          Deal[]           @relation("deal_manager")
@@ -2298,4 +2300,26 @@ model MeasurementRoomPreset {
 
   @@index([property_type, sort_order])
   @@map("measurement_room_presets")
+}
+
+model ManagerPayAgreement {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subject_id           String    @db.Uuid
+  owner_id             String    @db.Uuid
+  effective_month      String    @db.VarChar(7)
+  legal_name           String    @db.Text
+  jurisdiction         String    @db.Text
+  relationship         String    @db.Text
+  document             String    @db.Text
+  digest               String    @db.VarChar(64)
+  created_at           DateTime  @default(now()) @db.Timestamptz(6)
+  owner_signed_name    String    @db.Text
+  owner_signed_at      DateTime  @default(now()) @db.Timestamptz(6)
+  employee_signed_name String?   @db.Text
+  employee_signed_at   DateTime? @db.Timestamptz(6)
+  subject              User      @relation("manager_pay_agreement_subject", fields: [subject_id], references: [user_id], onDelete: Restrict)
+  owner                User      @relation("manager_pay_agreement_owner", fields: [owner_id], references: [user_id], onDelete: Restrict)
+  @@unique([subject_id,effective_month,digest], map:"manager_pay_agreements_version_unique")
+  @@index([subject_id,created_at(sort: Desc)], map:"manager_pay_agreements_subject_id_idx")
+  @@map("manager_pay_agreements")
 }
