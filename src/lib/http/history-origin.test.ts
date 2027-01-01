@@ -25,3 +25,11 @@ test("missing, opaque, foreign and noncanonical origins cannot import history", 
     assert.equal(historySameOrigin(request(origin), publicUrl), false);
   }
 });
+
+
+test("only an explicitly configured exact loopback host can use local HTTP behind Next routing", () => {
+  const local = "http://127.0.0.1:3000";
+  assert.equal(historySameOrigin(request(local,"127.0.0.1:3000"), local),true);
+  assert.equal(historySameOrigin(request(local,"other.example.org"), local),false);
+  assert.equal(historySameOrigin(request("http://other.example.org","other.example.org"),"http://other.example.org"),false);
+});

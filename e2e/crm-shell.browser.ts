@@ -165,7 +165,7 @@ async function main() {
       const cards = projects?.data?.columns?.flatMap?.((column: any) => column.cards || []) || [];
       const firstProject = (cards.find((card: any) => card.id === 'e2e-phone-order') || cards[0])?.id;
       if (!cards.some((card: any) => card.id === 'e2e-phone-order')) failures.push(`${label}: the long-named test project is not on the board`);
-      const screens: Array<[string, string]> = [['home', '/crm'], ['money', '/crm/money'], ['analytics', '/crm/analytics'], ['projects', '/crm/projects'], ['leads', '/crm/leads'], ['calendar', '/crm/calendar'], ['clients', '/crm/clients'], ['tasks', '/crm/tasks'], ['inventory', '/crm/inventory']];
+      const screens: Array<[string, string]> = [['home', '/crm'], ['money', '/crm/money'], ['analytics', '/crm/analytics'], ['advertising', '/crm/advertising'], ['projects', '/crm/projects'], ['leads', '/crm/leads'], ['calendar', '/crm/calendar'], ['clients', '/crm/clients'], ['tasks', '/crm/tasks'], ['inventory', '/crm/inventory']];
       if (firstProject) screens.push(['project', `/crm/projects/${encodeURIComponent(firstProject)}`]);
       for (const [name, path] of screens) {
         await page.goto(base + path, {waitUntil: 'networkidle'});
@@ -186,6 +186,10 @@ async function main() {
         }
         const broken = await page.getByText(/Не удалось|Ошибка загрузки/).count();
         if (broken) failures.push(`${name}@${label}: the screen shows a load error`);
+        if (name === 'advertising') {
+          await page.getByText('Фактический расход рекламы', {exact:true}).waitFor({state:'visible',timeout:20_000});
+          await page.getByText('Воронка новых лидов',{exact:true}).waitFor({state:'visible',timeout:20_000});
+        }
         if (name === 'home' && viewport.width === 375) {
           const group = page.getByRole('group', {name: 'Период', exact: true});
           await group.waitFor({state: 'visible'});

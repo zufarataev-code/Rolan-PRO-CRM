@@ -61,4 +61,17 @@ test("preview is read-only; exact owner confirmation is idempotent and neither c
   const conflict=structuredClone(exportData); conflict.accounts[0].rows[0].cents=555;
   assert.equal((await post(owner,endpoint,{action:"preview",export:conflict})).status,409);
   assert.equal((await db.legacyWorkspace.findUniqueOrThrow({where:{workspace_id:AD_DELIVERY_WORKSPACE}})).revision,1);
+  // The advertising screen reads the exact same reviewed evidence and source cohort via analytics.
+  const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",year:"numeric",month:"numeric"}).formatToParts(new Date());
+  const y=Number(parts.find(p=>p.type==="year")?.value), m=Number(parts.find(p=>p.type==="month")?.value);
+  const shift=(2020-y)*12+1-m;
+  const report="/api/v1/crm-ui/analytics?period=month&advertising=1&shift="+shift;
+  const own=await fetch(base+report,{headers:{cookie:owner}});
+  assert.equal(own.status,200);
+  const model=(await own.json()).data.advertising;
+  assert.equal(model.delivery.verifiedDays,2);
+  assert.equal(model.delivery.complete,false);
+  assert.deepEqual(model.delivery.reviewed,{google:25,meta:10,total:35});
+  assert.equal((await fetch(base+report,{headers:{cookie:manager}})).status,403);
+  assert.equal((await fetch(base+report)).status,401);
 });

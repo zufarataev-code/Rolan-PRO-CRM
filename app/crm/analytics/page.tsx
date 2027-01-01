@@ -163,6 +163,7 @@ export default function CrmAnalyticsPage() {
           ) : null}
         </div>
       </MoneyCard>
+      <MoneyCard title="Реклама и продажи"><Link className="crm-m-more" href="/crm/advertising">Расходы Google/Meta, лиды, проекты и прибыль по источникам</Link></MoneyCard>
       <HistoricalAnalyticsPanel />
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}

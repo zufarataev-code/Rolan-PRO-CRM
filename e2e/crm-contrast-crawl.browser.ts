@@ -41,7 +41,7 @@ const CLIENT = 'contrast-client';
 const FILM = 'contrast-film-prime95';
 
 const ROUTES = [
-  '/crm', '/crm/leads', '/crm/projects', '/crm/money', '/crm/money?tab=accounts', '/crm/money?tab=operations', '/crm/analytics', '/crm/system', '/crm/control-center', '/crm/calls', '/crm/section/coldcalls',
+  '/crm', '/crm/leads', '/crm/projects', '/crm/money', '/crm/money?tab=accounts', '/crm/money?tab=operations', '/crm/analytics', '/crm/advertising', '/crm/system', '/crm/control-center', '/crm/calls', '/crm/section/coldcalls',
   '/crm/section/proposals', '/crm/clients', '/crm/mail', '/crm/section/quickEntry', '/crm/calendar', '/crm/tasks', '/crm/section/claims',
   '/crm/section/installerOps', '/crm/inventory', '/crm/contractors', '/crm/section/servicePricing',
   '/crm/section/ratesCosts', '/crm/section/paymentsdue',
@@ -525,6 +525,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       // Home draws its panels one after another: the check waits for the visits it has planted.
       if (path === '/crm') await page.locator('.is-installs .crm-m-row').first().waitFor({state: 'attached', timeout: 45_000});
       if (path === '/crm/money' || path === '/crm/analytics') await page.locator('.crm-m-sum').first().waitFor({state: 'visible', timeout: 45_000});
+      if (path === '/crm/advertising') await page.getByText('Фактический расход рекламы',{exact:true}).waitFor({state:'visible',timeout:45_000});
     });
     if (path === '/field/measure') await step('/field/measure card hover', async () => {
       const card = page.locator('a[data-slot="item"][href^="/field/measure/"]').first();
