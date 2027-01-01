@@ -460,7 +460,7 @@ test('the header, «Состав проекта» and «Чек проекта» 
   // waiting, P0's approved amount with P0's note while a change waits (behaviour: test below).
   assert.match(header, /const view = !money \? null : typeof projectCardTotalView === 'function' \? projectCardTotalView\(o, totals\)/);
   assert.match(header, /<span>\$\{academyEsc\(view\.label\)\}<\/span><strong>\$\{fmtMoneyCents\(view\.amount\)\}<\/strong>\$\{view\.noteHtml\}/);
-  assert.match(header, /<strong>\$\{fmtMoneyCents\(orderDebt\(o\)\)\}<\/strong>/, 'the debt is still orderDebt');
+  assert.match(header, /<strong>\$\{office && typeof orderClientOwes[\s\S]*?\? \'КП не принято\' : fmtMoneyCents\(orderDebt\(o\)\)\}<\/strong>/, 'the debt is still orderDebt');
   const feed = fn(stages, 'projectFeedHtml');
   assert.match(feed, /const totals = money \? projectCardLineTotals\(o\) : null;/);
   assert.match(feed, /const totalView = money \? projectCardTotalView\(o, totals\) : null;/);

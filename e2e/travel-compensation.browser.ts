@@ -117,9 +117,13 @@ async function main() {
         if (phone && (result.scroll > result.inner || result.offenders.length)) failures.push(`${name}@${label} scrolls sideways: ${JSON.stringify(result)}`);
       };
 
-      // 1. The project's entry card: the owner types a sum for each installer.
+      // 1. Historical projects open the factual overview; the owner explicitly opens the
+      // existing entry editor to type road compensation for each installer.
       await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${ORDER_ID}`, {waitUntil: 'networkidle'});
       await page.reload({waitUntil: 'networkidle'});
+      await page.locator('[data-history-overview]').waitFor({state: 'visible', timeout: 15_000});
+      assert.equal(await page.locator('[data-history-card]').count(), 0);
+      await page.locator('[data-edit-history]').click();
       await page.locator('[data-history-card]').waitFor({state: 'visible', timeout: 15_000});
       const section = page.locator('[data-travel-compensation]');
       await section.waitFor({state: 'visible', timeout: 5_000});

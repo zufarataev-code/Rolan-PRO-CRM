@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import test from "node:test";
+const html=readFileSync("private/legacy/rolanpro-crm-cloud.html","utf8");
+const stages=readFileSync("private/legacy/production-stages.js","utf8");
+const fn=(s:string,n:string)=>s.slice(s.indexOf("function "+n+"("),s.indexOf("\n}\n",s.indexOf("function "+n+"("))+3);
+test("project action buttons use existing comment and task handlers; task bound to one project and client",()=>{
+ const actions=fn(stages,"projectReferenceNotesActions");
+ assert.match(actions,/openOrderCommentModal\('\$\{o.id\}'\)/);
+ assert.match(actions,/projectReferenceOpenTask\('\$\{o.id\}'\)/);
+ assert.match(actions,/orderUserCanAccess\(o,u\)/);
+ const form=fn(html,"taskComposeFieldsHtml");
+ assert.match(form,/type="hidden" id="nt-project" value="\$\{academyEsc\(project.id\)\}"/);
+ assert.match(form,/type="hidden" id="nt-client" value="\$\{academyEsc\(project.clientId/);
+ assert.match(fn(html,"renderTasksView"),/taskComposeFieldsHtml\(me,isManager,todayStr\)/);
+ const save=fn(html,"projectReferenceSaveTask");
+ assert.match(save,/orderUserCanAccess\(o,me\)/);
+ assert.match(save,/nt-project'\)\?\.value !== oid/);
+ assert.match(save,/addTask\(\)/);
+ assert.doesNotMatch(save,/db.tasks.push|notify|sendTaskReminder/);
+ assert.match(fn(stages,"projectReferenceLinkedTasksHtml"),/t.orderId === o.id/);
+});

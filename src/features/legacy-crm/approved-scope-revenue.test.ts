@@ -551,3 +551,26 @@ test('round 9 (blocker 4): the real orderExpectedDeposit asks 10% of the approve
   ctx.premiumProposalCalc = () => ({ total: 324, paymentDue: 32.4 });
   assert.equal(ctx.orderExpectedDeposit(order), 32.4);
 });
+
+
+test('an orphaned automatic TintWiz placeholder approval never locks actual closed historical service prices at zero', () => {
+  const line: Row = {id:'real', quickProjectLine:true, measurementMode:'quick', serviceType:'solar_film', offeringId:'solar', qty:69.44, unit:'sqft', price:700, pricingMode:'total', unitPrice:700/69.44};
+  const stale = {serviceId:'line:placeholder', source:'accepted_proposal', scope:JSON.stringify([{id:'placeholder',qty:1,type:'custom'}]), approvedAt:'2026-12-01T18:16:31Z'};
+  const order: Row = {id:'o', status:'completed', _importSource:'wiz', _imported:true, _wizPlaceholderCleared:'2026-12-31T21:42:00Z', quickProjectImportedCompleted:true, serviceType:'solar_film', measurements:{rooms:[]}, extraServices:[line], serviceScopeApprovals:[stale], paid:700, payments:[{id:'p',amount:700}]};
+  const ctx=load(order); ctx.projectCardInProduction=()=>true;
+  assert.equal(ctx.projectScopeApprovalsGateMoney(order),false);
+  assert.equal(ctx.orderRevenue(order),700);
+  assert.equal(ctx.projectScopeApproved(order,'line:real'),true);
+  line.price=800; line.unitPrice=800/69.44;
+  assert.equal(ctx.orderRevenue(order),800);
+  assert.equal(order.paid,700); assert.deepEqual(order.payments,[{id:'p',amount:700}]); assert.deepEqual(order.serviceScopeApprovals,[stale]);
+  // Do not relax signed deals, a real/current approval, or frozen money.
+  ctx.db.proposals=[{orderId:'o',status:'Accepted',lockedSnapshot:{total:700}}];
+  assert.equal(ctx.projectScopeApprovalsGateMoney(order),true);
+  ctx.db.proposals=[]; order.serviceScopeApprovals=[{...stale,serviceId:'line:real'}];
+  assert.equal(ctx.projectScopeApprovalsGateMoney(order),true);
+  order.serviceScopeApprovals=[stale]; order.serviceApprovedAmounts={ 'line:placeholder':{amount:700,source:'signed_proposal'} };
+  assert.equal(ctx.projectScopeApprovalsGateMoney(order),true);
+  delete order.serviceApprovedAmounts; order.status='installation_scheduled';
+  assert.equal(ctx.projectScopeApprovalsGateMoney(order),true);
+});

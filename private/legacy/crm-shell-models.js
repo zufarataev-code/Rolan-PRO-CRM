@@ -50,8 +50,8 @@ function crmShellStages(o) {
   const pattern = /<button type="button" class="order-clean-stage-btn (done|current|next|skipped)" style="--stage:([^"]+)"([^>]*)>([\s\S]*?)<\/button>/g;
   let match;
   while ((match = pattern.exec(html))) {
-    const label = match[4].match(/order-clean-stage-btn-label">([\s\S]*?)<\/span>/);
-    const hint = match[4].match(/order-clean-stage-btn-hint">([\s\S]*?)<\/span>/);
+    const label = match[4].match(/class="order-clean-stage-btn-label"[^>]*>([\s\S]*?)<\/span>/);
+    const hint = match[4].match(/class="order-clean-stage-btn-hint"[^>]*>([\s\S]*?)<\/span>/);
     stages.push({ state: match[1], color: match[2], label: plain(label && label[1]), hint: plain(hint && hint[1]), open: /\sonclick="/.test(match[3]) });
   }
   return stages;
