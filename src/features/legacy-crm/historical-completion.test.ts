@@ -27,8 +27,8 @@ test("confirmed final day closes existing import only; no new receipt, actual ex
  assert.equal(after.status,"completed");assert.equal(after.installationDoneAt,"2026-11-14T20:00:00.000Z");
  assert.equal(after.historicalCompletionEvidence.precision,"civil_day");assert.equal(after.historicalCompletionEvidence.mainDay,"2026-11-13");
  assert.equal(after.installationAt,null,"no appointment or fabricated arrival time");
- for(const key of ["paid","paidAt","payments","actSignedAt","extraExpenses","payouts","measurements","travelCompensation"]) assert.deepEqual(after[key],before[key],key);
- for(const key of ["finance","stock","payrollPayments","purchaseRequests","notifications","archivedOrders"]) assert.deepEqual(next[key],data[key],key);
+ for(const key of ["paid","paidAt","payments","actSignedAt","extraExpenses","payouts","measurements","travelCompensation"] as const) assert.deepEqual(after[key],before[key],key);
+ for(const key of ["finance","stock","payrollPayments","purchaseRequests","notifications","archivedOrders"] as const) assert.deepEqual(next[key],data[key],key);
  assert.equal(after.timeline.length,2);assert.equal(after.timeline[1].key,"historical_completion_recorded");
  assert.equal(JSON.stringify(data),original);
  assert.throws(()=>historicalCompletionPlan(next,{...input,finalDay:"2026-11-14"},money,today),/уже закрыт/);
