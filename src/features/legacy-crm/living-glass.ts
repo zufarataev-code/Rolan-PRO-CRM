@@ -192,6 +192,32 @@ ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, 
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
 }
+/* A guided numeric panel retains its existing theme surfaces. Its readout
+   is white in light mode and the guide sits on the light measurement body.
+   Override the universal emerald-sheet ink only for these new boxes. */
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-guided .mm-v2-pad-readout {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-guided .mm-v2-pad-readout :is(span, b),
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-guided .mm-v2-guided-help :is(summary, p),
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-guided .mm-v2-pad-error {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-guided .mm-v2-pad-readout {
+  background: #0a221c !important;
+  background-color: #0a221c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-guided .mm-v2-pad-readout :is(span, b),
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-guided .mm-v2-guided-help :is(summary, p) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp {
   color: #0b3d30 !important;
   -webkit-text-fill-color: #0b3d30 !important;

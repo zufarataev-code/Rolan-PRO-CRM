@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
+import { LIVING_GLASS_CSS } from "./living-glass";
 
 const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 function fn(name: string) {
@@ -134,4 +135,12 @@ test("disabled HID and Shift+Tab retain keyboard navigation; a pending survey dr
   assert.equal(ctx.managerMeasureCheckPendingDrafts(order), false);
   setRole("owner");
   assert.equal(ctx.managerMeasureCheckPendingDrafts(order), true, "owner/customer form not changed");
+});
+
+test("the canonical living-glass layer pairs the guided readout and help with the current theme's ink", () => {
+  const lightReadout = /\.mm-v2-guided \.mm-v2-pad-readout \{([^}]+)\}/g;
+  const readouts = [...LIVING_GLASS_CSS.matchAll(lightReadout)].map(match => match[1]);
+  assert.ok(readouts.some(rule => /background: #ffffff !important/.test(rule) && /color: #002e32 !important/.test(rule)));
+  assert.ok(readouts.some(rule => /background: #0a221c !important/.test(rule) && /color: #f7fffb !important/.test(rule)));
+  assert.match(LIVING_GLASS_CSS, /\.mm-v2-guided \.mm-v2-pad-readout :is\(span, b\),[\s\S]*?\.mm-v2-guided-help :is\(summary, p\),[\s\S]*?color: #002e32 !important;/);
 });
