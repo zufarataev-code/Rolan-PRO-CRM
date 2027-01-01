@@ -5048,6 +5048,38 @@
   .mm-v2-pad .frac { font-size:14px; background:#6a4a12; border-color:#f0c27a; color:#fff6d8; }
   .mm-v2-pad .back { background:#7a3030; border-color:#f0a0a0; color:#fff5f5; }
   .mm-v2-pad .go { grid-column:1 / -1; background:#9ef0c4; border-color:#9ef0c4; color:#04241c; border-radius:999px; }
+  .mm-v2-guided .mm-v2-pad [data-measure-key="clear"] { grid-column:span 2; font-size:14px; }
+  .mm-v2-pad-extra, #mm-v2-sixteenths { grid-column:1 / -1; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+  #mm-v2-sixteenths[hidden] { display:none; }
+  .mm-v2-pad.is-fractions > button[data-measure-key]:not([data-measure-key="clear"]) { display:none; }
+  .mm-v2-pad .mm-v2-precision { grid-column:span 2; font-size:14px; }
+  .mm-v2-pad-error { grid-column:1 / -1; font-size:13px; font-weight:800; color:#ffb3b8; }
+  .mm-v2-pad-error:empty { display:none; }
+  .mm-v2-pad-readout { grid-column:1 / -1; display:flex; justify-content:space-between; align-items:center; min-height:44px; gap:8px; padding:8px 12px; background:#0a221c; color:#f7fffb; border:1px solid #8fd0b4; border-radius:8px; font-weight:800; }
+  .mm-v2-pad-readout b { font-size:20px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; text-align:right; }
+  .mm-v2-guided-help { font-size:12px; margin:0; color:#d7f3e8; font-weight:700; }
+  .mm-v2-guided-help summary { cursor:pointer; min-height:44px; display:flex; align-items:center; }
+  .mm-v2-guided .mm-v2-show-pad { min-height:44px; font-weight:800; }
+  .mm-v2-pad .mm-v2-pad-close { display:none; grid-column:1 / -1; font-size:14px; }
+  /* A temporary keypad focus mode within the same measurement modal. The
+     real fields and camera remain in the same DOM, reachable again with Back. */
+  .mm-v2-guided.mm-v2-pad-open > :not(.mm-v2-stage):not(.mm-v2-status) { display:none !important; }
+  .mm-v2-guided.mm-v2-pad-open .mm-v2-show-pad { display:none; }
+  .mm-v2-guided.mm-v2-pad-open .mm-v2-stage { overflow-anchor:none; }
+  .mm-v2-guided.mm-v2-pad-open .mm-v2-card .mm-v2-draw,
+  .mm-v2-guided.mm-v2-pad-open .mm-v2-meta > :not(.mm-v2-sizes),
+  .mm-v2-guided.mm-v2-pad-open .mm-v2-sizes > .mm-v2-sqft { display:none !important; }
+  .mm-v2-guided.mm-v2-pad-open .mm-v2-card .mm-v2-sizes { grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:0; }
+  .mm-v2-guided.mm-v2-pad-open .mm-v2-pad .mm-v2-pad-close { display:block; }
+  html:not([data-rp-crm-theme="emerald"]) .mm-v2-guided .mm-v2-pad { background:#f7f8f9 !important; }
+  html:not([data-rp-crm-theme="emerald"]) .mm-v2-pad-readout { background:#fff; border-color:#3f4f4b; color:#002e32; }
+  html:not([data-rp-crm-theme="emerald"]) .mm-v2-pad-error, html:not([data-rp-crm-theme="emerald"]) .mm-v2-guided-help { color:#002e32 !important; }
+  .mm-v2-field input[aria-invalid="true"] { outline:2px solid #e76e78; }
+  @media (max-width:767px) {
+    .mm-v2-guided .mm-v2-sizes { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .mm-v2-guided .mm-v2-field input { min-height:44px; }
+    .manager-measure-modal.mm-v2-on .mm-v2-guided .mm-v2-chips.mm-v2-rooms { flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; }
+  }
   .mm-v2-badges { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px; max-width:58%; }
   .mm-v2-badge { display:inline-flex; align-items:center; flex:0 0 auto; width:max-content; max-width:100%; margin-top:0; min-height:20px; padding:1px 7px; border-radius:999px; font-size:11px; font-weight:800; line-height:1.2; white-space:nowrap; }
   .mm-v2-badge.ok, .mm-v2-film.is-ok, .mm-v2-ready.ok, .mm-v2-waste.ok { background:#0b6b4e; color:#f7fffb; }
@@ -15059,24 +15091,39 @@ function measureInputToMm(value) {
 }
 /** Inches or millimetres, including 36 1/2, 36-1/2, 1/2 and 3' 6". Empty or unreadable text is not a size. */
 function measureParseSize(value) {
-  const raw = String(value || '').trim().toLowerCase().replace(/,/g, '.').replace(/[″"]/g, '').replace(/′/g, "'");
+  const raw = String(value || '').trim().toLowerCase().replace(/,/g, '.').replace(/″/g, '"').replace(/′/g, "'");
   if (!raw) return { ok: false, empty: true, amount: 0 };
   const inchesMode = db.settings.inputUnits === 'inches';
-  const feet = raw.match(/^(\d+(?:\.\d+)?)\s*(?:'|ft|feet|фут(?:а|ов)?)\s*(?:(\d+(?:\.\d+)?)\s*(?:in|inch|inches|дюйм(?:а|ов)?)?)?$/);
+  // A device can send decimals, inches with a suffix, or feet and mixed inches.
+  // Never strip punctuation in the middle of a value (24"42 is not 2442).
+  const decimal = text => /^\d+(?:\.\d+)?$/.test(text) ? Number(text) : NaN;
+  const imperial = text => {
+    const mixed = text.match(/^(\d+)(?:\s+|\s*-\s*)(\d+)\s*\/\s*(\d+)$/);
+    if (mixed && Number(mixed[3])) return Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]);
+    const fraction = text.match(/^(\d+)\s*\/\s*(\d+)$/);
+    if (fraction && Number(fraction[2])) return Number(fraction[1]) / Number(fraction[2]);
+    return decimal(text);
+  };
+  const inchesSuffix = /\s*(?:"|in|inch|inches|дюйм(?:а|ов)?)$/;
+  const feet = raw.match(/^(\d+(?:\.\d+)?)\s*(?:'|ft|feet|фут(?:а|ов)?)(?:\s*(.*))?$/);
+  let amount;
   if (feet) {
-    const inches = Number(feet[1]) * 12 + Number(feet[2] || 0);
-    if (!(inches > 0)) return { ok: false, amount: 0 };
-    return db.settings.inputUnits === 'inches' ? { ok: true, amount: inches } : { ok: true, amount: inches_to_mm(inches) };
+    const rest = (feet[2] || '').replace(inchesSuffix, '').trim();
+    amount = Number(feet[1]) * 12 + (rest ? imperial(rest) : 0);
+    if (!inchesMode) amount = inches_to_mm(amount);
+  } else if (inchesSuffix.test(raw)) {
+    amount = imperial(raw.replace(inchesSuffix, '').trim());
+    if (!inchesMode) amount = inches_to_mm(amount);
+  } else {
+    const mmSuffix = /\s*(?:mm|мм)$/;
+    if (mmSuffix.test(raw)) {
+      amount = decimal(raw.replace(mmSuffix, '').trim());
+      if (inchesMode) amount /= 25.4;
+    } else amount = inchesMode ? imperial(raw) : decimal(raw);
   }
-  const mixed = inchesMode ? raw.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/) : null;
-  if (mixed && Number(mixed[3])) return { ok: true, amount: Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]), unit: 'in' };
-  const dashed = inchesMode ? raw.match(/^(\d+)\s*-\s*(\d+)\s*\/\s*(\d+)$/) : null;
-  if (dashed && Number(dashed[3])) return { ok: true, amount: Number(dashed[1]) + Number(dashed[2]) / Number(dashed[3]), unit: 'in' };
-  const fraction = inchesMode ? raw.match(/^(\d+)\s*\/\s*(\d+)$/) : null;
-  if (fraction && Number(fraction[2])) return { ok: true, amount: Number(fraction[1]) / Number(fraction[2]), unit: 'in' };
-  if (!/^\d+(?:\.\d+)?$/.test(raw)) return { ok: false, amount: 0 };
-  const amount = Number(raw);
-  return amount > 0 ? { ok: true, amount, unit: db.settings.inputUnits === 'inches' ? 'in' : 'mm' } : { ok: false, amount: 0 };
+  return Number.isFinite(amount) && amount > 0
+    ? { ok: true, amount, unit: inchesMode ? 'in' : 'mm' }
+    : { ok: false, amount: 0 };
 }
 /** Width and height were typed by a person (not the typical size a new window starts with). */
 function windowSizeEntered(w) {
@@ -15094,19 +15141,26 @@ function windowSizeStillTypical(w) {
     && (!w.sizePlaceholder.height || Math.abs(Number(w.height) - inches_to_mm(height)) < 1);
 }
 function measureMmToInput(mm) {
-  return db.settings.inputUnits === 'inches' ? Number(mm_to_inches(mm || 0).toFixed(2)) : Math.round(mm || 0);
+  if (db.settings.inputUnits !== 'inches') return Math.round(mm || 0);
+  const inches = mm_to_inches(mm || 0);
+  // Only show a fraction/decimal on the 1/16 grid when it reproduces
+  // the stored hundredth-mm value. Other digital readings stay precise.
+  const sixteenths = Math.round(inches * 16);
+  return Math.round(inches_to_mm(sixteenths / 16) * 100) === Math.round(Number(mm || 0) * 100)
+    ? sixteenths / 16 : Number(inches.toFixed(4));
 }
 function measureMmToField(mm) {
-  if (db.settings.inputUnits !== 'inches') return String(measureMmToInput(mm));
-  const inches = mm_to_inches(mm || 0);
+  const inches = measureMmToInput(mm);
+  if (db.settings.inputUnits !== 'inches') return String(inches);
   if (!(inches > 0)) return '';
-  let whole = Math.floor(inches + 1e-6);
-  let eighths = Math.round((inches - whole) * 8);
-  if (eighths === 8) { whole += 1; eighths = 0; }
-  if (!eighths) return String(whole);
+  const ticks = inches * 16;
+  if (!Number.isInteger(ticks)) return String(inches);
+  const whole = Math.floor(ticks / 16);
+  const remainder = ticks % 16;
+  if (!remainder) return String(whole);
   const gcd = (a, b) => b ? gcd(b, a % b) : a;
-  const div = gcd(eighths, 8);
-  return `${whole ? whole + ' ' : ''}${eighths / div}/${8 / div}`;
+  const div = gcd(remainder, 16);
+  return `${whole ? whole + ' ' : ''}${remainder / div}/${16 / div}`;
 }
 
 // Compatibility helpers for historical v2.5 JSON exports. New field work is
@@ -42508,6 +42562,7 @@ function managerRememberedFilmId(o, scope) {
 function managerMeasureFormKp(oid) {
   const o = getOrder(oid);
   if (!o) return;
+  if (!managerMeasureCheckPendingDrafts(o)) return;
   const open = !measurementHandedInAt(o) && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
   if (open) { completeManagerMeasurement(oid); return; }
   if (typeof projectEstimateIsApproved === 'function' && projectEstimateIsApproved(o) && typeof openProposalWizard === 'function') { openProposalWizard(oid); return; }
@@ -42565,7 +42620,28 @@ function measureWindowDrawingSvg(widthText, heightText) {
     <defs><marker id="mm-v2-arrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="mm-v2-arrow" d="M0 0 L8 4 L0 8 Z"></path></marker></defs>
   </svg>`;
 }
-function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
+/** Shared mobile fields: existing client form stays autosaved; the surveyor confirms a complete row. */
+function managerMeasureFieldsV2Html(oid, room, win, widthVal, heightVal, guided) {
+  const ids = `'${jsQuote(oid)}','${jsQuote(room.id)}','${jsQuote(win.id)}'`;
+  const unit = db.settings.inputUnits === 'inches' ? 'in' : 'мм';
+  const dim = (field, title, val) => `<label class="mm-v2-field ${field === 'width' ? 'active' : ''} ${val ? 'filled' : 'empty'}"><span>${title} (${unit})${val ? ' <i class="mm-v2-check">✓</i>' : ''}</span><input id="mm-${field}-${win.id}" aria-label="${title}" inputmode="none" autocomplete="off" value="${academyEsc(String(val))}" onfocus="managerMeasureFocusField(this)" oninput="${guided ? `managerMeasureGuidedDraft(${ids},'${field}',this)` : `managerSizeDraft(${ids},'${field}',this.value); managerMeasureLiveSqft('${win.id}'); managerMeasurePaintField(this)`}" onkeydown="managerMeasureHidKey(event,${ids},'${field}')" ${guided ? '' : `onchange="managerUpdateWinDim(${ids},'${field}',this.value)"`}></label>`;
+  const qty = `<label class="mm-v2-field ${windowQtyOf(win) >= 0 ? 'filled' : 'empty'}"><span>Количество окон</span><div class="mm-v2-qty"><button type="button" aria-label="Меньше окон" onclick="${guided ? `managerMeasureGuidedNudge(${ids},-1)` : `managerNudgeWinQty(${ids},-1)`}">−</button><input id="mm-v2-qty" aria-label="Количество окон" inputmode="numeric" autocomplete="off" value="${academyEsc(windowQtyFieldValue(win))}" onfocus="managerMeasureFocusField(this)" oninput="${guided ? `managerMeasureGuidedDraft(${ids},'qty',this)` : `managerQtyDraft(${ids},this.value)`}" ${guided ? `onkeydown="managerMeasureHidKey(event,${ids},'qty')"` : `onblur="managerCommitWinQty(${ids},this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"`}><button type="button" aria-label="Больше окон" onclick="${guided ? `managerMeasureGuidedNudge(${ids},1)` : `managerNudgeWinQty(${ids},1)`}">+</button></div></label>`;
+  const dims = dim('width','Ширина',widthVal) + dim('height','Высота',heightVal);
+  return `<div class="mm-v2-sizes">${guided ? dims + qty : qty + dims}<div class="mm-v2-sqft"><span>sqft</span><b id="mm-v2-sqft">${windowSizeEntered(win) && heightVal ? windowActualAreaSqft(win).toFixed(2) : '—'}</b></div></div>`;
+}
+function managerMeasurePadHtml(oid, rid, wid, guided) {
+  const btn = (key, label = key, style = '') => `<button type="button" class="${style}" data-measure-key="${academyEsc(key)}" onmousedown="event.preventDefault()" onclick="managerMeasurePad(this.dataset.measureKey)">${academyEsc(label)}</button>`;
+  const numeric = ['1','2','3','⌫','4','5','6','.','7','8','9','0'].map(k => btn(k, k, k === '⌫' ? 'back' : '')).join('');
+  const commonFractions = db.settings.inputUnits === 'inches' ? ['1/8','1/4','3/8','1/2','5/8','3/4','7/8'].map(k => btn(k,k,'frac')).join('') + btn("'", "ft", 'frac') : '';
+  const fractions = db.settings.inputUnits === 'inches' && guided ? `<button type="button" class="mm-v2-precision" aria-expanded="false" aria-controls="mm-v2-sixteenths" onclick="managerMeasureToggleFractions(this)">Дроби 1/16</button><div class="mm-v2-pad-extra" id="mm-v2-sixteenths" hidden>${[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].map(n => {
+    const gcd = (a,b) => b ? gcd(b,a%b) : a;
+    const div = gcd(n,16), key = (n/div) + '/' + (16/div);
+    return btn(key,key,'frac');
+  }).join('')}${btn("'", "ft", 'frac')}</div>` : commonFractions;
+  return `<div class="mm-v2-pad" aria-label="Клавиатура замера">${guided ? '<button type="button" class="mm-v2-pad-close" onclick="managerMeasureClosePad()">← Фото и окно</button><div class="mm-v2-pad-readout"><span>Ширина</span><b>—</b></div>' : ''}${numeric}${guided ? btn('clear','Очистить','back') : ''}${fractions}<div class="mm-v2-pad-error" role="status" aria-live="polite"></div>
+    <button type="button" class="go" onmousedown="event.preventDefault()" onclick="managerMeasurePadNext('${jsQuote(oid)}','${jsQuote(rid)}','${jsQuote(wid)}')">Далее: высота</button></div>`;
+}
+function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows, clientSizes = true) {
   const rooms = o.measurements?.rooms || [];
   const groups = managerObjectGroupsForOrder(o);
   const kind = activeRoom ? managerRoomAddKindValue(activeRoom.id) : 'window';
@@ -42576,7 +42652,8 @@ function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
   const photos = active && activeRoom ? managerWindowPhotos(o, activeRoom.id, active.id) : [];
   const photo = photos.find(item => item.dataUrl);
   const smart = scopeKey === 'smart_film' && active?.smart ? active.smart : null;
-  const laser = db.settings.measureLaserHidEnabled ? 'Лазер · поле готово' : 'Лазер: подключить';
+  const guided = !clientSizes;
+  const laser = db.settings.measureLaserHidEnabled ? 'Лазер · клавиатура HID' : 'Лазер: подключить';
   const online = typeof navigator !== 'undefined' && navigator.onLine === false ? 'Офлайн · черновик на телефоне' : '✓ Автосохранение';
   const widthVal = active ? (active.sizePlaceholder?.width ? '' : measureMmToField(active.width || 0)) : '';
   const heightVal = active ? (active.sizePlaceholder?.height ? '' : measureMmToField(active.height || 0)) : '';
@@ -42601,7 +42678,7 @@ function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
     </article>`;
   }).join('')}<button type="button" class="mm-v2-add" onclick="managerRepeatLastOpening('${oid}')">Повторить последнее</button></div>`;
   const activeTone = active && activeRoom ? measureOpeningTone(o, activeRoom, active) : null;
-  const entryHtml = active && activeRoom ? `<article class="mm-v2-card is-${activeTone.tone}">
+  const entryHtml = active && activeRoom ? `<article class="mm-v2-card is-${activeTone.tone}" data-measure-window="${academyEsc(active.id)}">
       <div class="mm-v2-draw">
         ${measureWindowDrawingSvg(drawW === '—' ? '' : drawW, drawH === '—' ? '' : drawH)}
         <button type="button" class="mm-v2-photo ${photo ? 'is-set' : 'is-empty'}" onclick="addWindowMeasurementPhoto('${oid}','${activeRoom.id}','${active.id}',true)" aria-label="${photo ? 'Фото' : 'добавь фото'}">
@@ -42614,21 +42691,14 @@ function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
         <div class="mm-v2-head"><b class="mm-v2-title"><i class="mm-v2-room-dot" style="background:${measureRoomTone(activeRoom.id, rooms)}" aria-hidden="true"></i>${academyEsc(activeRoom.name || '')} · ${academyEsc(active.name || 'Окно')}</b>${managerMeasureBadgeHtml(activeTone)}</div>
         ${filmName ? `<button type="button" class="mm-v2-film is-ok" onclick="managerMeasurePickFilm('${oid}')">Плёнка: ${academyEsc(filmName)}</button>` : `<button type="button" class="mm-v2-film is-warn" onclick="managerMeasurePickFilm('${oid}')">плёнка не выбрана</button>`}
         ${state._mmFilmPick === active.id ? `<label class="mm-v2-film-pick">Плёнка<select onchange="projectSetWindowSolution('${oid}','${activeRoom.id}','${active.id}','catalogId',this.value,true)"><option value="">Выбрать</option>${(db.settings.catalog || []).filter(item => !item.archived).slice(0, 40).map(item => `<option value="${academyEsc(item.id)}" ${item.id === active.catalogId ? 'selected' : ''}>${academyEsc(catalogLabel(item))}</option>`).join('')}</select></label>` : ''}
-        <div class="mm-v2-sizes">
-          <label class="mm-v2-field ${windowQtyOf(active) >= 0 ? 'filled' : 'empty'}"><span>Количество окон</span><div class="mm-v2-qty"><button type="button" aria-label="Меньше окон" onclick="managerNudgeWinQty('${oid}','${activeRoom.id}','${active.id}',-1)">−</button><input id="mm-v2-qty" aria-label="Количество окон" inputmode="numeric" autocomplete="off" value="${academyEsc(windowQtyFieldValue(active))}" onfocus="managerMeasureFocusField(this)" oninput="managerQtyDraft('${oid}','${activeRoom.id}','${active.id}',this.value)" onblur="managerCommitWinQty('${oid}','${activeRoom.id}','${active.id}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"><button type="button" aria-label="Больше окон" onclick="managerNudgeWinQty('${oid}','${activeRoom.id}','${active.id}',1)">+</button></div></label>
-          <label class="mm-v2-field active ${widthVal ? 'filled' : 'empty'}"><span>Ширина${widthVal ? ' <i class="mm-v2-check">✓</i>' : ''}</span><input id="mm-width-${active.id}" aria-label="Ширина" inputmode="none" autocomplete="off" value="${academyEsc(String(widthVal))}" onfocus="managerMeasureFocusField(this)" oninput="managerSizeDraft('${oid}','${activeRoom.id}','${active.id}','width',this.value); managerMeasureLiveSqft('${active.id}'); managerMeasurePaintField(this)" onkeydown="managerMeasureHidKey(event,'${oid}','${activeRoom.id}','${active.id}','width')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${active.id}','width',this.value)"></label>
-          <label class="mm-v2-field ${heightVal ? 'filled' : 'empty'}"><span>Высота${heightVal ? ' <i class="mm-v2-check">✓</i>' : ''}</span><input id="mm-height-${active.id}" aria-label="Высота" inputmode="none" autocomplete="off" value="${academyEsc(String(heightVal))}" onfocus="managerMeasureFocusField(this)" oninput="managerSizeDraft('${oid}','${activeRoom.id}','${active.id}','height',this.value); managerMeasureLiveSqft('${active.id}'); managerMeasurePaintField(this)" onkeydown="managerMeasureHidKey(event,'${oid}','${activeRoom.id}','${active.id}','height')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${active.id}','height',this.value)"></label>
-          <div class="mm-v2-sqft"><span>sqft</span><b id="mm-v2-sqft">${windowSizeEntered(active) && heightVal ? windowActualAreaSqft(active).toFixed(2) : '—'}</b></div>
-        </div>
+        ${managerMeasureFieldsV2Html(oid, activeRoom, active, widthVal, heightVal, guided)}
         <div class="mm-v2-extra"><span>${academyEsc(glassLabel)}</span><span>${active.side === 'out' ? 'Снаружи' : 'Изнутри'}</span><span>Лестница</span><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}"</span>${smart ? `<span>Шина: ${academyEsc(smart.busbarSide || smart.connectionPointSide || 'сверху')}</span><span>Выход: ${academyEsc(smart.wireExit || smart.connectionPointDetail || 'не указан')}</span>` : ''}</div>
       </div>
     </article>
-    <div class="mm-v2-pad" aria-label="Клавиатура замера">
-      ${['1','2','3','⌫','4','5','6','.','7','8','9','0','1/8','1/4','3/8','1/2','5/8','3/4','7/8',"'"].map(key => `<button type="button" class="${key === '⌫' ? 'back' : key.includes('/') || key === "'" ? 'frac' : ''}" onclick="managerMeasurePad('${key}')">${key}</button>`).join('')}
-      <button type="button" class="go" onclick="managerMeasurePadNext('${oid}','${activeRoom.id}','${active.id}')">Далее: высота</button>
-    </div>` : '<p class="mm-v2-hint">Нажмите «Окно +», снимите окно и внесите размер.</p>';
-  return `<section class="mm-v2" aria-label="Замер одной рукой">
-    <div class="mm-v2-status"><span class="mm-v2-pill ${db.settings.measureLaserHidEnabled ? 'on' : ''}">${laser}</span><span class="mm-v2-pill on">${online}</span></div>
+    ${managerMeasurePadHtml(oid, activeRoom.id, active.id, guided)}` : '<p class="mm-v2-hint">Нажмите «Окно +», снимите окно и внесите размер.</p>';
+  return `<section class="mm-v2${guided ? ' mm-v2-guided' : ''}" aria-label="Замер одной рукой">
+    <div class="mm-v2-status"><span class="mm-v2-pill ${db.settings.measureLaserHidEnabled ? 'on' : ''}">${laser}</span><span class="mm-v2-pill on">${online}</span>${guided && active && !listMode ? '<button type="button" class="btn-primary mm-v2-show-pad" onclick="managerMeasureShowPad()">Цифровая панель</button>' : ''}</div>
+    ${guided ? '<details class="mm-v2-guided-help"><summary>Как вводить · ширина → высота → количество</summary><p>Совместимую Bluetooth-рулетку подключите в настройках телефона как клавиатуру. Проверьте единицы на приборе. Точные размеры подтверждаются отдельно.</p></details>' : ''}
     ${measurementPropertyTypeBarHtml(oid, o)}
     <div class="mm-v2-tabs" role="tablist"><button type="button" role="tab" class="${listMode ? '' : 'on'}" onclick="managerSetMeasureList('${oid}', false)">Ввод</button><button type="button" role="tab" class="${listMode ? 'on' : ''}" onclick="managerSetMeasureList('${oid}', true)">Список (${openingCount})</button></div>
     <div class="mm-v2-chips mm-v2-rooms">${rooms.map(room => `<button type="button" class="mm-v2-chip ${activeRoom?.id === room.id ? 'on' : ''}" onclick="managerSelectRoom('${oid}','${room.id}')"><i class="mm-v2-room-dot" style="background:${measureRoomTone(room.id, rooms)}" aria-hidden="true"></i>${academyEsc(room.name || 'Комната')}</button>`).join('')}${presetRooms.map(item => `<button type="button" class="mm-v2-chip" data-room-preset="${academyEsc(item.id)}" onclick="managerAddRoomFromForm('${oid}','${academyEsc(jsQuote(item.name))}')">${academyEsc(item.name)}</button>`).join('')}<button type="button" class="mm-v2-chip" onclick="managerMeasureAddRoomChip('${oid}')">Своё название</button></div>
@@ -42637,7 +42707,7 @@ function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
     <div class="mm-v2-chips">${groups.map(group => `<button type="button" class="mm-v2-chip ${kind === group.key ? 'on' : ''}" onclick="managerSetRoomAddKind('${oid}','${activeRoom?.id || ''}','${group.key}')">${academyEsc(group.label)}</button>`).join('')}</div>
     <button type="button" class="mm-v2-add" onclick="managerPhotoFirstOpening('${oid}')">Окно + · сначала фото</button>
     <div class="mm-v2-desk-list">${listHtml}</div>
-    ${managerMeasureSavedHtml(oid, activeRoom, active)}
+    ${managerMeasureSavedHtml(oid, activeRoom, active, guided)}
     <div class="mm-v2-stage ${listMode ? 'is-list' : 'is-entry'}">${listMode ? listHtml : entryHtml}</div>
     <button type="button" class="mm-v2-sticky-add" onclick="managerMeasureAddAnother('${oid}', false)">+ Добавить окно</button>
   </section>`;
@@ -42738,25 +42808,208 @@ function managerMeasurePaintField(input) {
 }
 function managerMeasureFocusField(input) {
   state._measureActiveInput = input?.id || '';
+  state._measureActiveWindowId = input?.closest('[data-measure-window]')?.dataset.measureWindow || '';
   document.querySelectorAll('.mm-v2-field').forEach(field => field.classList.toggle('active', field.contains(input)));
   managerMeasurePaintField(input);
+  if (input?.closest('.mm-v2-guided')) {
+    // A new laser reading replaces the complete value rather than appending
+    // to a previous measurement. Explicit keypad edits honour the caret.
+    input.select();
+    managerMeasureGuidedButton();
+  }
+}
+function managerMeasureToggleFractions(button) {
+  const panel = document.getElementById('mm-v2-sixteenths');
+  if (!panel) return;
+  panel.hidden = !panel.hidden;
+  button.setAttribute('aria-expanded', String(!panel.hidden));
+  button.closest('.mm-v2-pad')?.classList.toggle('is-fractions', !panel.hidden);
+}
+function managerMeasureCloseFractions() {
+  const button = document.querySelector('.mm-v2-guided .mm-v2-precision[aria-expanded="true"]');
+  if (button) managerMeasureToggleFractions(button);
+}
+function managerMeasureKeypadEdit(value, start, end, key) {
+  const raw = String(value ?? '');
+  let left = raw.slice(0, start), right = raw.slice(end);
+  let inserted = key;
+  if (key === 'clear') return { value: '', caret: 0 };
+  if (key === '⌫') {
+    if (start === end) left = left.slice(0, -1);
+    inserted = '';
+  } else if (key.includes('/')) {
+    // Replacing a fraction is common during a tape correction.
+    if (start === end && !right && /\s+\d+\s*\/\s*\d+$/.test(left)) left = left.replace(/\s+\d+\s*\/\s*\d+$/, '');
+    inserted = left && !/\s$/.test(left) ? ' ' + key : key;
+  } else if (key === "'") inserted = "' ";
+  return { value: left + inserted + right, caret: left.length + inserted.length };
 }
 function managerMeasurePad(key) {
-  const input = document.getElementById(state._measureActiveInput) || document.querySelector('.mm-v2-field.active input');
+  const section = document.querySelector('.mm-v2');
+  const input = [...(section?.querySelectorAll('.mm-v2-field input') || [])].find(el => el.id === state._measureActiveInput) || section?.querySelector('.mm-v2-field.active input');
   if (!input) return;
   const qtyField = input.id === 'mm-v2-qty';
   if (qtyField && (key === "'" || key.includes('/') || key === '.')) return;
-  if (key === '⌫') input.value = String(input.value || '').slice(0, -1);
-  else if (key === "'" || key.includes('/')) input.value = `${String(input.value || '').trim()} ${key}`.trim();
-  else input.value = `${input.value || ''}${key}`;
+  if (db.settings.inputUnits !== 'inches' && (key === "'" || key.includes('/'))) return;
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? start;
+  const edit = managerMeasureKeypadEdit(input.value, start, end, key);
+  input.value = edit.value;
   input.dispatchEvent(new Event('input', { bubbles: true }));
   managerMeasurePaintField(input);
-  input.focus();
+  input.focus({ preventScroll: !!input.closest('.mm-v2-guided') });
+  input.setSelectionRange(edit.caret, edit.caret);
+  if (input.closest('.mm-v2-guided')) {
+    if (key.includes('/') || key === "'") managerMeasureCloseFractions();
+    managerMeasureGuidedButton();
+  }
+}
+function managerMeasureGuidedFields(wid) {
+  const card = document.querySelector('.mm-v2-guided [data-measure-window]');
+  if (!card || card.dataset.measureWindow !== wid) return null;
+  return { width: card.querySelector('input[aria-label="Ширина"]'), height: card.querySelector('input[aria-label="Высота"]'), qty: card.querySelector('#mm-v2-qty') };
+}
+function managerMeasureGuidedButton() {
+  const section = document.querySelector('.mm-v2-guided');
+  const button = section?.querySelector('.mm-v2-pad .go');
+  if (!button) return;
+  const qty = state._measureActiveInput === 'mm-v2-qty';
+  const height = String(state._measureActiveInput || '').startsWith('mm-height-');
+  button.textContent = qty ? '✓ Сохранить окно' : height ? 'Далее: количество' : 'Далее: высота';
+  if (qty) managerMeasureCloseFractions();
+  section.querySelectorAll('.mm-v2-pad-extra button, .mm-v2-precision').forEach(key => { key.disabled = qty; });
+  const readout = section.querySelector('.mm-v2-pad-readout');
+  const input = [...section.querySelectorAll('.mm-v2-field input')].find(el => el.id === state._measureActiveInput);
+  if (readout && input) {
+    readout.querySelector('span').textContent = qty ? 'Количество' : (height ? 'Высота' : 'Ширина') + (db.settings.inputUnits === 'inches' ? ' (in)' : ' (мм)');
+    readout.querySelector('b').textContent = input.value || '—';
+  }
+}
+function managerMeasureShowPad() {
+  const section = document.querySelector('.mm-v2-guided');
+  if (!section) return;
+  const input = [...section.querySelectorAll('.mm-v2-field input')].find(el => el.id === state._measureActiveInput) || section.querySelector('input[aria-label="Ширина"]');
+  if (input) {
+    const start = input.selectionStart, end = input.selectionEnd;
+    const same = input.id === state._measureActiveInput;
+    input.focus({ preventScroll: true });
+    if (same && start !== null && end !== null) input.setSelectionRange(start, end);
+  }
+  section.classList.add('mm-v2-pad-open');
+  managerMeasureGuidedButton();
+  const stage = section.querySelector('.mm-v2-stage');
+  if (stage) stage.scrollTop = 0;
+  requestAnimationFrame(() => { if (stage?.isConnected && section.classList.contains('mm-v2-pad-open')) stage.scrollTop = 0; });
+}
+function managerMeasureClosePad() {
+  const section = document.querySelector('.mm-v2-guided');
+  section?.classList.remove('mm-v2-pad-open');
+  const stage = section?.querySelector('.mm-v2-stage');
+  if (stage) stage.scrollTop = 0;
+}
+function managerMeasureGuidedPendingKey(oid, wid) {
+  return managerSizeDraftKey(oid, wid, 'guided');
+}
+function managerMeasureGuidedDraft(oid, rid, wid, field, input) {
+  const key = managerMeasureGuidedPendingKey(oid, wid);
+  state._measureGuidedPending = state._measureGuidedPending || {};
+  state._measureGuidedPending[key] = true;
+  try { localStorage.setItem(key, '1'); } catch (_) { /* private mode */ }
+  if (state._mmJustSaved?.wid === wid && state._mmJustSaved?.oid === oid) {
+    state._mmJustSaved = null;
+    document.querySelector('.mm-v2-saved')?.remove();
+  }
+  if (field === 'qty') {
+    // Unlike the customer form, no live quantity mutation before row save.
+    try { localStorage.setItem(managerSizeDraftKey(oid, wid, field), input.value); } catch (_) { /* unavailable */ }
+  } else managerSizeDraft(oid, rid, wid, field, input.value);
+  input.removeAttribute('aria-invalid');
+  const error = document.querySelector('.mm-v2-guided .mm-v2-pad-error');
+  if (error) error.textContent = '';
+  managerMeasureLiveSqft(wid);
+  managerMeasurePaintField(input);
+  managerMeasureGuidedButton();
+}
+function managerMeasureGuidedNudge(oid, rid, wid, delta) {
+  const qty = managerMeasureGuidedFields(wid)?.qty;
+  if (!qty) return;
+  const prior = parseWindowQty(qty.value, { blank: 'zero' });
+  qty.value = String(Math.max(0, Math.min(WINDOW_QTY_MAX, prior + Number(delta || 0))));
+  qty.focus();
+  managerMeasureGuidedDraft(oid, rid, wid, 'qty', qty);
+}
+function managerMeasureGuidedError(input, text) {
+  input?.focus({ preventScroll: true });
+  input?.setAttribute('aria-invalid', 'true');
+  const error = document.querySelector('.mm-v2-guided .mm-v2-pad-error');
+  if (error) error.textContent = text;
+  return false;
+}
+function managerMeasureGuidedAdvance(oid, rid, wid, field) {
+  const inputs = managerMeasureGuidedFields(wid);
+  if (!inputs) return false;
+  if (field === 'width' || field === 'height') {
+    const label = field === 'width' ? 'ширину' : 'высоту';
+    if (!measureParseSize(inputs[field]?.value).ok || !Number.isFinite(measureInputToMm(inputs[field]?.value))) return managerMeasureGuidedError(inputs[field], 'Внесите ' + label + ' больше нуля.');
+    const next = field === 'width' ? inputs.height : inputs.qty;
+    next?.focus({ preventScroll: true });
+    return true;
+  }
+  // Validate all three values before mutating the canonical row. Hardware
+  // keyboard input is never used as evidence of verified physical dimensions.
+  for (const dim of ['width', 'height']) {
+    if (!measureParseSize(inputs[dim]?.value).ok || !Number.isFinite(measureInputToMm(inputs[dim]?.value))) return managerMeasureGuidedError(inputs[dim], dim === 'width' ? 'Внесите ширину больше нуля.' : 'Внесите высоту больше нуля.');
+  }
+  const rawQty = String(inputs.qty?.value ?? '').trim();
+  if (!/^\d+$/.test(rawQty) || Number(rawQty) > WINDOW_QTY_MAX) {
+    return managerMeasureGuidedError(inputs.qty, 'Количество: целое число от 0 до ' + WINDOW_QTY_MAX + '.');
+  }
+  const o = getOrder(oid);
+  const win = o?.measurements?.rooms?.find(room => room.id === rid)?.windows?.find(item => item.id === wid);
+  if (!win) return false;
+  // Same canonical update used everywhere else. The explicit final button
+  // writes all values; existing exact-size confirmation remains separate.
+  for (const dim of ['width', 'height']) {
+    const value = inputs[dim].value;
+    if (win.sizePlaceholder?.[dim] || Number(win[dim]) !== measureInputToMm(value)) {
+      managerUpdateWinDim(oid, rid, wid, dim, value, { deferMeasureRender: true });
+    } else {
+      try { localStorage.removeItem(managerSizeDraftKey(oid, wid, dim)); } catch (_) {}
+    }
+  }
+  if (windowQtyOf(win) !== Number(rawQty)) managerCommitWinQty(oid, rid, wid, rawQty);
+  else {
+    try { localStorage.removeItem(managerSizeDraftKey(oid, wid, 'qty')); } catch (_) {}
+  }
+  const key = managerMeasureGuidedPendingKey(oid, wid);
+  if (state._measureGuidedPending) delete state._measureGuidedPending[key];
+  try { localStorage.removeItem(key); } catch (_) {}
+  managerMeasureNoteSaved(oid, rid, wid);
+  refreshManagerMeasureModalAfterFieldChange(oid);
+  return true;
+}
+function managerMeasureCheckPendingDrafts(o) {
+  if (typeof currentUser !== 'function' || currentUser()?.role !== 'measurer') return true;
+  const pending = measureAllWindows(o).filter(({ win }) => {
+    const key = managerMeasureGuidedPendingKey(o.id, win.id);
+    if (state._measureGuidedPending?.[key]) return true;
+    try { return localStorage.getItem(key) !== null; }
+    catch (_) { return false; }
+  });
+  if (!pending.length) return true;
+  const first = pending[0];
+  alert('Сначала проверьте и сохраните окно: ' + (first.room.name || 'Комната') + ' · ' + (first.win.name || 'Окно') + '. Есть несохранённый ввод.');
+  return false;
 }
 function managerMeasurePadNext(oid, rid, wid) {
+  const guided = managerMeasureGuidedFields(wid);
+  if (guided) {
+    const field = state._measureActiveInput === 'mm-v2-qty' ? 'qty' : state._measureActiveInput === guided.height?.id ? 'height' : 'width';
+    return managerMeasureGuidedAdvance(oid, rid, wid, field);
+  }
   const width = document.getElementById(`mm-width-${wid}`);
   const height = document.getElementById(`mm-height-${wid}`);
-  if (width && document.activeElement === width) {
+  if (width && state._measureActiveInput === width.id) {
     managerUpdateWinDim(oid, rid, wid, 'width', width.value);
     height?.focus();
     return;
@@ -42765,8 +43018,12 @@ function managerMeasurePadNext(oid, rid, wid) {
   managerMeasurePadNextWindow(oid, rid, wid);
 }
 function managerMeasureHidKey(event, oid, rid, wid, field) {
-  if (event.key !== 'Enter' && event.key !== 'Tab') return;
+  // Tab remains ordinary accessible navigation unless the owner enabled HID
+  // suffix handling. Enter also serves an ordinary physical keyboard.
+  if (event.shiftKey || (event.key !== 'Enter' && (event.key !== 'Tab' || !db.settings.measureLaserHidEnabled))) return;
   event.preventDefault();
+  if (managerMeasureGuidedFields(wid)) return managerMeasureGuidedAdvance(oid, rid, wid, field);
+  if (!measureParseSize(event.target.value).ok) return;
   managerUpdateWinDim(oid, rid, wid, field, event.target.value);
   if (field === 'width') document.getElementById(`mm-height-${wid}`)?.focus();
   else managerMeasurePadNextWindow(oid, rid, wid);
@@ -42809,17 +43066,27 @@ function managerNudgeWinQty(oid, rid, wid, delta) {
   if (!w) return;
   managerCommitWinQty(oid, rid, wid, Math.max(0, Math.min(WINDOW_QTY_MAX, windowQtyOf(w) + Number(delta || 0))));
 }
-function managerMeasureSavedHtml(oid, room, win) {
+function managerMeasureSavedHtml(oid, room, win, guided = false) {
   const saved = state._mmJustSaved;
-  if (!saved || saved.oid !== oid) return '';
+  if (!saved || saved.oid !== oid || (guided && (saved.rid !== room?.id || saved.wid !== win?.id))) return '';
   const o = getOrder(oid);
   const currentRoom = o?.measurements?.rooms?.find(item => item.id === saved.rid) || room;
   const currentWin = currentRoom?.windows?.find(item => item.id === saved.wid) || win;
   if (!currentWin) return '';
+  const scope = managerActiveMeasureScope(o);
+  const peers = (currentRoom?.windows || []).filter(item => (item.measureScope || orderMeasureScope(o)) === scope);
+  const index = peers.findIndex(item => item.id === currentWin.id);
+  const next = index >= 0 ? peers[index + 1] : null;
+  const nextLabel = next && guided ? 'Следующее окно' : '+ Ещё окно';
+  const nextAction = next && guided ? `managerMeasureContinue('${jsQuote(oid)}','${jsQuote(currentRoom.id)}','${jsQuote(scope)}','${jsQuote(next.id)}')` : `managerMeasureAddAnother('${jsQuote(oid)}', false)`;
   const size = windowSizeEntered(currentWin) ? `${measureMmToField(currentWin.width || 0)} × ${measureMmToField(currentWin.height || 0)}` : 'без размера';
   return `<div class="mm-v2-saved" role="status"><b>${academyEsc(currentWin.name || 'Окно')} сохранено <i class="mm-v2-saved-ok">✓</i></b><span>${academyEsc(currentRoom?.name || '')} · ${academyEsc(size)} · ${windowQtyOf(currentWin) === 0 ? '0 окон' : `${windowQtyOf(currentWin)} шт`} · ${windowActualAreaSqft(currentWin).toFixed(2)} sqft</span>
-    <div class="mm-v2-saved-actions"><button type="button" class="more" onclick="managerMeasureAddAnother('${oid}', false)">+ Ещё окно</button><button type="button" class="done" onclick="managerMeasureSaveAndExit('${oid}')">Готово</button></div>
+    <div class="mm-v2-saved-actions"><button type="button" class="more" onclick="${nextAction}">${nextLabel}</button><button type="button" class="done" onclick="managerMeasureSaveAndExit('${oid}')">Готово</button></div>
     <button type="button" class="mm-v2-same" onclick="managerMeasureAddAnother('${oid}', true)">Такое же как предыдущее</button></div>`;
+}
+function managerMeasureContinue(oid, rid, scope, wid) {
+  state._mmJustSaved = null;
+  managerMobileSelectWindow(oid, rid, scope, wid);
 }
 function managerMeasureAddAnother(oid, sameAsPrevious) {
   const o = getOrder(oid);
@@ -42891,7 +43158,9 @@ function managerMeasureLiveSqft(wid) {
   if (!width.ok || !height.ok) { box.textContent = '—'; return; }
   const wIn = db.settings.inputUnits === 'inches' ? width.amount : mm_to_inches(width.amount);
   const hIn = db.settings.inputUnits === 'inches' ? height.amount : mm_to_inches(height.amount);
-  box.textContent = ((wIn * hIn) / 144).toFixed(2);
+  const guided = managerMeasureGuidedFields(wid);
+  const qty = guided ? parseWindowQty(guided.qty?.value, { blank: 'keep' }) : 1;
+  box.textContent = qty === '' ? '—' : ((wIn * hIn * qty) / 144).toFixed(2);
   const sheet = document.querySelector('.mm-v2-draw .mm-v2-sheet');
   if (sheet) sheet.outerHTML = measureWindowDrawingSvg(document.getElementById(`mm-width-${wid}`)?.value || '', document.getElementById(`mm-height-${wid}`)?.value || '');
 }
@@ -42918,9 +43187,16 @@ function managerRepeatLastOpening(oid) {
   managerDuplicateWin(oid, last.room.id, last.win.id, 1);
 }
 function managerMeasureFocusActive() {
-  if (state._mmJustSaved) return;
+  if (state._mmJustSaved && document.querySelector('.mm-v2-saved')) return;
   const width = document.querySelector('.mm-v2 input[aria-label="Ширина"]');
   const height = document.querySelector('.mm-v2 input[aria-label="Высота"]');
+  if (width?.closest('.mm-v2-guided')) {
+    const wid = width.closest('[data-measure-window]')?.dataset.measureWindow;
+    const fields = managerMeasureGuidedFields(wid);
+    const previous = state._measureActiveWindowId === wid && Object.values(fields || {}).find(input => input?.id === state._measureActiveInput);
+    (previous || width).focus();
+    return;
+  }
   const target = width && !String(width.value || '').trim() ? width : (height || width);
   target?.focus();
 }
@@ -42976,7 +43252,7 @@ function renderManagerMeasureModal(oid) {
         ${clientSizes ? '' : typeof projectFilmOnSiteVariantsHtml === 'function' ? projectFilmOnSiteVariantsHtml(o) : ''}
       </div>
       <div class="manager-measure-body" data-scroll-key="measure-body">
-        ${managerMeasureV2Html(oid, o, activeRoom, activeScopeKey, windows)}
+        ${managerMeasureV2Html(oid, o, activeRoom, activeScopeKey, windows, clientSizes)}
         <div class="manager-measure-workspace">
           <aside class="manager-measure-sidebar">
             <div class="rounded-lg border bg-white p-3">
@@ -43562,7 +43838,7 @@ function managerSmartMeasurementIssues(order) {
 }
 async function completeManagerMeasurement(oid, backdateDay) {
   const o = getOrder(oid);
-  if (!o) return;
+  if (!o || !managerMeasureCheckPendingDrafts(o)) return;
   if (state._mmSubmit?.oid === oid && state._mmSubmit.state === 'sending') return;
   if (measurementHandedInAt(o) && o.status === 'measurement_done') {
     state._mmSubmit = { oid, state: 'sending' };
@@ -43976,6 +44252,7 @@ function managerConfirmableWindows(o) {
 function openManagerConfirmAllWindowMeasurements(oid) {
   const o = getOrder(oid);
   if (!o) return;
+  if (!o || !managerMeasureCheckPendingDrafts(o)) return;
   const ready = managerConfirmableWindows(o);
   if (!ready.length) { alert('Нет окон с внесёнными размерами, которые ждут подтверждения.'); return; }
   const missing = measureAllWindows(o).filter(({ win }) => !windowMeasurementIsVerified(win) && !windowSizeEntered(win));
@@ -43983,12 +44260,13 @@ function openManagerConfirmAllWindowMeasurements(oid) {
   // Owner, 2026-12-18 (on site): «Подтвердить или Отмена» left no way to fix a size, and every room
   // read «Гостиная». Every window is listed, its sizes can be corrected right here, and rooms carry
   // the same number as their card so two rooms with one name stay apart.
-  const step = unit === 'in' ? '0.25' : '1';
+  const step = unit === 'in' ? 'any' : '1';
+  const exactInput = measureMmToInput;
   const list = ready.map(({ room, win }) => {
     const rid = jsQuote(room.id);
     const wid = jsQuote(win.id);
-    const field = (key, label, value, attrs) => `<label class="manager-confirm-field"><span>${label}</span><input type="number" inputmode="decimal" ${attrs} value="${value}" aria-label="${academyEsc(label)}" onchange="managerConfirmEditWin('${jsQuote(oid)}','${rid}','${wid}','${key}',this.value)"></label>`;
-    return `<li class="manager-measure-confirm-row" data-confirm-window="${academyEsc(win.id)}"><div class="manager-confirm-row-head"><b>${academyEsc(managerRoomNumberedName(o, room))} · ${academyEsc(win.name || 'Окно')}</b><button type="button" class="btn-ghost manager-confirm-open" onclick="managerOpenWindowFromConfirm('${jsQuote(oid)}','${rid}','${wid}')">Править</button></div><div class="manager-confirm-fields">${field('width', `Ширина, ${unit}`, measureMmToInput(win.width), `step="${step}" min="0"`)}<span class="manager-confirm-x">×</span>${field('height', `Высота, ${unit}`, measureMmToInput(win.height), `step="${step}" min="0"`)}${field('qty', 'Количество окон', String(win.qty === 0 || win.qty === '0' ? 0 : (win.qty || 1)), 'inputmode="numeric"')}</div></li>`;
+    const field = (key, label, value, attrs) => `<label class="manager-confirm-field"><span>${label}</span><input type="number" inputmode="decimal" ${attrs} value="${value}" aria-label="${academyEsc(label)}" onchange="managerConfirmEditWin('${jsQuote(oid)}','${rid}','${wid}','${key}',this.value,this)"></label>`;
+    return `<li class="manager-measure-confirm-row" data-confirm-window="${academyEsc(win.id)}"><div class="manager-confirm-row-head"><b>${academyEsc(managerRoomNumberedName(o, room))} · ${academyEsc(win.name || 'Окно')}</b><button type="button" class="btn-ghost manager-confirm-open" onclick="managerOpenWindowFromConfirm('${jsQuote(oid)}','${rid}','${wid}')">Править</button></div><div class="manager-confirm-fields">${field('width', `Ширина, ${unit}`, exactInput(win.width), `step="${step}" min="0"`)}<span class="manager-confirm-x">×</span>${field('height', `Высота, ${unit}`, exactInput(win.height), `step="${step}" min="0"`)}${field('qty', 'Количество окон', String(win.qty === 0 || win.qty === '0' ? 0 : (win.qty || 1)), 'inputmode="numeric"')}</div></li>`;
   }).join('');
   const more = '';
   const skipped = missing.length ? `<div class="alert alert-warning mt-3">Без размеров останутся: ${missing.length}. Они не будут допущены к производству и монтажу.</div>` : '';
@@ -44006,7 +44284,7 @@ function managerRoomNumberedName(o, room) {
  * A size typed in the «Подтвердить N окон?» window. The window is updated the same way as in the
  * measurement form, and the list is left as it is, so the next field keeps the focus.
  */
-function managerConfirmEditWin(oid, rid, wid, field, val) {
+function managerConfirmEditWin(oid, rid, wid, field, val, input = null) {
   const o = getOrder(oid);
   const r = o?.measurements?.rooms?.find(x => x.id === rid);
   const w = r?.windows?.find(x => x.id === wid);
@@ -44015,6 +44293,10 @@ function managerConfirmEditWin(oid, rid, wid, field, val) {
     w.qty = Math.max(1, parseFloat(val) || 1);
     markWindowMeasurementUnverified(w);
   } else if (field === 'width' || field === 'height') {
+    if (!measureParseSize(val).ok || !Number.isFinite(measureInputToMm(val))) {
+      if (input) input.value = measureMmToInput(w[field]);
+      alert('Введите размер больше нуля.'); return;
+    }
     const previous = Number(w[field]) || 0;
     const next = measureInputToMm(val);
     w[field] = next;
@@ -44060,6 +44342,7 @@ async function managerPersistVerifiedMeasurements(oid) {
 async function managerConfirmAllWindowMeasurements(oid) {
   const o = getOrder(oid);
   if (!o) return false;
+  if (!o || !managerMeasureCheckPendingDrafts(o)) return false;
   const ready = managerConfirmableWindows(o);
   if (!ready.length) { alert('Нет окон с внесёнными размерами, которые ждут подтверждения.'); return false; }
   const at = new Date().toISOString();
@@ -44083,6 +44366,7 @@ function managerConfirmHandsMeasurementIn(o) {
 }
 function openManagerConfirmWindowMeasurement(oid, rid, wid) {
   const o = getOrder(oid);
+  if (!o || !managerMeasureCheckPendingDrafts(o)) return;
   const room = o?.measurements?.rooms?.find(item => item.id === rid);
   const w = room?.windows?.find(item => item.id === wid);
   if (!o || !room || !w) return;
@@ -44096,6 +44380,7 @@ function openManagerConfirmWindowMeasurement(oid, rid, wid) {
 }
 async function managerConfirmWindowMeasurement(oid, rid, wid) {
   const o = getOrder(oid);
+  if (!o || !managerMeasureCheckPendingDrafts(o)) return false;
   const room = o?.measurements?.rooms?.find(item => item.id === rid);
   const w = room?.windows?.find(item => item.id === wid);
   if (!o || !room || !w) return false;
@@ -44224,16 +44509,21 @@ function managerRestoreSizeDrafts(oid) {
   document.querySelectorAll('.manager-measure-modal input[id^="mm-width-"], .manager-measure-modal input[id^="mm-height-"]').forEach(input => {
     const field = input.id.startsWith('mm-width-') ? 'width' : 'height';
     const wid = input.id.slice(field === 'width' ? 9 : 10);
-    let draft = '';
-    try { draft = localStorage.getItem(managerSizeDraftKey(oid, wid, field)) || ''; } catch (_) { draft = ''; }
-    if (draft) input.value = draft;
+    let draft = null;
+    try { draft = localStorage.getItem(managerSizeDraftKey(oid, wid, field)); } catch (_) {}
+    if (draft !== null) input.value = draft;
   });
   const qtyInput = document.getElementById('mm-v2-qty');
   if (qtyInput) {
-    const wid = managerMobileActiveWindow(oid, managerActiveRoom(getOrder(oid))?.id || '', managerActiveMeasureScope(getOrder(oid)), (managerActiveRoom(getOrder(oid))?.windows || []))?.id;
-    let draft = '';
-    try { draft = wid ? localStorage.getItem(managerSizeDraftKey(oid, wid, 'qty')) || '' : ''; } catch (_) { draft = ''; }
-    if (draft !== '') qtyInput.value = draft;
+    const wid = qtyInput.closest('[data-measure-window]')?.dataset.measureWindow;
+    let draft = null;
+    try { draft = wid ? localStorage.getItem(managerSizeDraftKey(oid, wid, 'qty')) : null; } catch (_) {}
+    if (draft !== null) qtyInput.value = draft;
+  }
+  const guided = document.querySelector('.mm-v2-guided [data-measure-window]');
+  if (guided) {
+    guided.querySelectorAll('.mm-v2-field input').forEach(managerMeasurePaintField);
+    managerMeasureLiveSqft(guided.dataset.measureWindow);
   }
 }
 function managerSizeKey(event, oid, rid, wid, field) {
@@ -44256,6 +44546,7 @@ function managerMobileActiveWindow(oid, rid, scope, windows) {
   return windows.find(w => w.id === state._managerMobileWindow[key]) || windows[0] || null;
 }
 function managerMobileSelectWindow(oid, rid, scope, wid) {
+  state._mmJustSaved = null;
   state._managerMobileWindow = state._managerMobileWindow || {};
   state._managerMobileWindow[managerMobileWindowKey(oid, rid, scope)] = wid;
   refreshManagerMeasureModal(oid);
@@ -44308,7 +44599,7 @@ function managerWindowPhotosHtml(order, room, win) {
     ${photos.length ? `<div class="mm-photo-thumbs">${photos.map(photo => photo.dataUrl && photo.kind !== 'video' ? `<img loading="lazy" src="${academyEsc(photo.dataUrl)}" alt="">` : '<span>Фото</span>').join('')}</div>` : ''}
   </section>`;
 }
-function managerUpdateWinDim(oid, rid, wid, field, val) {
+function managerUpdateWinDim(oid, rid, wid, field, val, opts = {}) {
   const o = getOrder(oid);
   const r = o?.measurements?.rooms?.find(x => x.id === rid);
   const w = r?.windows?.find(x => x.id === wid);
@@ -44339,6 +44630,7 @@ function managerUpdateWinDim(oid, rid, wid, field, val) {
   if (historicalPrice && !historyRestoreGeometryTotal(o,historicalPrice)) { refreshManagerMeasureModal(oid); return; }
   invalidateProjectEstimate(o, 'Изменены размеры окна');
   save();
+  if (opts.deferMeasureRender) return;
   if (field === 'height') managerMeasureNoteSaved(oid, rid, wid);
   refreshManagerMeasureModalAfterFieldChange(oid);
 }

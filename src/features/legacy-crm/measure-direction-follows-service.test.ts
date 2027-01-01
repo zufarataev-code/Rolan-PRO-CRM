@@ -143,6 +143,7 @@ test("the confirmation lists every window with editable sizes and numbered rooms
     getOrder: () => order,
     roomTermsForOrder: () => ({ defaultName: "Помещение" }),
     measureInputToMm: (value: string) => Math.round(Number(value) * 25.4),
+    measureParseSize: (value: string) => ({ ok: Number(value) > 0 }),
     markWindowMeasurementUnverified: () => calls.push("unverified"),
     syncWindowPanelsForType: () => {},
     syncSmartWindowPlan: () => {},

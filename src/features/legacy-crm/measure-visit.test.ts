@@ -167,6 +167,7 @@ test("submission after checkout preserves the checkout time; submit-first also e
     ctx.refreshManagerMeasureModal = () => {};
     ctx.measurementHandedInAt = () => order.status === "measurement_done" ? order.measurementDoneAt : null;
     ctx.managerMeasurePersistSubmit = async () => true;
+    ctx.managerMeasureCheckPendingDrafts = () => true;
     ctx.changeStatus = (_: string, status: string) => {order.status = status; order.measurementDoneAt = new Date().toISOString();};
     vm.runInContext(complete, ctx);
     ctx.measureVisitStart("o1");

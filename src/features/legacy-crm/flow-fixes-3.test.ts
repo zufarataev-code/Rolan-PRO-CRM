@@ -34,6 +34,7 @@ test('«Подтвердить все размеры» uses the CRM modal, saves
     ROLANPRO_CLOUD: true,
     cloudReady: true,
     getOrder: () => order,
+    managerMeasureCheckPendingDrafts: () => true,
     measureAllWindows: (o: Row) => o.measurements.rooms.flatMap((room: Row) => room.windows.map((win: Row) => ({ room, win }))),
     windowMeasurementIsVerified: (w: Row) => w.measurementSource === 'SURVEYOR_VERIFIED',
     windowSizeEntered: (w: Row) => !(w.sizePlaceholder && (w.sizePlaceholder.width || w.sizePlaceholder.height)),
