@@ -144,3 +144,45 @@ test("the canonical living-glass layer pairs the guided readout and help with th
   assert.ok(readouts.some(rule => /background: #0a221c !important/.test(rule) && /color: #f7fffb !important/.test(rule)));
   assert.match(LIVING_GLASS_CSS, /\.mm-v2-guided \.mm-v2-pad-readout :is\(span, b\),[\s\S]*?\.mm-v2-guided-help :is\(summary, p\),[\s\S]*?color: #002e32 !important;/);
 });
+
+
+test("keypad focus belongs to one project, room and window, and a successful save clears it", () => {
+  const { ctx } = context();
+  vm.runInContext(fn("managerMeasurePadFocusMatches"), ctx);
+  ctx.state._mmPadFocus = {oid: "order", rid: "room", wid: "pane"};
+  assert.equal(ctx.managerMeasurePadFocusMatches("order", "room", "pane"), true);
+  assert.equal(ctx.managerMeasurePadFocusMatches("other", "room", "pane"), false);
+  assert.equal(ctx.managerMeasurePadFocusMatches("order", "other", "pane"), false);
+  assert.equal(ctx.managerMeasurePadFocusMatches("order", "room", "other"), false);
+  ctx.managerMeasureGuidedAdvance("order", "room", "pane", "width");
+  assert.equal(ctx.managerMeasurePadFocusMatches("order", "room", "pane"), true);
+  ctx.managerMeasureGuidedAdvance("order", "room", "pane", "qty");
+  assert.equal(ctx.managerMeasurePadFocusMatches("order", "room", "pane"), false);
+  assert.equal(ctx.state._mmPadFocus, null);
+});
+
+
+test("a cached modal redraw restores the active keypad and local draft only for the matching window", () => {
+  const classes = new Set<string>();
+  const calls: string[] = [];
+  const state = { _mmPadFocus: { oid: "o", rid: "r", wid: "w" } };
+  const section = {
+    dataset: { measureOid: "o", measureRid: "r", measureWid: "w" },
+    querySelector: () => ({}),
+    classList: { toggle: (name: string, enabled: boolean) => enabled ? classes.add(name) : classes.delete(name) },
+  };
+  const ctx = vm.createContext({
+    state, document: { querySelector: () => section },
+    managerRestoreSizeDrafts: (oid: string) => calls.push(oid),
+    managerMeasureGuidedButton: () => calls.push("button"),
+  });
+  vm.runInContext(fn("managerMeasurePadFocusMatches") + "\n" + fn("managerMeasureRestorePadAfterRender"), ctx);
+  ctx.managerMeasureRestorePadAfterRender();
+  assert.equal(classes.has("mm-v2-pad-open"), true);
+  assert.deepEqual(calls, ["o", "button"]);
+  section.dataset.measureWid = "different";
+  ctx.managerMeasureRestorePadAfterRender();
+  assert.equal(classes.has("mm-v2-pad-open"), false);
+  assert.deepEqual(calls, ["o", "button", "o"]);
+  assert.match(fn("renderNow"), /managerMeasureRestorePadAfterRender\(\);\s*restoreNewWindowDraft\(\);\s*restoreRenderPositionStable\(snapshot\);/);
+});

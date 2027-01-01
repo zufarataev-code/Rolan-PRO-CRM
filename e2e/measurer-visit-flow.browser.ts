@@ -255,6 +255,24 @@ async function main() {
           // panel before typing, rather than programmatic input in a clipped card.
           await entry.locator('.mm-v2-show-pad').click();
           need(await entry.locator('.mm-v2-pad-close').isVisible(), 'first digital keypad did not open');
+          if (phone) {
+            need(await sized.evaluate(() => {
+              const modal = document.querySelector('.manager-measure-modal')!;
+              const footer = modal.querySelector('.manager-measure-footer')!;
+              const go = modal.querySelector('.mm-v2-pad .go')!.getBoundingClientRect();
+              const bounds = modal.getBoundingClientRect();
+              return bounds.top <= 1 && bounds.height >= window.innerHeight - 2 && getComputedStyle(footer).display === 'none' && go.top >= 0 && go.bottom <= window.innerHeight + 1;
+            }), 'phone keypad is not fully open, or the Next key is covered');
+            await page.setViewportSize({width:320,height:568});
+            await sized.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+            need(await sized.evaluate(() => {
+              const modal = document.querySelector('.manager-measure-modal')!;
+              const go = modal.querySelector('.mm-v2-pad .go')!.getBoundingClientRect();
+              const rect = modal.getBoundingClientRect();
+              return rect.top <= 1 && rect.height >= window.innerHeight - 2 && go.top >= 0 && go.bottom <= window.innerHeight + 1;
+            }), 'compact phone keypad loses the Next key');
+            await page.setViewportSize({width,height:844});
+          }
           need(await sized.evaluate(() => (document.querySelector('.mm-v2-stage.is-entry')?.getBoundingClientRect().height || 0) >= 180), 'the pre-arrival footer collapsed the measurement editor');
           await width.focus();
           await width.press('ControlOrMeta+a');
@@ -262,6 +280,11 @@ async function main() {
           await width.press('Tab');
           need(await sized.evaluate(() => document.activeElement?.id) === 'mm-height-visit-w1', 'HID Tab did not focus height');
           need((await advance.innerText()).includes('количество'), 'advancing width did not expose next step');
+          await sized.evaluate(`document.querySelector('.mm-v2-guided').setAttribute('data-before-redraw','1'); refreshManagerMeasureModal('${SIZED}'); renderNow();`);
+          need(await sized.locator('[data-before-redraw]').count() === 0, 'the test did not actually replace the measurement DOM');
+          await sized.locator('.mm-v2-guided.mm-v2-pad-open').waitFor({timeout:10_000});
+          need(await width.inputValue() === '24.0625', 'rerender lost the width draft');
+          need(await sized.evaluate(() => document.activeElement?.id) === 'mm-height-visit-w1', 'rerender lost the active measurement field');
           await height.pressSequentially('49.8125');
           await height.press('Enter');
           need(await sized.evaluate(() => document.activeElement?.id) === 'mm-v2-qty', 'HID Enter did not focus quantity');
