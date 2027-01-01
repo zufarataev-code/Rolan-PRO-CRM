@@ -37,7 +37,7 @@ test("the edit address of a project stays #/order/<id>/edit; the card itself car
 
 test("the edit address opens any project in the entry card instead of the funnel", () => {
   assert.match(html, /const plainEdit = h\.match\(\/\^#\\\/order\\\/\(\[\^\/\]\+\)\\\/edit\\\/\?\$\/\);\n\s*state\.plainEditOrderId = plainEdit \? plainEdit\[1\] : null;/);
-  assert.match(html, /\(projectIsHistory\(o\) \|\| plainEditOpen\) && historyCardEditable\(o\) && !state\.historyFullCard\?\.\[o\.id\]/);
+  assert.match(html, /\(plainEditOpen \|\| \(orderIsHistoricalDraft\(o\) && !state\.historyFullCard\?\.\[o\.id\]\)\) && historyCardEditable\(o\)/);
   // «Полная карточка» and «Закрыть» leave the plain edit behind.
   assert.match(fn(stages, "historyOpenFullCard"), /state\.plainEditOrderId = null;/);
   assert.match(fn(stages, "historyDone"), /state\.plainEditOrderId = null;/);

@@ -25,6 +25,7 @@ function projectStageReferenceAmount(o, stage) {
 function projectScopeApproved(o, key) {
   if (!Array.isArray(o.serviceScopeApprovals)) return projectCardInProduction(o);
   const groups = projectServiceGroups(o);
+  if (typeof projectScopeApprovalsGateMoney === 'function' && projectCardInProduction(o) && !projectScopeApprovalsGateMoney(o)) return groups.some(g => g.id === key);
   const group = groups.find(g => g.id === key);
   return !!group && o.serviceScopeApprovals.some(a => a.serviceId === key && a.scope === projectServiceScope(o, group))
     && !projectScopeStaleBySibling(o, key, groups);
@@ -1848,6 +1849,8 @@ function projectCashierMapHtml(o, directions, { money = false, edit = false } = 
 }
 
 function projectCardLineCalculation(o, line) {
+  const entered = line.kind === 'quick' && typeof historyLineMeasures === 'function' ? historyLineMeasures(line.sources?.[0]) : [];
+  if (entered.length && historyMeasuresComplete(entered)) return { mode: 'quick', label: `По размерам · ${historyMeasureCount(entered)} ${historyWindowsWord(historyMeasureCount(entered))}` };
   const offering = serviceOffering(line.offeringId);
   if (offering && serviceOfferingNeedsSizes(offering)) {
     const mode = typeof projectServiceMeasurementMode === 'function'
@@ -1863,7 +1866,7 @@ function projectCardLineCalculation(o, line) {
   return { mode: 'fixed', label: line.unitPriced ? `По объёму · ${line.unitShort || 'ед.'}` : 'Фиксированная сумма' };
 }
 
-function renderProjectCardServices(o, { money = false, economics = false, manage = false } = {}) {
+function renderProjectCardServices(o, { money = false, economics = false, manage = false, sizes = '', referenceCompact = false } = {}) {
   const lines = projectLines(o);
   const pending = projectPendingSizedServices(o);
   const directions = projectDirectionGroups(o, lines, pending);
@@ -1876,8 +1879,9 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
   const tracking = PROJECT_SCHEDULED_STATUSES.includes(o.status) || CLOSED_PROJECT_STATUSES.includes(o.status);
   // Owner/coordinator, 2026-11-21 (#577 follow-up): with two or more services the card
   // must fit one 1920 screen, so every service row starts collapsed and opens on
-  // «Настроить». A project with one service still opens it straight away.
-  const chosen = projectCardExpandedLine(o, lines);
+  // «Настроить». In the approved V2 office card the summary stays compact even with one service;
+  // selection still opens/closes exactly the same existing editor on a click.
+  const chosen = projectCardExpandedLine(o, lines, !manage);
   const total = field => lines.filter(line => !line.excluded).reduce((sum, line) => sum + (Number(line[field]) || 0), 0);
   const row = line => {
     const selected = chosen?.key === line.key;
@@ -1907,27 +1911,56 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
     const priceField = `<label>${sumInput ? 'Сумма' : 'Цена'}${priceEditable ? `${priceInput('')} <span class="text-xs text-gray-500">${academyEsc(priceUnit)}</span>${rangeHint}${projectLinePriceResultHtml(o.id, line.key)}` : `<div class="project-service-value">${line.kind === 'included' ? 'в пакете' : fmtMoney(unitPrice)}</div>`}</label>`;
     // The price is changed right in the collapsed row too — no «Изменить направление → замер → цена».
     const inlinePrice = priceEditable && !CLOSED_PROJECT_STATUSES.includes(o.status);
+    // V2 office summary: a measured line is counted by actual window quantity and area,
+    // not by an old direction label or by the number of repeated measurement rows.
+    // Work, units, pricing and calculations still use the existing line functions.
+    const paneQty = line.kind === 'windows'
+      ? (line.windows || []).reduce((count, win) => count + (typeof windowQtyOf === 'function' ? windowQtyOf(win) : (Number(win.qty) || 1)), 0)
+      : null;
+    const volume = paneQty !== null ? `${paneQty} ${projectWindowsWord(paneQty)} · ${projectLineQtyText(line)}` : projectLineQtyText(line);
+    const rateLabel = sumInput ? 'Сумма, $' : priceUnit;
+    // Compact ledger like the owner's reference: name; quantity / area × rate; sum
+    // at the right. The existing inline price input remains the only editable rate.
+    const rateIsPerUnit = !sumInput && line.kind !== 'included';
+    const officeRate = money && line.kind !== 'included' && !selected && inlinePrice
+      ? `<label class="project-service-price project-service-price-edit project-v2-inline-rate" data-inline-price="${academyEsc(line.key)}" title="${academyEsc(rateLabel)}"><span>${rateIsPerUnit ? '× $' : '· Сумма $'}</span>${priceInput('project-service-price-input')}${rateIsPerUnit ? `<span class="project-v2-rate-unit">${academyEsc(line.unitShort ? '/ ' + line.unitShort : '')}${coefficient !== 1 && line.kind === 'windows' ? ' × ' + coefficient : ''}</span>` : ''}</label>`
+      : money && rateIsPerUnit ? `<span class="project-v2-read-rate">${projectLineRateText(o, line)}</span>` : '';
+    const officeFacts = `<div class="project-v2-service-facts">
+      <span class="project-v2-formula-volume">${academyEsc(volume)}</span>${officeRate}
+      <span class="project-v2-service-meta-separator">·</span><span class="project-v2-calculation"><span class="project-v2-meta-name">Расчёт:</span> ${academyEsc(calculation.label)}</span>
+    </div>`;
+    const officeDetails = `<div class="project-v2-service-details">
+      ${(paneQty !== null || materials.length) ? `<span class="project-service-material">${paneQty !== null ? 'Плёнка' : 'Материал'}: <b>${materials.length ? materials.map(academyEsc).join(', ') : 'не выбран'}</b></span>` : ''}
+      <span class="project-v2-service-person"><span class="project-v2-meta-name">Исполнитель:</span> ${academyEsc(crew.people)}</span>
+      <span class="project-v2-service-date"><span class="project-v2-meta-name">Монтаж:</span> ${academyEsc(crew.date)}</span>
+      ${line.kind === 'included' ? `<span class="project-v2-service-included">${academyEsc(projectLineNote(line))}</span>` : ''}
+    </div>`;
+    const referenceDetails = `<details class="project-ref-line-more" ${selected ? 'open' : ''}><summary>Детали</summary>${officeDetails}<div class="project-v2-calculation">Расчёт: ${academyEsc(calculation.label)}</div></details>`;
+    const referenceMaterial = (paneQty !== null || materials.length) ? `<small class="project-ref-line-material">${paneQty !== null ? 'Плёнка: ' : 'Материал: '}${materials.length ? materials.map(academyEsc).join(', ') : 'не выбран'}</small>` : '';
+    const refWorkHue = referenceCompact ? projectReferenceWorkHue(line) : '';
     return `<div data-project-line="${academyEsc(line.key)}">
-      <div class="project-service-row ${selected ? 'selected' : ''}" data-service-row="${academyEsc(line.key)}">
+      <div class="project-service-row ${selected ? 'selected' : ''}${manage ? ' project-v2-service-row' : ''}" data-service-row="${academyEsc(line.key)}"${refWorkHue ? ` style="--ref-work-hue:${refWorkHue}"` : ''}>
         <div class="project-service-summary">
-          <div class="project-service-heading"><div class="project-service-name">${line.kind === 'included' ? '↳ ' : projectCardServiceIcon(line) + ' '}${academyEsc(line.name)}</div><span class="project-service-status">${academyEsc(statusLabel)}</span></div>
-          <div class="project-service-meta">${academyEsc(projectLineNote(line))}${selected ? '' : ` · ${academyEsc(projectLineQtyText(line))} · ${academyEsc(crew.people)} · ${academyEsc(crew.date)}`}</div>
+          <div class="project-service-heading"><div class="project-service-name">${line.kind === 'included' ? '↳ ' : projectCardServiceIcon(line) + ' '}${academyEsc(line.name)}</div><span class="project-service-status" data-service-status="${academyEsc(status)}">${academyEsc(statusLabel)}</span></div>
+          ${manage ? (referenceCompact ? referenceMaterial + officeFacts : officeFacts + officeDetails) :
+            `<div class="project-service-meta">${academyEsc(projectLineNote(line))}${selected ? '' : ` · ${academyEsc(projectLineQtyText(line))} · ${academyEsc(crew.people)} · ${academyEsc(crew.date)}`}</div>
           ${selected ? `<div class="project-service-material">Материал: <b>${materials.length ? materials.map(academyEsc).join(', ') : 'не выбран'}</b></div>
           <div class="project-service-facts">
             <span class="project-service-fact mode"><small>Расчёт</small><b>${academyEsc(calculation.label)}</b></span>
-            <span class="project-service-fact"><small>Объём · ставка</small><b>${academyEsc(projectLineQtyText(line))}${projectLineRateText(o, line)}</b></span>
+            <span class="project-service-fact"><small>Объём · ставка</small><b>${academyEsc(projectLineQtyText(line))}${money ? projectLineRateText(o, line) : ''}</b></span>
             ${money ? `<span class="project-service-fact"><small>Цена клиенту</small><b>${line.kind === 'included' ? 'в пакете' : fmtMoneyCents(line.price)}</b></span>` : ''}
             <span class="project-service-fact"><small>Исполнитель</small><b>${academyEsc(crew.people)}</b></span>
             <span class="project-service-fact"><small>Дата</small><b>${academyEsc(crew.date)}</b></span>
-          </div>` : ''}
+          </div>` : ''}`}
         </div>
-        ${!selected && money ? (inlinePrice
+        ${!manage && !selected && money ? (inlinePrice
           ? `<label class="project-service-price project-service-price-edit" data-inline-price="${academyEsc(line.key)}"><span class="text-xs text-gray-500">${academyEsc(priceUnit)}</span>${priceInput('project-service-price-input')}${sumInput ? '' : `<b>${fmtMoney(line.price)}</b>`}</label>`
           : `<span class="project-service-price">${line.kind === 'included' ? 'в пакете' : fmtMoneyCents(line.price)}</span>`) : ''}
-        <span class="project-service-buttons">
-          <button type="button" class="project-service-arrow" onclick="projectCardSelectLine('${o.id}','${jsQuote(line.key)}')" aria-expanded="${selected ? 'true' : 'false'}" aria-label="${selected ? 'Свернуть' : 'Открыть'} услугу ${academyEsc(line.name)}">${selected ? '← Все услуги' : `${edit || plan ? '✏️ Изменить' : 'Подробнее'} ›`}</button>
+        <div class="project-service-buttons">
+          ${manage && referenceCompact ? referenceDetails : ''}<button type="button" class="project-service-arrow" onclick="projectCardSelectLine('${o.id}','${jsQuote(line.key)}',${!manage})" aria-expanded="${selected ? 'true' : 'false'}" aria-label="${selected ? 'Свернуть' : 'Открыть'} услугу ${academyEsc(line.name)}">${selected ? '← Все услуги' : `${edit || plan ? '✏️ Изменить' : 'Подробнее'} ›`}</button>
           ${removable && line.kind !== 'included' ? `<button type="button" class="project-service-remove" title="Удалить услугу" aria-label="Удалить услугу ${academyEsc(line.name)}" onclick="projectCardRemoveLine('${o.id}','${jsQuote(line.key)}')">🗑</button>` : ''}
-        </span>
+        </div>
+        ${manage && money ? `<div class="project-v2-line-total"><span class="project-v2-total-label">Сумма услуги</span><b>${line.kind === 'included' ? 'в пакете' : fmtMoneyCents(line.price)}</b></div>` : ''}
       </div>
       ${!selected && inlinePrice && money ? projectLinePriceResultHtml(o.id, line.key) : ''}
       ${!selected && tracking && (edit || plan) && !projectStages(o,line.key).length ? `<label class="project-service-progress-inline">Ход работ<div class="flex flex-wrap items-center gap-1">${projectServiceProgressCell(o, line)}</div></label>` : ''}
@@ -1970,16 +2003,18 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
       <div class="project-direction-services">${directionLines.map(row).join('') + direction.pending.map(pendingRow).join('')}${!directionLines.length && !direction.pending.length ? `<button type="button" class="project-direction-line pending" onclick="${open}"><span>Услуг пока нет</span><span>добавить →</span></button>` : ''}</div>
     </section>`;
   }).join('');
-  return `<section class="project-service-ledger" data-project-card-services>
-    <div class="project-service-ledger-head"><div><div class="project-service-ledger-title">Состав проекта <span class="tag">${lines.length + pending.length}</span></div><div class="project-service-ledger-sub">Проект может включать несколько направлений. У каждой услуги — свой объём, цена, дата, исполнитель, этапы и расходы.</div></div></div>
+  const recommendations = manage ? projectRecommendationsHtml(o) : '';
+  return `<section class="project-service-ledger" data-project-card-services${referenceCompact ? ' data-compact-scope' : ''}>
+    ${referenceCompact ? '' : `<div class="project-service-ledger-head"><div><div class="project-service-ledger-title">Состав проекта <span class="tag">${lines.length + pending.length}</span></div><div class="project-service-ledger-sub">Проект может включать несколько направлений. У каждой услуги — свой объём, цена, дата, исполнитель, этапы и расходы.</div></div></div>`}
     ${money && typeof projectWizDirectionNoticeHtml === 'function' ? projectWizDirectionNoticeHtml(o) : ''}
     ${typeof projectCashierMapHtml === 'function' ? projectCashierMapHtml(o, directions, { money, edit }) : ''}
     <div class="project-service-list">${directionCards || '<div class="p-4 text-sm text-gray-500">В проекте пока нет услуг.</div>'}</div>
     ${production && typeof projectScopeRemovedServices === 'function' ? projectScopeRemovedServices(o).map(item => `<div class="project-service-row" data-scope-removed="${academyEsc(item.key)}"><b>${academyEsc(item.name)}</b>${money ? ` · утверждено ${typeof fmtMoneyCents === 'function' ? fmtMoneyCents(item.approvedAmount) : fmtMoney(item.approvedAmount)}` : ''}${projectScopePendingHtml(o, item.key)}</div>`).join('') : ''}
+    ${sizes ? `<div class="project-v2-size-actions">${sizes}</div>` : ''}
     <div class="project-service-footer"><span>${economics ? `Материал ${fmtMoney(total('materialCost'))} · работа ${fmtMoney(total('installerPay'))}` : `${lines.length} позиций`}</span>${money ? (edit && lines.length ? projectTotalEditHtml(o) : `<strong>Клиенту ${fmtMoneyCents(orderRevenue(o))}</strong>`) : ''}</div>
-    ${manage ? projectRecommendationsHtml(o) : ''}
-    ${manage && money ? projectDirectExpensesHtml(o) : ''}
-    ${production ? renderProjectCardSchedule(o, projectCardUnplanned(o), plan) : ''}
+    ${recommendations ? (referenceCompact ? `<details class="project-ref-schedule"><summary>Подсказки по составу проекта</summary>${recommendations}</details>` : recommendations) : ''}
+    ${manage && money ? `<details class="project-v2-expenses"><summary>Расходы проекта · открыть</summary>${projectDirectExpensesHtml(o)}</details>` : ''}
+    ${production ? (referenceCompact ? `<details class="project-ref-schedule"><summary>График работ и исполнители</summary>${renderProjectCardSchedule(o, projectCardUnplanned(o), plan)}</details>` : renderProjectCardSchedule(o, projectCardUnplanned(o), plan)) : ''}
   </section>`;
 }
 
@@ -2324,7 +2359,29 @@ function projectDropSetAside(key) {
  * (Owner, 2026-11-23, Zakaz #908: the card showed $2 079, the estimate «сумма равна нулю»).
  */
 function projectScopeApprovalsGateMoney(o) {
-  return Array.isArray(o?.serviceScopeApprovals) && projectCardInProduction(o);
+  if (!Array.isArray(o?.serviceScopeApprovals) || !projectCardInProduction(o)) return false;
+  // A completed TintWiz calendar import can have an automatic approval for its original
+  // one-unit custom placeholder. Once replaced by actual services it is not a client-approved
+  // proposal. Do not let that orphan lock the actual historic prices at zero. Keep every
+  // approval record, and never bypass a real signed/shared offer or frozen service amount.
+  if (o._importSource === 'wiz' && o._imported === true && o._wizPlaceholderCleared
+    && ['installation_done','act_signed','payment_received','completed','review_received'].includes(o.status)
+    && !o.kpOnline?.signedAt && !o.proposalAcceptedAt && !(Number(o.approvedTotal) > 0)
+    && !Object.keys(o.serviceApprovedAmounts || {}).length
+    && !(typeof db !== 'undefined' && (db.proposals || []).some(p => p.orderId === o.id && (p.lockedSnapshot || (p.status && p.status !== 'Draft'))))
+    && o.serviceScopeApprovals.length > 0) {
+    const active = new Set(projectServiceGroups(o).map(group => group.id));
+    const orphanedPlaceholderOnly = o.serviceScopeApprovals.every(entry => {
+      if (!entry || entry.source !== 'accepted_proposal' || entry.requestApproval === true || active.has(entry.serviceId)) return false;
+      try {
+        const items = JSON.parse(entry.scope);
+        return Array.isArray(items) && items.length === 1 && items[0]?.type === 'custom' && items[0]?.qty === 1
+          && entry.serviceId === 'line:' + String(items[0].id || '') && !!items[0].id;
+      } catch (_) { return false; }
+    });
+    if (orphanedPlaceholderOnly) return false;
+  }
+  return true;
 }
 /**
  * P0, 2026-12-06 (test run, bug 2): after «КП принято» the manager changed a quick line from
@@ -4830,6 +4887,7 @@ function premiumApplyServerProposalState(oid, server, requestedId = '', { backgr
   const answeredId = String(server.proposal_id || requestedId || '');
   if (requestedId && answeredId && answeredId !== requestedId) return false;
   if ((requestedId || server.proposal_id) && prop.canonicalProposalId !== answeredId) return false;
+  const referenceChanged = typeof projectReferenceCaptureQuote === 'function' && projectReferenceCaptureQuote(o, prop, server);
   // The promo price the client approved is in the total only: put it into the lines before they are frozen.
   const regularItems = server.items;
   if (typeof projectPromoDiscountOf === 'function' && projectPromoDiscountOf(server) > 0) server = { ...server, items: projectPromoPricedItems(server.items, projectPromoDiscountOf(server)) };
@@ -4901,6 +4959,7 @@ function premiumApplyServerProposalState(oid, server, requestedId = '', { backgr
   }
   // The quiet check redraws only once nobody is typing, so an open form keeps its edits.
   if (changed) { save(); if (background && typeof renderBackground === 'function') renderBackground(); else render(); }
+  else if (referenceChanged && typeof state !== 'undefined' && state.view === 'orderDetails' && state.openOrderId === oid && !state.modal && typeof renderBackground === 'function') renderBackground();
   return changed;
 }
 
@@ -5178,8 +5237,11 @@ function projectSizesData(o) {
 /** The two buttons in the heading of «Состав проекта», so the card stays one screen high. A project with no windows has nothing to list. */
 function projectSizesBarHtml(o, windows) {
   if (!windows.length) return '';
+  // The list can contain one dimensions row for several identical panes.
+  // Keep the button count consistent with the quantities shown in the ledger.
+  const paneQty = windows.reduce((count, entry) => count + (typeof windowQtyOf === 'function' ? windowQtyOf(entry.win || entry) : (Number((entry.win || entry).qty) || 1)), 0);
   return `<div class="project-feed-chips project-sizes-bar">
-      ${projectFeedBtn(`📐 Все размеры · ${windows.length} ${projectWindowsWord(windows.length)}`, `openProjectSizes('${o.id}')`)}
+      ${projectFeedBtn(`📐 Все размеры · ${paneQty} ${projectWindowsWord(paneQty)}`, `openProjectSizes('${o.id}')`)}
       ${projectFeedBtn('⬇ Скачать размеры', `downloadProjectSizes('${o.id}')`)}
     </div>`;
 }
@@ -5367,9 +5429,74 @@ function printProjectSizes(orderId) {
   if (o) rpOpenPrintableDocument(`Лист клиенту ${o.number || ''}`.trim(), projectSizesClientHtml(o));
 }
 
+/** Project history is deliberately separate from editable notes; uses the same role-filtered timeline as the order. */
+function projectFeedHistoryHtml(o, user, { compact = false } = {}) {
+  const time = ev => Number.isFinite(Date.parse(ev.at)) ? Date.parse(ev.at) : -Infinity;
+  const events = orderTimelineForUser(o, user).filter(ev => ev && ev.key !== 'notes'
+    && (user?.role === 'owner' || !String(ev.key || '').startsWith('installer_adjustment_')))
+    .slice().reverse().sort((a, b) => time(b) - time(a));
+  const row = ev => `<li class="project-history-row"><time>${academyEsc(fmtDateTime(ev.at))}</time><div><b>${academyEsc(T(ev.key))}</b>${ev.by && getUser(ev.by)?.name ? ` · ${academyEsc(getUser(ev.by).name)}` : ''}${ev.note ? `<p>${academyEsc(String(ev.note))}</p>` : ''}</div></li>`;
+  const recent = events.slice(0, 5).map(row).join('');
+  return compact ? `<section class="project-feed-section project-feed-history" data-project-history><div class="project-feed-head"><h3>История и заметки</h3><span class="project-feed-chip">${events.length}</span></div><details class="project-history-more"><summary>Все события (${events.length}) →</summary>${events.length ? `<ol class="project-history-list">${events.map(row).join('')}</ol>` : '<div class="project-feed-empty">История пока пустая</div>'}</details></section>` : `<section class="project-feed-section project-feed-history" data-project-history><div class="project-feed-head"><h3>История проекта</h3><span class="project-feed-chip">${events.length}</span></div>${recent ? `<ol class="project-history-list">${recent}</ol>` : '<div class="project-feed-empty">История пока пустая</div>'}${events.length > 5 ? `<details class="project-history-more"><summary>Все события (${events.length})</summary><ol class="project-history-list">${events.slice(5).map(row).join('')}</ol></details>` : ''}</section>`;
+}
+
+/** Internal overview, never an invoice or a client proposal. No writes or additional accruals. */
+function projectOwnerFinanceHtml(o, u, { historical = false, compact = false } = {}) {
+  if (u?.role !== 'owner' || !orderUserCanSeeInternalEconomics(o, u)) return '';
+  const revenue = Math.max(0, Number(orderRevenue(o)) || 0);
+  const receipts = Math.max(0, Number(orderPaidTotal(o)) || 0);
+  const legacyPaid = Math.max(0, Number(o.paid) || 0);
+  const hasHistoricalPayment = orderPaidBeforeCrm(o);
+  const paid = receipts || legacyPaid;
+  const received = receipts ? fmtMoneyCents(receipts) : legacyPaid ? fmtMoneyCents(legacyPaid) + ' · отметка' : hasHistoricalPayment ? 'До CRM' : fmtMoneyCents(0);
+  const due = orderClientOwes(o) || hasHistoricalPayment ? fmtMoneyCents(orderDebt(o)) : 'КП не принято';
+  const e = historical ? historyEconomics(o) : orderPSS(o);
+  const crew = historical ? e.crew : orderInstallerPayoutBreakdown(o).byInstaller;
+  const manager = historical ? e.managerName : getUser(o.managerId)?.name || '';
+  const film = e.film;
+  const labor = historical ? e.staff + e.labor : e.installers;
+  const managerPay = historical ? e.managerPay : e.manager;
+  const total = historical ? e.cost + e.managerPay + e.road : e.total;
+  const other = total - film - labor - managerPay;
+  const result = revenue - total;
+  const plan = calcFilmPlan(o);
+  const cut = Number(plan?.consumedSqft) || 0;
+  const missing = projectMissingCosts(o).slice();
+  const priceGaps = historical ? e.filmGaps : orderFilmPriceGaps(o).map(row => row.label);
+  if (priceGaps.length) missing.push('закупочная цена: ' + priceGaps.join(', '));
+  const closed = projectIsSoldForMargin(o) && (CLOSED_PROJECT_STATUSES.includes(o.status) || o.quickProjectImportedCompleted === true);
+  const tone = missing.length ? 'warn' : result < 0 ? 'loss' : 'gain';
+  const metric = (key, label, value) => `<div class="rp-owner-metric" data-owner-finance-item="${key}"><span>${academyEsc(label)}</span><b>${academyEsc(value)}</b></div>`;
+  const crewNames = (crew || []).filter(row => Number(row.amount) > 0).map(row => `${row.name}: ${fmtMoneyCents(row.amount)}`).join(' · ');
+  const detail = historical ? '' : projectFeedBtn('Расходы / расчёт', `openProjectEstimateWorkspace('${o.id}')`);
+  const detailed = `<section class="rp-owner-finance" data-owner-finance aria-label="Внутренние финансы проекта">
+    <div class="rp-owner-finance-title"><h3>Финансы проекта</h3><span>Только владельцу</span>${detail}</div>
+    <div class="rp-owner-finance-grid">
+      ${metric('revenue', 'Цена клиенту', fmtMoneyCents(revenue))}
+      ${metric('received', 'Получено', received)}
+      ${metric('due', 'Долг клиента', due)}
+      ${metric('film', cut > 0 ? `Плёнка · раскрой ${cut.toFixed(1)} sqft` : 'Плёнка · себестоимость', fmtMoneyCents(film))}
+      ${metric('labor', 'Монтаж / работы', fmtMoneyCents(labor))}
+      ${metric('manager', manager ? `Менеджер · ${manager}` : 'Менеджер · расчёт', fmtMoneyCents(managerPay))}
+      ${metric('other', historical ? 'Прочие прямые расходы' : 'Прочие расходы / распределение', fmtMoneyCents(other))}
+      ${metric('total', 'Всего затраты', fmtMoneyCents(total))}
+    </div>
+    <div class="rp-owner-finance-result" data-finance-tone="${tone}"><span>${missing.length ? 'Остаток по внесённым затратам' : 'Расчётная прибыль до налога'}</span><b>${fmtMoneyCents(result)}${revenue > 0 && !missing.length ? ` · ${(result / revenue * 100).toFixed(1)}%` : ''}</b></div>
+    ${crewNames ? `<div class="rp-owner-finance-note">Начисления: ${academyEsc(crewNames)}</div>` : ''}
+    ${missing.length ? `<div class="rp-owner-finance-note" data-finance-missing>Неполные затраты: ${academyEsc([...new Set(missing)].join(', '))}. Это не подтверждённая прибыль.</div>` : ''}
+    <div class="rp-owner-finance-note">${closed ? 'Данные проекта; начисления не означают выплату.' : 'Предварительный расчёт; до завершения расходы могут измениться.'}${hasHistoricalPayment && !paid ? ' Оплачен до CRM, отдельные поступления не записаны.' : ''}</div>
+  </section>`;
+  if (!compact) return detailed;
+  const cost = missing.length ? 'Неполный расчёт' : fmtMoneyCents(total);
+  const profit = missing.length ? 'Нет полного расчёта' : fmtMoneyCents(result);
+  return `<div class="project-command-fact" data-project-owner-summary="cost"><span>Расходы проекта</span><strong>${academyEsc(cost)}</strong></div>
+    <div class="project-command-fact" data-project-owner-summary="profit"><span>Прибыль · расчётная</span><strong>${academyEsc(profit)}</strong></div>
+    <details class="project-owner-breakdown"><summary>Расшифровка расходов и прибыли · только владельцу</summary>${detailed}</details>`;
+}
+
 function projectFeedHtml(o, c, u, ctx) {
   setTimeout(() => premiumSyncClientProposal(o.id), 0);
-  const { canManage, canSeeMoney, measureAction, recentTimeline } = ctx;
+  const { canManage, canSeeMoney, measureAction } = ctx;
   // #577 (Owner, 2026-11-21): an empty project needs no big «Следующий шаг: Добавить
   // услуги проекта» bar — «Состав проекта» already says «В проекте пока нет услуг»
   // and carries the one «+ Направление / услуга» button.
@@ -5425,24 +5552,223 @@ function projectFeedHtml(o, c, u, ctx) {
       ${canManage && typeof openContractorJob === 'function' ? projectFeedBtn('Задание подрядчику', `openContractorJob('${o.id}')`) : ''}
       ${o.actSignature ? projectFeedBtn('Акт ✓', `openSignedActDocument('${o.id}')`) : '<span class="project-feed-doc muted">Акт — после монтажа</span>'}
     </div>`;
-  const history = recentTimeline.slice(0, 3).map(ev => `<div class="project-feed-row quiet"><span>${fmtDateTime(ev.at)} · ${academyEsc(T(ev.key))}${ev.note ? ' — ' + academyEsc(String(ev.note).slice(0, 60)) : ''}</span></div>`).join('') || '<div class="project-feed-empty">История пока пустая</div>';
 
   const showServices = lines.length || projectPendingSizedServices(o).length || canManage;
+  if (canManage && money && typeof projectReferenceFeedHtml === 'function') return projectReferenceFeedHtml(o, c, u, ctx, { lines, windows, proposal, invoices, totalView, showServices });
   return `<div class="project-feed">
+    <div class="project-feed-left">
     ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
-    ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
+    ${canManage ? '<div class="project-v2-stage-panel">' : ''}
+    ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Рабочий блок этапа · Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
+    ${canManage && typeof projectPassVisitHtml === 'function' ? `<section class="project-feed-section project-stage-workbox"><div class="project-feed-head"><h3>Календарь проекта</h3></div>${projectPassVisitHtml(o)}</section>` : ''}
+    ${canManage && typeof projectOperationalPulseHtml === 'function' ? projectOperationalPulseHtml(o, canSeeMoney, { compact: true }) : ''}
+    ${canManage ? '</div>' : ''}
+    <div class="project-feed-docs project-feed-section"><div class="project-feed-head"><h3>Документы проекта</h3>${canManage ? projectFeedBtn('Фото и файлы', "projectCardOpenWorkspace('history')") : ''}</div>${docs}</div>
     ${projectPastProjectsHtml(o, money)}
-    ${projectRunningDepositHtml(o, { canManage, money })}
+
+    ${typeof projectTouchTrackerHtml === 'function' ? projectTouchTrackerHtml(o, c, u, canSeeMoney, { showPulse: !canManage }) : ''}
+
     ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
     ${typeof projectFilmDeliveryHtml === 'function' ? projectFilmDeliveryHtml(o) : ''}
     ${typeof projectFilmOrdersFeedHtml === 'function' ? projectFilmOrdersFeedHtml(o, { money }) : ''}
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
     ${canManage && typeof contractorJobBarHtml === 'function' ? contractorJobBarHtml(o) : ''}
+    </div>
+    <div class="project-feed-right">
     ${showServices ? '' : projectSizesBarHtml(o, windows)}
-    ${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${projectSizesBarHtml(o, windows)}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
+    ${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${canManage ? '' : projectSizesBarHtml(o, windows)}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage, sizes: canManage ? projectSizesBarHtml(o, windows) : '' })}</div>` : ''}
     <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
-    <div class="project-feed-docs">${docs}</div>
+    ${canManage ? '<div class="project-v2-history-panel">' : ''}
+    ${projectFeedHistoryHtml(o, u, { compact: canManage })}
+    ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
+    ${canManage ? '</div>' : ''}
+    ${projectRunningDepositHtml(o, { canManage, money })}
+    ${typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
     ${money && (lines.length || projectPendingSizedServices(o).length) ? projectFeedCheckHtml(o, lines, proposal) : ''}
+    </div>
+  </div>`;
+}
+
+/** Service direction stays on the direction card. Known Smart support work uses its existing semantic role. */
+function projectReferenceWorkHue(line) {
+  if (typeof smartOfferingRole !== 'function' || projectLineDirectionInfo(line).key !== 'smart_film') return '';
+  const role = smartOfferingRole(serviceOffering(line.offeringId));
+  return ({zone:'#18bdf3',power:'#377cf4',multi:'#377cf4',electric:'#38bdf8',switch:'#ff9a1e',silicone:'#94a3b8',slide:'#18bdf3'})[role] || '';
+}
+/** Actual project assignments; no inferred employee or placeholder-person identity. */
+function projectReferenceTeamHtml(o) {
+  const manager = getUser(o.managerId || o.ownerId)?.name || '';
+  const measurer = getUser(o.measurerId)?.name || '';
+  const installers = (o.installerIds || []).map(id=>getUser(id)?.name).filter(Boolean);
+  const members = [['Менеджер',manager,'#377cf4'],['Замерщик',measurer,'#f7bb37'],['Монтажник',installers.join(', '),'#22c55e']];
+  return `<div class="project-ref-team">${members.map(([label,name,hue])=>{const initials=String(name).trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join('').toUpperCase(); return `<div class="project-ref-member" style="--ref-member:${hue}"><span aria-hidden="true">${academyEsc(initials || '—')}</span><div><small>${label}</small><b>${academyEsc(name || 'не назначен')}</b></div></div>`;}).join('')}</div>`;
+}
+function projectReferenceNotesActions(o,u) {
+  if (!['owner','manager'].includes(u?.role) || !orderUserCanAccess(o,u)) return '';
+  return `<div class="project-ref-tab-actions"><button type="button" class="btn-ghost" onclick="projectReferenceTab('${o.id}','notes');openOrderCommentModal('${o.id}')">＋ Комментарий</button><button type="button" class="btn-ghost" onclick="projectReferenceOpenTask('${o.id}')">＋ Событие / Напоминание</button></div>`;
+}
+function projectReferenceLinkedTasksHtml(o,u) {
+  if (!['owner','manager'].includes(u?.role) || !orderUserCanAccess(o,u)) return '';
+  const tasks = (db.tasks || []).filter(t=>t.orderId === o.id);
+  if (!tasks.length) return '';
+  return `<details class="project-ref-linked-tasks"><summary>События / напоминания (${tasks.length})</summary><ul>${tasks.map(t=>`<li><b>${academyEsc(t.title)}</b> · ${academyEsc(t.dueAt ? fmtDateTime(t.dueAt) : 'Без даты')} · ${academyEsc(getUser(t.responsibleId)?.name || 'Не назначен')} · ${t.status==='done'?'Выполнено':'Открыто'}</li>`).join('')}</ul></details>`;
+}
+function projectReferenceDocGroups(rendered,groups) {
+  let cursor=0;
+  return groups.map(([label,count])=>{const entries=rendered.slice(cursor,cursor+=count);return `<section class="project-ref-doc-group"><h4>${label}</h4><div class="project-ref-doc-grid">${entries.join('')}</div></section>`;}).join('');
+}
+
+/** Completed / imported projects use a factual overview, never the live funnel or proposal sync. */
+function renderHistoricalProjectOverview(o, c, u) {
+  const owner = u?.role === 'owner' && orderUserCanSeeInternalEconomics(o,u);
+  const lines = projectLines(o);
+  const windows = measureAllWindows(o);
+  const range = projectQuickDateRange(o);
+  const proposal = getPremiumProposalByOrder(o.id);
+  const invoices = Array.isArray(o.invoices) ? o.invoices : [];
+  const timeline = orderTimelineForUser(o,u);
+  const revenue = Math.max(0,Number(orderRevenue(o)) || 0);
+  const paid = Math.max(orderPaidTotal(o),Number(o.paid)||0);
+  const beforeCrm = orderPaidBeforeCrm(o);
+  const due = beforeCrm ? 'Оплачено до CRM' : orderClientOwes(o) ? fmtMoneyCents(orderDebt(o)) : 'Нет подтверждённого долга';
+  const status = statusLabel(o.status);
+  const claimNotice = typeof claimProjectBarHtml === 'function' ? claimProjectBarHtml(o) : '';
+  const historicStage = renderOrderCleanProgress(o,{model:true,reference:true,historical:true});
+  const stageHue = historicStage.hue;
+  const historyDone = ['completed','review_received','payment_received','installation_done','act_signed'].includes(o.status) || o.quickProjectImportedCompleted === true;
+  // Historical quick lines may hold the actual windows themselves. Use the same active lines and
+  // measurement functions as the historical editor; do not treat a service quantity as a survey.
+  const inline = projectActiveQuickLines(o).filter(line => projectLineUsesFilm(line) && historyMeasuresComplete(historyLineMeasures(line)));
+  const inlineCount = inline.reduce((sum,line) => sum + historyMeasureCount(historyLineMeasures(line)),0);
+  const inlineArea = inline.reduce((sum,line) => sum + historyMeasuresSqft(historyLineMeasures(line)),0);
+  const measuredArea = (Number(orderActualAreaSqft(o)) || 0) + inlineArea;
+  const area = measuredArea || Number(projectQuickSqft(o)) || 0;
+  const canEditHistory = historyCardEditable(o) && !(typeof projectEditLocked === 'function' && projectEditLocked(o,u));
+  const inlineSizes = inlineCount && canEditHistory ? projectFeedBtn(`📐 Размеры услуг · ${inlineCount} ${historyWindowsWord(inlineCount)}`, `projectEditStart('${o.id}')`) : '';
+  const metric = (label,value,hue) => `<div class="project-ref-money" style="--ref-metric:${hue}"><span><i></i>${academyEsc(label)}</span><b>${academyEsc(value)}</b><div class="project-ref-meter"><i style="width:100%"></i></div></div>`;
+  const colors = {smart_film:'#a855f7',solar_film:'#ff8a00',protective_film:'#268bff',decorative_film:'#22c55e',privacy_film:'#94a3b8'};
+  const rows = lines.filter(line=>!line.excluded).map(line=>{
+    const direction = projectLineDirectionInfo(line);
+    const materials = projectLineMaterialNames(line);
+    const crew = projectLineCrewText(line);
+    return `<div class="project-service-row project-v2-service-row project-history-ledger-row" style="--hist-direction:${projectReferenceWorkHue(line) || colors[direction.key] || '#94a3b8'}">
+      <div class="project-service-summary"><div class="project-service-heading"><strong>${academyEsc(line.name || 'Услуга')}</strong></div>
+        ${materials.length ? `<small class="project-ref-line-material">${materials.map(academyEsc).join(', ')}</small>` : ''}
+        <div class="project-v2-service-facts"><span>${academyEsc(projectLineQtyText(line))}</span><span>${line.kind === 'quick' && line.unit === 'sqft' && Number(line.qty)>0 ? `${fmtMoneyCents(Number(line.price)/Number(line.qty))} / sq ft` : projectLineRateText(o,line)}</span></div>
+        <details class="project-ref-line-more"><summary>Детали</summary><div>${academyEsc(crew.people)} · ${academyEsc(crew.date)}</div><div>${academyEsc(projectLineNote(line))}</div></details>
+      </div><div class="project-v2-line-total"><span class="project-v2-total-label">Сумма услуги</span><b>${line.kind==='included'?'В пакете':fmtMoneyCents(line.price)}</b></div></div>`;
+  }).join('');
+  const notes = typeof staffNotesActiveCount === 'function' ? staffNotesActiveCount(o) : 0;
+  const calls = orderCommunicationFeed(o,c,Infinity,{strictProject:true}).filter(row => row.icon === '📞' || /звонок/i.test(row.title || '') || row.channel === 'call');
+  const historicalDocs = [
+    ['КП',proposal ? String(proposal.status || 'Сохранено') : 'КП не найдено','#ff9a1e','',null],
+    ['Invoice',invoices.length ? `${invoices.length} сохранено` : 'Счёт не найден','#377cf4','',null],
+    ['Размеры',windows.length || inlineCount ? `${windows.length + inlineCount} · открыть` : 'Размеры не внесены','#f7bb37',windows.length ? `openProjectSizes('${o.id}')` : inlineCount && canEditHistory ? `projectEditStart('${o.id}')` : '',null],
+    ['Заказ-наряд',lines.length ? 'Открыть документ' : 'Нет состава','#22c55e',lines.length ? `openWorkOrder('${o.id}')` : '',null],
+    ['ТЗ-лист',lines.length ? 'Рабочий документ' : 'Нет состава','#22c55e',lines.length ? `printTechnicalSheet('${o.id}')` : '',null],
+    ['Акт',o.actSignature ? 'Подписан клиентом' : 'Акт не найден','#94a3b8',o.actSignature ? `openSignedActDocument('${o.id}')` : '',null],
+  ];
+  const docHtml = historicalDocs.map(([label,hint,hue,action])=>`<div class="project-ref-doc" style="--ref-doc:${hue}"><span class="project-ref-doc-icon">▤</span><span><b>${academyEsc(label)}</b><small>${academyEsc(hint)}</small>${action && label !== 'КП' ? `<button type="button" class="btn-ghost text-xs" onclick="${action}">Открыть →</button>` : ''}</span></div>`);
+  const tab = state.projectReferenceTabs?.[o.id] || 'documents';
+  const tabs = [['documents','Документы',Number(!!proposal)+invoices.length+Number(!!o.actSignature)],['notes','Заметки',notes],['calls','Звонки',calls.length],['history','История',timeline.length]];
+  const contents = tab === 'notes' ? (typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : '')
+    : tab === 'calls' ? (calls.length ? calls.map(row=>`<div class="project-ref-extra"><b>${academyEsc(row.title || 'Звонок')}</b><div>${academyEsc(row.text || row.note || row.detail || '')}</div></div>`).join('') : '<p>Звонки не найдены</p>')
+    : tab === 'history' ? projectFeedHistoryHtml(o,u)
+    : `<div class="project-ref-doc-groups">${projectReferenceDocGroups(docHtml,[['Клиенту',2],['Команде',3],['После монтажа',1]])}</div>${invoices.length ? `<details class="project-ref-extra"><summary>Сохранённые счета (${invoices.length})</summary>${invoices.map(inv=>`<div>${academyEsc(inv.number || 'Invoice')} · ${fmtMoneyCents(Number(inv.amount)||0)}</div>`).join('')}</details>` : ''}`;
+  return `<div class="order-clean-topbar project-v2-breadcrumb"><button class="btn-ghost" onclick="state.view='orders';location.hash='';render()">← Проекты</button><span class="order-clean-heading">${academyEsc(o.number)}</span>${historyCardEditable(o) ? `<button class="btn-primary" data-edit-history onclick="projectEditStart('${o.id}')">✏️ Редактировать историю</button>` : ''}</div>
+  <div class="order-clean-shell" data-history-overview data-project-id="${academyEsc(o.id)}">
+    <section class="project-command-hero project-v2-office project-ref-office">
+      <div class="project-ref-header-grid">
+        <section class="project-ref-card project-ref-client">
+          <div class="project-ref-band" style="--ref-band:#8fdbc4"><b>Клиент</b><small>${academyEsc(o.number)}</small></div>
+          <div data-project-pass class="project-command-hero-main"><div class="project-pass-client"><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${academyEsc(c?.name || 'Без клиента')} <span class="project-v2-status" data-project-stage-tone style="--project-stage-tone:${stageHue}">${academyEsc(status)}</span></h1>${clientAddressLinkHtml(orderAddress(o,c))}<div class="project-ref-client-info"><span>${academyEsc(c?.phone || 'Телефон не указан')}</span><span>${academyEsc(c?.email || 'Почта не указана')}</span></div></div></div>${projectReferenceTeamHtml(o)}
+          <div class="project-ref-mini"><span>Метраж <b>${area>0?area.toFixed(2)+' sq ft'+(!measuredArea?' · по услугам':''):'Нет замеров'}</b></span><span>Монтаж <b>${academyEsc(historyDateValue(o.installationAt) || range.endDate || historyDateValue(o.installationDoneAt) || 'Не указана')}</b></span><span>Замер <b>${academyEsc(historyDateValue(o.historicalMeasurementDate || o.measurementAt) || 'Не указан')}</b></span></div>
+        </section>
+        <section class="project-ref-card project-ref-pulse" style="--project-stage-tone:${stageHue}">
+          <div class="project-ref-band" style="--ref-band:${stageHue}"><b>Пульс проекта</b><small>История</small></div>
+          <div class="project-ref-pulse-top project-history-pulse"><div class="project-history-state-icon" style="--hist-direction:${stageHue}">${historyDone?'✓':'▤'}</div><div class="project-ref-pulse-title"><div>ПУЛЬС ПРОЕКТА · ИСТОРИЯ</div><h2>${academyEsc(status)}</h2><p>Проект вне рабочей воронки · без повторных уведомлений</p></div></div>
+          <div class="project-ref-money-grid">${metric('Сумма проекта',fmtMoneyCents(revenue),'#18bdf3')}${metric('Оплачено',beforeCrm&&!paid?'До CRM':fmtMoneyCents(paid),'#22c55e')}${metric('Остаток',due,'#377cf4')}</div>
+          ${owner ? `<div class="project-ref-owner-finance">${projectOwnerFinanceHtml(o,u,{historical:true,compact:true})}</div>` : ''}
+          ${claimNotice ? `<div class="project-pass-notices">${claimNotice}</div>` : ''}
+        </section>
+      </div>
+    </section>
+    <div class="project-feed project-ref-feed">
+      <div class="project-ref-ledger-col"><section class="project-feed-services project-ref-ledger"><div class="project-feed-head project-ref-band" style="--ref-band:#22c55e"><h3>Состав проекта</h3>${projectSizesBarHtml(o,windows)}${inlineSizes}</div>${projectWizDirectionNoticeHtml(o)}<div class="project-history-ledger">${rows || '<p>Услуги не внесены</p>'}</div><div class="project-history-total"><b>Итог проекта</b><strong>${fmtMoneyCents(revenue)}</strong></div></section>
+        ${owner && typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
+      </div>
+      <div class="project-ref-office-col"><section class="project-ref-card project-ref-tabs"><div class="project-ref-band" style="--ref-band:#377cf4"><b>Документы и история</b></div><div class="project-ref-tabbar" role="tablist" aria-label="Данные проекта">${tabs.map(([key,label,count])=>`<button type="button" role="tab" aria-selected="${tab===key}" class="${tab===key?'active':''}" onclick="projectReferenceTab('${o.id}','${key}')">${label}<span>${count}</span></button>`).join('')}</div><div role="tabpanel">${contents}${tab==='history' ? projectReferenceLinkedTasksHtml(o,u) : ''}</div>${projectReferenceNotesActions(o,u)}</section></div>
+    </div>
+  </div>`;
+}
+
+/** Tabs keep the actual existing sections and selected tab through UI re-render. */
+function projectReferenceTab(orderId, key) {
+  if (!['documents','notes','calls','history'].includes(key)) return;
+  state.projectReferenceTabs = { ...(state.projectReferenceTabs || {}), [orderId]: key };
+  preservePositionForNextRender(); render();
+}
+function projectReferenceDocs(o, proposal, invoices, windows) {
+  const proposalStatus = !proposal ? 'КП ещё не собрано' : ({Draft:'Черновик',Sent:'КП отправлено',Viewed:'Просмотр КП зафиксирован',Accepted:'Подписано','Deposit Paid':'Аванс получен','Paid in Full':'Оплачено'})[proposal.status] || proposal.status || 'Статус не указан';
+  const selection = (o.kpClientOptions || []).length;
+  const quantity = windows.reduce((count, entry) => count + (typeof windowQtyOf === 'function' ? windowQtyOf(entry.win || entry) : (Number((entry.win || entry).qty) || 1)), 0);
+  const entries = [
+    ['КП и документы',proposalStatus,'#ff9a1e',"projectCardOpenWorkspace('documents')",true],
+    ['Invoice',invoices.length ? `${invoices.length} счёт(а)` : 'Счёт пока не создан','#377cf4',`openProjectInvoice('${o.id}')`,true],
+    ['Выбор клиента',selection ? `${selection} выбранных опций` : 'После отправки КП','#18bdf3',`premiumApplyClientOptions('${o.id}')`,Boolean(proposal?.canonicalProposalId && proposal.status !== 'Draft')],
+    ['Заказ-наряд',quantity ? `${quantity} ${projectWindowsWord(quantity)}` : 'Размеров нет','#22c55e',`openWorkOrder('${o.id}')`,true],
+    ['ТЗ-лист','Рабочий документ','#22c55e',`printTechnicalSheet('${o.id}')`,true],
+    ['Размеры',quantity ? `${quantity} ${projectWindowsWord(quantity)} · открыть` : 'Размеры не внесены','#ffb52e',`openProjectSizes('${o.id}')`,quantity>0],
+    ['Задание подрядчику','Отдельное задание','#a855f7',`openContractorJob('${o.id}')`,typeof openContractorJob === 'function'],
+    ['Акт',o.actSignature ? 'Подписан клиентом' : 'После монтажа','#94a3b8',`openSignedActDocument('${o.id}')`,Boolean(o.actSignature)],
+  ];
+  const rendered = entries.map(([title, hint, hue, action, enabled])=>`<button type="button" class="project-ref-doc" style="--ref-doc:${hue}" ${enabled ? `onclick="${action}"` : 'disabled'}><span class="project-ref-doc-icon" aria-hidden="true">▤</span><span><b>${academyEsc(title)}</b><small>${academyEsc(hint)}</small></span></button>`);
+  const html = projectReferenceDocGroups(rendered,[['Клиенту',3],['Команде',4],['После монтажа',1]]);
+  return {html,count:entries.filter(entry=>entry[4]).length};
+}
+function projectReferenceFeedHtml(o,c,u,ctx,{lines,windows,proposal,invoices,totalView,showServices}) {
+  const money = ctx.canSeeMoney;
+  const canManage = ctx.canManage;
+  const docs = projectReferenceDocs(o,proposal,invoices,windows);
+  const notesCount = typeof staffNotesActiveCount === 'function' ? staffNotesActiveCount(o) : 0;
+  const contactRows = orderCommunicationFeed(o,c,Infinity,{strictProject:true});
+  const callsCount = contactRows.filter(row => row.icon === '📞' || /звонок/i.test(row.title || '') || row.channel === 'call').length;
+  const historyCount = orderTimelineForUser(o,u).filter(ev=>ev && ev.key !== 'notes' && (u?.role === 'owner' || !String(ev.key || '').startsWith('installer_adjustment_'))).length;
+  const tab = state.projectReferenceTabs?.[o.id] || 'documents';
+  const tabs = [['documents','Документы',docs.count],['notes','Заметки',notesCount],['calls','Звонки',callsCount],['history','История',historyCount]];
+  const selectedContent = tab === 'documents' ? `<div class="project-ref-doc-groups">${docs.html}</div>`
+    : tab === 'notes' ? (typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : '')
+    : tab === 'calls' ? (typeof projectTouchTrackerHtml === 'function' ? projectTouchTrackerHtml(o,c,u,money,{showPulse:false}) : '')
+    : `<div class="project-ref-history-files">${projectFeedBtn('Фото и файлы', "projectCardOpenWorkspace('history')")}</div>${projectFeedHistoryHtml(o,u)}${projectReferenceLinkedTasksHtml(o,u)}`;
+  const serviceSection = showServices ? `<div class="project-feed-services project-ref-ledger" data-project-feed="services">
+    <div class="project-feed-head project-ref-band" style="--ref-band:#22c55e"><h3>Состав проекта</h3>${projectSizesBarHtml(o,windows)}${money ? totalView.noteHtml : ''}</div>
+    ${renderProjectCardServices(o,{money,economics:ctx.canSeeInternalEconomics,manage:canManage,referenceCompact:true})}</div>` : projectSizesBarHtml(o,windows);
+  return `<div class="project-feed project-ref-feed">
+    <div class="project-ref-ledger-col">
+      ${serviceSection}
+      ${typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
+      ${money && (lines.length || projectPendingSizedServices(o).length) ? projectFeedCheckHtml(o,lines,proposal) : ''}
+    </div>
+    <div class="project-ref-office-col">
+      <section class="project-ref-card project-ref-tabs">
+        <div class="project-ref-band" style="--ref-band:#377cf4"><b>Документы и история</b><small>${docs.count}</small></div><div class="project-ref-tabbar" role="tablist" aria-label="Данные проекта">
+          ${tabs.map(([key,label,count])=>`<button type="button" role="tab" aria-selected="${tab===key}" aria-controls="rp-project-ref-tab-content" class="${tab===key?'active':''}" onclick="projectReferenceTab('${o.id}','${key}')">${label}<span>${count}</span></button>`).join('')}
+        </div>
+        <div role="tabpanel" id="rp-project-ref-tab-content">${selectedContent}</div>${projectReferenceNotesActions(o,u)}
+      </section>
+      <div class="project-ref-aux">
+        ${projectCardGateChecklist(o,{canManage,owner:u?.role==='owner'})}
+        ${projectRunningDepositHtml(o,{canManage,money})}
+        <details class="project-ref-extra"><summary>Календарь проекта и готовность к монтажу</summary>${projectPassVisitHtml(o)}${projectOperationalPulseHtml(o,money,{compact:true})}</details>
+        ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
+        ${projectPastProjectsHtml(o,money)}
+        ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
+        ${typeof projectFilmDeliveryHtml === 'function' ? projectFilmDeliveryHtml(o) : ''}
+        ${typeof projectFilmOrdersFeedHtml === 'function' ? projectFilmOrdersFeedHtml(o,{money}) : ''}
+        ${typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o,proposal) : ''}
+        ${canManage && typeof contractorJobBarHtml === 'function' ? contractorJobBarHtml(o) : ''}
+      </div>
+    </div>
   </div>`;
 }
 /**
@@ -7476,6 +7802,16 @@ function projectEstimateResetTotal(oid) {
   refreshProjectEstimateWorkspace(oid);
 }
 function projectCardSetTotal(oid, value) {
+  const o = getOrder(oid);
+  if (o && CLOSED_PROJECT_STATUSES.includes(o.status)) {
+    if (currentUser()?.role === 'owner' && historyCardEditable(o) && !projectScopeApprovalsGateMoney(o)) {
+      historySetTotal(oid, value);
+      return;
+    }
+    alert('Сумму завершённого проекта исправляйте в «Редактировать проект». Согласованное КП и оплаты сохраняются отдельно.');
+    preservePositionForNextRender(); render();
+    return;
+  }
   projectSetTotal(oid, value);
   preservePositionForNextRender(); render();
 }
@@ -9308,6 +9644,14 @@ function historySetTotal(oid, value) {
 function historySetTotalNow(oid, value) {
   const o = getOrder(oid);
   if (!historyCardEditable(o)) return;
+  // Do not scale prices using a different, client-approved revenue baseline. This is a real
+  // accepted scope, not the synthetic placeholder exempted by the shared money gate.
+  if (typeof projectScopeApprovalsGateMoney === 'function' && projectScopeApprovalsGateMoney(o)
+    && typeof projectScopeNewTotal === 'function' && Math.abs(projectScopeNewTotal(o) - orderRevenue(o)) >= 0.01) {
+    alert('Сумма не изменена: есть согласованное КП с другой суммой. Проверьте подтверждённый объём; оплату повторно не отмечайте.');
+    historyRefresh(oid);
+    return;
+  }
   // Owner, 2026-12-18: «пишу сумму проекта — система сама распределяет цену за квадратный фут».
   // Services with prices move by one share (projectSetTotal); services with no price yet share the sum by sq ft.
   // Owner, 2026-12-23: «строка "Итог проекта" не пишется, она заблокирована» — the manager types the total too.
@@ -9362,10 +9706,29 @@ function historyRemoveLine(oid, type, id) {
   projectEstimateMarkChanged(o, 'Услуга убрана в карточке ввода');
   save(); historyRefresh(oid);
 }
+/** Only a manually added, unlinked duplicate of a legacy carry-forward is eligible here. */
+function historyManualPaymentDuplicate(o, payment) {
+  if (!o || !payment || currentUser()?.role !== 'owner' || !historyCardEditable(o) || historyIsDraft(o)) return false;
+  if (payment.legacyPaid || payment.confirmed || payment.confirmedAt || payment.bankTransactionId || payment.kpDepositId || payment.stripeSessionId || payment.stripePaymentIntentId || payment.method === 'stripe' || payment.method === 'card') return false;
+  const cents = Math.round((Number(payment.amount) || 0) * 100);
+  return cents > 0 && (o.payments || []).some(other => other.id !== payment.id && other.legacyPaid === true && Math.round((Number(other.amount) || 0) * 100) === cents && historyDateValue(other.date) < historyDateValue(payment.date));
+}
+function historyRemoveManualPaymentDuplicate(oid, paymentId) {
+  const o = getOrder(oid);
+  const payment = (o?.payments || []).find(p => p.id === paymentId);
+  if (!historyManualPaymentDuplicate(o, payment)) { alert('Эта запись не является ручным дублем старой оплаты. Ничего не изменено.'); return; }
+  // Reuse the existing owner payment-removal operation with its explicit confirmation.
+  deleteOrderPayment(oid, paymentId, { historicalDuplicate: true });
+}
 function historySetField(oid, field, value) {
   const o = getOrder(oid);
   if (!historyCardEditable(o)) return;
   const draft = historyIsDraft(o);
+  if (!draft && ['paid','paidAt'].includes(field) && Array.isArray(o.payments) && o.payments.length) {
+    alert('Оплата уже состоит из записей поступлений. Проверьте суммы и даты этих записей; общий итог вручную не меняется.');
+    historyRefresh(oid);
+    return;
+  }
   if (['workDate', 'paidAt', 'measurementDate'].includes(field) && !historyDateInRange(value)) return;
   if (field === 'workDate') {
     const iso = value ? new Date(`${value}T12:00:00`).toISOString() : null;
@@ -9421,6 +9784,8 @@ function historyDone() {
   if (state.modal) { closeModal(); return; }
   if (state.view === 'quickEntry') { quickEntryState().openId = ''; render(); return; }
   if (state.plainEditOrderId) {
+    const oid = state.plainEditOrderId;
+    if (projectIsHistory(getOrder(oid)) && !orderIsHistoricalDraft(getOrder(oid))) { historyOpenFullCard(oid); return; }
     state.plainEditOrderId = null;
     if (/\/edit\/?$/.test(location.hash) && history.replaceState) history.replaceState(null, '', `${location.pathname}${location.search}`);
   }
@@ -10177,6 +10542,9 @@ function renderHistoryEntryCard(o) {
   const rows = historyRows(o);
   const filmUse = historyFilmUse(o, rows);
   const revenue = orderRevenue(o);
+  const filmRows = rows.filter(row => row.type === 'windows' || (row.type === 'quick' && row.usesFilm));
+  const actualSqft = filmRows.reduce((sum, row) => sum + (row.type === 'windows' ? Number(row.qty) || 0 : historyMeasuresComplete(row.measures) ? historyMeasuresSqft(row.measures) : 0), 0);
+  const filmNames = [...new Set(filmRows.map(row => row.catalogId ? getCatalogItem(row.catalogId) : null).filter(Boolean).map(film => typeof catalogShortLabel === 'function' ? catalogShortLabel(film) : catalogLabel(film)))];
   const installers = usersByRole('installer');
   const managers = db.users.filter(user => user.active !== false && ['manager', 'owner'].includes(user.role));
   const measurers = db.users.filter(user => user.active !== false && (['measurer', 'owner'].includes(user.role) || (typeof userHasRole === 'function' && userHasRole(user, 'measurer'))));
@@ -10236,7 +10604,7 @@ function renderHistoryEntryCard(o) {
       // Owner, 2026-12-17: a new service has no direction until the manager picks one (it used to show «Смарт»).
       const offerings = row.serviceType ? serviceOfferingsFor(serviceOfferingDirection(row.serviceType), { includeId: row.offeringId }) : [];
       return `<div class="hist-svc" data-hist-row="${academyEsc(row.id)}">
-      <div class="hist-svc-head"><b>Услуга ${index + 1}</b><span class="hist-pill man">без размеров</span></div>
+      <div class="hist-svc-head"><b>Услуга ${index + 1}</b>${historyMeasuresComplete(row.measures) ? `<span class="hist-pill ok">по размерам · ${historyMeasureCount(row.measures)} ${historyWindowsWord(historyMeasureCount(row.measures))}</span>` : `<span class="hist-pill man">${row.measures.length ? 'уточните размеры' : 'без размеров'}</span>`}</div>
       <div class="hist-g2">
         <label class="hist-f">Направление<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','serviceType',this.value)">${row.serviceType ? '' : '<option value="" selected disabled>— выберите направление —</option>'}${filmDirections().map(service => `<option value="${service.id}" ${row.serviceType === service.id ? 'selected' : ''}>${academyEsc(service.title)}</option>`).join('')}</select></label>
         <label class="hist-f">Услуга<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','offeringId',this.value)"><option value="">${row.serviceType ? '— выберите —' : 'сначала направление'}</option>${offerings.map(offering => `<option value="${offering.id}" ${offering.id === row.offeringId ? 'selected' : ''}>${academyEsc(offering.name)}</option>`).join('')}</select></label>
@@ -10271,7 +10639,8 @@ function renderHistoryEntryCard(o) {
     </div>`;
   };
   const draft = historyIsDraft(o);
-  const paidShown = draft ? historyDraftPaid(o) : (Number(o.paid) || 0);
+  const recordedPayments = !draft && Array.isArray(o.payments) ? o.payments : [];
+  const paidShown = draft ? historyDraftPaid(o) : recordedPayments.length ? recordedPayments.reduce((sum,p) => sum + (Number(p.amount) || 0),0) : (Number(o.paid) || 0);
   const issues = draft && editable && typeof projectQuickCompletionIssues === 'function' ? projectQuickCompletionIssues(o) : [];
   const liveEdit = historyLiveEdit(o);
   // Owner, 2026-12-20: «карточка проекта отличается от этапов CRM, мы вообще не применяем овальные окна (поля)… тени».
@@ -10286,8 +10655,11 @@ function renderHistoryEntryCard(o) {
         <label class="project-command-fact hist-fact hist-total">Итог проекта, $<input ${dis} title="Впишите сумму проекта — она разложится по ценам услуг" type="number" min="0" step="0.01" value="${Math.round(revenue * 100) / 100}" onchange="historySetTotal('${o.id}',this.value)"></label>
         <div class="project-command-fact hist-fact"><span>Оплачено</span><strong>${fmtMoney(paidShown)}</strong></div>
         <div class="project-command-fact hist-fact"><span>Остаток</span><strong>${orderPaidBeforeCrm(o) && revenue - paidShown > 0.005 ? 'оплачен до CRM' : fmtMoney(Math.max(0, revenue - paidShown))}</strong></div>
+        <div class="project-command-fact hist-fact" data-hist-measured-summary><span>Площадь по размерам</span><strong>${actualSqft > 0 ? `${actualSqft.toFixed(2)} sqft` : 'Не внесена'}</strong></div>
+        <div class="project-command-fact hist-fact" data-hist-film-summary><span>Плёнка услуг</span><strong>${filmNames.length ? academyEsc(filmNames.join(' · ')) : 'Не указана'}</strong></div>
       </div>
     </div>
+    ${owner && !draft ? projectOwnerFinanceHtml(o, currentUser(), { historical: true }) : ''}
     ${o.quickEntry && editable ? `<section class="hist-sec" data-hist-client-sec>
       <h4>Клиент</h4>
       ${historyClientFieldsHtml(o, client)}
@@ -10322,6 +10694,7 @@ function renderHistoryEntryCard(o) {
     <section class="hist-sec">
       <h4><span class="hist-num">3</span>Услуги</h4>
       ${typeof claimProjectBarHtml === 'function' ? claimProjectBarHtml(o) : ''}
+      ${editable && typeof claimCanManage === 'function' && claimCanManage() ? `<div class="hist-add-row"><button type="button" class="hist-add" data-hist-add-claim onclick="claimOpenCreate('${o.id}',true)">+ Рекламация</button></div>` : ''}
       ${typeof projectFilmBarHtml === 'function' ? projectFilmBarHtml(o, projectFilmScopes(o), editable) : ''}
       ${projectCrew}
       ${rows.length ? rows.map(serviceBlock).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу ниже или внесите размеры.</div>'}
@@ -10341,9 +10714,10 @@ function renderHistoryEntryCard(o) {
     <section class="hist-sec">
       <h4><span class="hist-num">4</span>Оплата</h4>
       <div class="hist-g2">
-        <label class="hist-f">Оплачено клиентом, $<input ${dis} type="number" min="0" step="0.01" value="${paidShown}" onchange="historySetField('${o.id}','paid',this.value)"></label>
-        <label class="hist-f">Дата оплаты<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${draft ? historyDraftPaidDate(o) : historyDateValue(o.paidAt)}" onchange="if(historyDateOk(this))historySetField('${o.id}','paidAt',this.value)"></label>
+        <label class="hist-f">Оплачено клиентом, $<input ${recordedPayments.length ? 'disabled' : dis} type="number" min="0" step="0.01" value="${paidShown}" onchange="historySetField('${o.id}','paid',this.value)"></label>
+        <label class="hist-f">Дата оплаты<input ${recordedPayments.length ? 'disabled' : dis} type="date" ${historyDateAttrs(o.id)} value="${draft ? historyDraftPaidDate(o) : historyDateValue(o.paidAt)}" onchange="if(historyDateOk(this))historySetField('${o.id}','paidAt',this.value)"></label>
       </div>
+      ${recordedPayments.length ? `<div class="hist-note" data-hist-payments-ledger><b>Записанные поступления</b>${recordedPayments.map(p => `<div class="hist-auto"><span>${academyEsc(historyDateValue(p.date) || 'Без даты')} · ${academyEsc(p.method || 'Старый учёт')}</span><b>${fmtMoneyCents(Number(p.amount)||0)}</b>${historyManualPaymentDuplicate(o,p) ? `<button type="button" class="hist-link hist-danger" data-hist-payment-duplicate onclick="historyRemoveManualPaymentDuplicate('${o.id}','${jsQuote(p.id)}')">Убрать ручной дубль</button>` : ''}</div>`).join('')}<small>Итог из поступлений. Не добавляйте повторный платёж вместо исправления старой записи.</small>${Math.abs(paidShown - (Number(o.paid)||0)) >= 0.01 ? '<div class="hist-warn">Сумма в списке отличается от старой отметки оплаты — требуется сверка.</div>' : ''}</div>` : ''}
       ${o.quickEntry && !closed ? historyPaymentHtml(o, editable) : ''}
       ${o.quickEntry && !closed && editable && owner ? `<div class="hist-g2">
         <label class="hist-f">Куда пришли деньги${typeof financePaymentAccountSelect === 'function' ? financePaymentAccountSelect('hist-close-account-' + o.id) : ''}</label><span></span>
@@ -17026,8 +17400,11 @@ function refreshInstallerAdjustmentPreview() {
   const save = document.querySelector('[data-installer-adjust-dialog] .btn-primary');
   if (save) save.disabled = !(amount > 0 && reason && count);
 }
+function installerAdjustmentAllowed(o, user = currentUser()) {
+  return Boolean(o && user?.role === 'owner' && ['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'].includes(o.status));
+}
 function installerAdjustmentPanelHtml(o) {
-  if (currentUser()?.role !== 'owner') return '';
+  if (!installerAdjustmentAllowed(o)) return '';
   const rows = installerAdjustmentRows(o);
   const list = rows.length ? rows.map(item => {
     const paid = item.alreadyPaid ? 'выдано наличными' : 'в недельную ведомость';
@@ -17039,9 +17416,8 @@ function installerAdjustmentPanelHtml(o) {
   </section>`;
 }
 function openInstallerAdjustment(orderId, adjustmentId = '') {
-  if (currentUser()?.role !== 'owner') return alert('Доплату назначает только владелец.');
   const o = getOrder(orderId);
-  if (!o) return;
+  if (!installerAdjustmentAllowed(o)) return alert('Доплата доступна владельцу после завершения монтажа.');
   if (typeof historyLoadContractors === 'function') historyLoadContractors();
   const existing = installerAdjustmentRows(o).find(item => item.id === adjustmentId);
   const dateValue = existing?.date || payrollDayKey(new Date());
@@ -17066,9 +17442,8 @@ function refreshInstallerAdjustmentDate() {
   if (node) node.textContent = formatAdjustmentDateRu(document.getElementById('adjust-date')?.value || '');
 }
 function saveInstallerAdjustment(orderId, adjustmentId = '') {
-  if (currentUser()?.role !== 'owner') return;
   const o = getOrder(orderId);
-  if (!o) return;
+  if (!installerAdjustmentAllowed(o)) return;
   const amount = Math.round((Number(document.getElementById('adjust-amount')?.value) || 0) * 100) / 100;
   const date = String(document.getElementById('adjust-date')?.value || '').slice(0, 10);
   const reason = String(document.getElementById('adjust-reason')?.value || '').trim().slice(0, 200);
@@ -17115,8 +17490,8 @@ function syncInstallerAdjustmentCash(order, item) {
   });
 }
 function archiveInstallerAdjustment(orderId, adjustmentId) {
-  if (currentUser()?.role !== 'owner') return;
   const o = getOrder(orderId);
+  if (!installerAdjustmentAllowed(o)) return;
   const item = (o?.installerAdjustments || []).find(row => row.id === adjustmentId);
   if (!item) return;
   item.archived = true;

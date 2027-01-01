@@ -159,3 +159,28 @@ test("the section adds a claim: the project is found by client, address, phone o
   context.claimOpenCreate("o1");
   assert.match(String(context.state.modal), /R-261226-101 · Анна Тестова/);
 });
+
+
+test("claim created from historical editor returns to the same existing card without changing financial history", async () => {
+  const { context, order } = load();
+  Object.assign(order, { status: "completed", paid: 700, approvedTotal: 700 });
+  context.historyCardEditable = () => true;
+  context.projectOpenWorkspaceId = () => "o1";
+  context.state.historyLegacyForm = true;
+  context.state.modal = '<div>Историческая карточка в окне</div>';
+  const opens: unknown[][] = [];
+  context.openQuickProjectEntry = (...args: unknown[]) => opens.push(args);
+  context.claimOpenCreate("o1", true);
+  assert.match(String(context.state.modal), /claimSaveCreate\('o1',true\)/);
+  assert.match(String(context.state.modal), /claimCloseCreate\('o1',true\)/);
+  context.claimCloseCreate("o1", true);
+  assert.deepEqual(opens, [["o1", true]]);
+  context.document.getElementById = (id: string) => id === "claim-description" ? { value: "Дефект" } : null;
+  await context.claimSaveCreate("o1", true);
+  assert.equal(order.complaints.length, 1);
+  assert.equal(order.complaints[0].orderId, "o1");
+  assert.equal((order as any).paid, 700);
+  assert.equal((order as any).approvedTotal, 700);
+  assert.equal((order as any).status, "completed");
+  assert.deepEqual(opens, [["o1", true], ["o1", true]]);
+});

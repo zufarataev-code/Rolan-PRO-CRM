@@ -106,11 +106,37 @@ async function main() {
       assert.ok(box && box.height >= 43 && box.height <= 60 && box.x >= 0 && box.x + box.width <= width + 1, `${look}: the claim is not one line ${JSON.stringify(box)}`);
       await shot('2-project-with-open-claim');
 
-      const card = await project(DONE, '[data-history-card]');
+      const card = await project(DONE, '[data-history-overview]');
+      assert.equal(await card.locator('[data-history-card]').count(), 0, `${look}: completed project opens the history editor automatically`);
+      const historicClaim = card.locator(`[data-claim-project="${DONE}"]`);
+      assert.equal(await historicClaim.count(), 1, `${look}: two claims must share one link on the completed project overview`);
+      await historicClaim.evaluate((el: HTMLElement) => el.scrollIntoView({block: 'center'}));
+      const historicSpill = await historicClaim.evaluate((el: HTMLElement) => el.scrollWidth - el.clientWidth);
+      assert.ok(historicSpill <= 1, `${look}: two claims do not fit the overview line, ${historicSpill}px over`);
+      await shot('3-overview-with-open-claim');
+      await card.locator('[data-edit-history]').click();
+      await card.locator('[data-history-card]').waitFor({state: 'visible', timeout: 15_000});
       await card.locator(`[data-claim-project="${DONE}"]`).evaluate((el: HTMLElement) => el.scrollIntoView({block: 'center'}));
       const spill = await card.locator(`[data-claim-project="${DONE}"]`).evaluate((el: HTMLElement) => el.scrollWidth - el.clientWidth);
       assert.ok(spill <= 1, `${look}: two claims do not fit one line, ${spill}px over`);
       await shot('3-entry-card-with-open-claim');
+
+      // A historical editor can open the same claim workflow without leaving the project.
+      const historyClaim = card.locator('[data-hist-add-claim]');
+      await historyClaim.waitFor({state: 'visible', timeout: 10_000});
+      const before = await card.evaluate(`(() => { const o = getOrder(${JSON.stringify(DONE)}); return {status: o.status, paid: o.paid, count: db.orders.length, claims: (o.complaints || []).length}; })()`);
+      await historyClaim.click();
+      await card.locator(`[data-claim-create="${DONE}"]`).waitFor({state: 'visible', timeout: 10_000});
+      await card.getByRole('button', {name: 'Отмена', exact: true}).click();
+      await historyClaim.waitFor({state: 'visible', timeout: 10_000});
+      await historyClaim.click();
+      await card.locator('#claim-description').fill('Историческая рекламация (тест)');
+      await card.locator('[data-claim-create]').getByRole('button', {name: 'Сохранить', exact: true}).click();
+      await historyClaim.waitFor({state: 'visible', timeout: 10_000});
+      const after = await card.evaluate(`(() => { const o = getOrder(${JSON.stringify(DONE)}); return {status: o.status, paid: o.paid, count: db.orders.length, claims: (o.complaints || []).length}; })()`);
+      assert.deepEqual(after, {...before, claims: before.claims + 1}, `${look}: history claim must not make a new project or change payment/stage`);
+      assert.ok(new URL(page.url()).pathname.startsWith(`/crm/projects/${DONE}`), `${look}: the same project remains open`);
+      await shot('3b-entry-card-new-claim');
 
       // The line leads to its claim in the section, in the same shell.
       const source = await project(CLAIMED);

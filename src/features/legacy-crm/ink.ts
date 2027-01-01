@@ -227,6 +227,81 @@ ${LIGHT}:not(#_#_) .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head :where
   -webkit-text-fill-color: var(--dir-deep, #002e32) !important;
 }
 
+/* The reference project card has deliberately bright section ribbons and role initials in both themes.
+   Its filled actions are dark in both themes. Keep ink with those boxes rather than inheriting the outer theme. */
+${ANY}:not(#_#_) .order-clean-shell :is(.project-ref-office,.project-ref-feed) :is(.project-ref-band,.project-ref-member > span) {
+  ${DARK_INK} ${ALIASES}
+  --ink-muted:#102e28;
+  color:#102e28 !important;
+}
+${ANY}:not(#_#_) .order-clean-shell :is(.project-ref-office,.project-ref-feed) .project-ref-band > :is(b,h3,small),
+${ANY}:not(#_#_) .order-clean-shell .project-ref-office .project-ref-member > span {
+  color:#102e28 !important;
+  -webkit-text-fill-color:currentColor !important;
+}
+${ANY}:not(#_#_) .order-clean-shell .project-ref-office :is(.project-v2-call,.project-ref-next .order-action-card.primary) {
+  ${LIGHT_INK} ${ALIASES}
+  --ink-muted:#fff;
+}
+${ANY}:not(#_#_) .order-clean-shell .project-ref-office .project-ref-next .order-action-card.primary {
+  background:#194ab0 !important;
+  border-color:#194ab0 !important;
+}
+${ANY}:not(#_#_) .order-clean-shell .project-ref-office :is(.project-v2-call,.project-ref-next .order-action-card.primary) :is(span,b,small) {
+  color:#fff !important;
+  -webkit-text-fill-color:currentColor !important;
+}
+${LIGHT}:not(#_#_) .order-clean-shell .project-ref-office .project-ref-funnel .order-clean-stage-btn:not(.done,.current) .order-clean-stage-btn-hint,
+${LIGHT}:not(#_#_) .order-clean-shell .project-ref-ledger .project-direction-tile-text > span {
+  color:#31514a !important;
+  -webkit-text-fill-color:currentColor !important;
+}
+
+${ANY}:not(#_#_) .order-clean-shell .project-ref-office .project-ref-next .order-action-card.warning {
+  ${DARK_INK} ${ALIASES}
+  background:#fff0ce !important;
+  border-color:#e6b94e !important;
+}
+${ANY}:not(#_#_) .order-clean-shell .project-ref-office .project-ref-next .order-action-card.warning :is(span,b,small) {
+  color:#593710 !important;
+  -webkit-text-fill-color:currentColor !important;
+}
+${EMERALD}:not(#_#_) .order-clean-shell .project-ref-office .project-ref-funnel .order-clean-stage-btn:not(.done,.current) .order-clean-stage-btn-hint {
+  color:#f7fffb !important;
+  -webkit-text-fill-color:currentColor !important;
+}
+${EMERALD}:not(#_#_) .order-clean-shell .project-ref-ledger :is(.project-ref-line-material,.project-history-ledger-row .project-v2-service-facts > span,.project-history-ledger-row .project-v2-total-label,.project-history-ledger-row .project-v2-line-total b,.project-history-total b) {
+  color:#d7f3e8 !important;
+  -webkit-text-fill-color:currentColor !important;
+}
+${EMERALD}:not(#_#_) .order-clean-shell .project-ref-ledger .project-history-ledger-row,
+${EMERALD}:not(#_#_) .order-clean-shell .project-ref-ledger .project-history-total {
+  ${LIGHT_INK} ${ALIASES}
+}
+${EMERALD}:not(#_#_) .order-clean-shell .project-ref-ledger .project-total-edit > label,
+${EMERALD}:not(#_#_) .order-clean-shell .project-ref-aux .project-feed-gate-cnt {
+  color:#d7f3e8 !important;
+  -webkit-text-fill-color:currentColor !important;
+}
+${EMERALD}:not(#_#_) .order-clean-shell .project-ref-ledger .project-cashier-add-toggle {
+  color:#acd9ff !important;
+  -webkit-text-fill-color:currentColor !important;
+}
+/* The delivery status title is on the dark project panel, not the pale note inside it. */
+${EMERALD}:not(#_#_) .order-clean-shell [data-project-feed="film-delivery"] > .project-feed-head > h3 {
+  color:#f7fffb !important;
+  -webkit-text-fill-color:currentColor !important;
+}
+/* The imported direction warning is an explicitly pale card in both themes. */
+${ANY}:not(#_#_) .order-clean-shell .project-ref-ledger .rp-wiz-direction {
+  ${DARK_INK} ${ALIASES}
+  background:#fffbeb !important;
+}
+${ANY}:not(#_#_) .order-clean-shell .project-ref-ledger .rp-wiz-direction > div:first-child :is(b,span) {
+  color:#593710 !important;
+  -webkit-text-fill-color:currentColor !important;
+}
+
 /* 5. The installer's cabinet is dark on the bright photo: its loose headings get the plate of its own cards. */
 html:not(#_#_) body:has(> #app > .app-shell.role-installer) .app-content :is(h1, h2, h3):not(.card *, .field-task-card *, [class*="card"] *) {
   width: fit-content;
