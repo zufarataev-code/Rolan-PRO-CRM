@@ -246,6 +246,16 @@ async function main() {
           const height = entry.locator('#mm-height-visit-w1');
           const qty = entry.locator('#mm-v2-qty');
           const advance = entry.locator('.mm-v2-pad .go');
+          // The server's field projection must carry this read-only owner flag.
+          need(await sized.evaluate(`db.settings.measureLaserHidEnabled === true`), 'owner HID permission missing from assigned surveyor workspace');
+          need((await entry.locator('.mm-v2-status').innerText()).includes('клавиатура HID'), 'HID permission indicator not visible');
+          await readable(sized, '.mm-v2-guided-help', 'the keypad guide');
+          // The visit is not yet started, so both arrival buttons occupy the
+          // bottom of the phone. Exercise the real user action to expand the
+          // panel before typing, rather than programmatic input in a clipped card.
+          await entry.locator('.mm-v2-show-pad').click();
+          need(await entry.locator('.mm-v2-pad-close').isVisible(), 'first digital keypad did not open');
+          need(await sized.evaluate(() => (document.querySelector('.mm-v2-stage.is-entry')?.getBoundingClientRect().height || 0) >= 180), 'the pre-arrival footer collapsed the measurement editor');
           await width.focus();
           await width.press('ControlOrMeta+a');
           await width.pressSequentially('24.0625');
