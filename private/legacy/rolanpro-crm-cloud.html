@@ -22647,7 +22647,8 @@ function syncOrderWindowRemovalService(o, opts = {}) {
   line.qty = Number(area.toFixed(2));
   line.unit = 'sqft';
   line.unitPrice = keptTotal !== null && line.qty>0 ? keptTotal / line.qty : unitPrice;
-  line.price = keptTotal !== null ? keptTotal : Number((area * unitPrice).toFixed(2));
+  if (keptTotal !== null) line.price = keptTotal;
+  else line.price = Number((area * unitPrice).toFixed(2));
   if (keptTotal !== null) line.removalPriceManual=true;
   if (offering) {
     line.label = offering.name || line.label;
