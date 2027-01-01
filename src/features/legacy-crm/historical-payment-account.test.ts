@@ -86,3 +86,15 @@ test("compact cards keep the urgency warning", () => {
   const line = card.slice(card.indexOf('class="kanban-compact-line"'), card.indexOf('class="kanban-card-details'));
   assert.match(line, /urgency \? `<span class="kanban-chip \$\{urgency\.cls\}">/);
 });
+
+test("owner-confirmed cost only stays in project P&L without another cash row; prior paid amounts preserved", () => {
+  const o = { id:"o3", number:"R-3", paid:0, createdAt:"2026-11-19", extraExpenses:[
+    {id:"rent",type:"rental", amount:600,actualAmount:600,actual:true,projectDirect:true},
+    {id:"lunch",type:"other", amount:100,actualAmount:100,actual:true,actualCostOnly:true,projectDirect:true},
+    {id:"paid",type:"other", amount:50,actualAmount:50,actual:true,actualCostOnly:true,paidAt:"2026-11-20",accountId:"fin_cash"},
+  ]};
+  const cash=financeRows([o]).filter(r=>r.category==="project_expense");
+  assert.deepEqual(cash.map(r=>[r.accountId,r.amount]).sort(),[["fin_cash",50],["fin_unallocated",600]]);
+  const direct = new Function("db","o",fn(stages,"projectFinanceDirectCost")+";return projectFinanceDirectCost(o);");
+  assert.equal(direct({finance:{transactions:[]}},o),750);
+});

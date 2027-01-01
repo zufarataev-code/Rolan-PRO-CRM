@@ -46,6 +46,7 @@ test("write tools are hidden and refused until the owner allows writes for the k
   assert.ok(names.includes("find_crm_projects"));
   assert.ok(!names.includes("add_cold_prospects"));
   assert.ok(!names.includes("record_crm_project_actual_cost"));
+  assert.ok(!names.includes("correct_crm_project_actual_cost"));
   assert.ok(!names.includes("reconcile_crm_historical_stripe_receipt"));
   for (const tool of listed.result.tools) assert.equal(tool.annotations.readOnlyHint, true);
 
@@ -57,6 +58,7 @@ test("write tools are hidden and refused until the owner allows writes for the k
   const withWrites = (await handleMcpBody(rpc("tools/list"), context(true))) as any;
   assert.ok(withWrites.result.tools.some((tool: { name: string }) => tool.name === "add_cold_prospects"));
   assert.ok(withWrites.result.tools.some((tool: { name: string }) => tool.name === "record_crm_project_actual_cost"));
+  assert.ok(withWrites.result.tools.some((tool: { name: string }) => tool.name === "correct_crm_project_actual_cost"));
   assert.ok(withWrites.result.tools.some((tool: { name: string }) => tool.name === "reconcile_crm_historical_stripe_receipt"));
 });
 
