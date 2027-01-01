@@ -186,16 +186,17 @@ function SettingsForm({ current, onSaved, onCancel }: {
 }
 
 /** `embedded`: the tab «Счета и карты» of «Деньги», where the page already has its own heading. */
-export function BankFeeds({ oauthReturn = false, embedded = false }: { oauthReturn?: boolean; embedded?: boolean } = {}) {
+export function BankFeeds({ oauthReturn = false, embedded = false, initialAccountId = "" }: { oauthReturn?: boolean; embedded?: boolean; initialAccountId?: string } = {}) {
+  const initialAccount = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(initialAccountId) ? initialAccountId : "";
   const [overview, setOverview] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-  const [tab, setTab] = useState<"review" | "all">("review");
+  const [tab, setTab] = useState<"review" | "all">(initialAccount ? "all" : "review");
   const [remember, setRemember] = useState<Record<string, boolean>>({});
   const [editingKeys, setEditingKeys] = useState(false);
   // Owner, 2026-12-04: «хронологию платежей по этим двум счетам» — one account, money in or out, one period.
-  const [filters, setFilters] = useState<Filters>({ account: "", direction: "", period: { unit: "all", offset: 0 } });
+  const [filters, setFilters] = useState<Filters>({ account: initialAccount, direction: "", period: { unit: "all", offset: 0 } });
 
   // The «Разобрать» tab asks the server for unreviewed operations only, page by page,
   // so every operation counted in «Разобрать» can be reached. `count` keeps the rows already shown.
@@ -416,6 +417,7 @@ export function BankFeeds({ oauthReturn = false, embedded = false }: { oauthRetu
               <button className={tab === "review" ? styles.tabActive : styles.tab} onClick={() => setTab("review")}>Разобрать ({overview.reviewCount})</button>
               <button className={tab === "all" ? styles.tabActive : styles.tab} onClick={() => setTab("all")}>Все операции</button>
             </div>
+            {filters.account && !overview.accounts.some(account => account.accountId === filters.account) ? <p role="status" className={styles.muted}>Этот счёт больше не доступен. Выберите рабочий счёт из списка; операции других счетов не подставляются.</p> : null}
             <div className={styles.filters} aria-label="Счёт">
               <button className={!filters.account ? styles.tabActive : styles.tab} onClick={() => setFilters({ ...filters, account: "" })}>Все счета</button>
               {overview.accounts.map((account) => (

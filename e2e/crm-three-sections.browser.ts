@@ -179,6 +179,31 @@ async function main() {
       if (!due || Math.abs(dollars(due[1]) - money.payroll) > 1) failures.push(`${label}: «Операции» says payroll ${due?.[1] || 'nothing'}, «Обзор» says ${money.payroll}`);
       await save(page, `money-operations-${label}`);
 
+      // New operation: a connected account is an entry to its real bank chronology,
+      // not a second manually entered payment. The repeated BMO is not selectable.
+      if (label === 'emerald-1280' || label === 'light-390') {
+        let embedded: any;
+        for (const candidate of page.frames()) {
+          if (candidate !== page.mainFrame() && await candidate.locator('.app-shell[data-view="accounting"]').count().catch(() => 0)) { embedded = candidate; break; }
+        }
+        assert.ok(embedded, `${label}: operations frame missing`);
+        const beforeBankChoice = await prisma.legacyWorkspace.findUniqueOrThrow({where:{workspace_id:'primary'}});
+        await embedded.getByRole('button', {name: '+ Операция', exact: true}).first().click();
+        const picker = embedded.locator('#fin-bank-account');
+        await picker.locator('option', {hasText:'BMO'}).first().waitFor({state:'attached',timeout:15000});
+        assert.equal(await picker.locator('option', {hasText:'BMO'}).count(),1, `${label}: the bank appears twice in the operation picker`);
+        const bmoId = await picker.locator('option', {hasText:'BMO'}).getAttribute('value');
+        assert.ok(bmoId);
+        await picker.selectOption(bmoId);
+        assert.ok(!(await embedded.locator('#fin-manual-save').isEnabled()), `${label}: the bank choice allows a duplicate manual save`);
+        await embedded.getByRole('button', {name:'Открыть операции',exact:true}).click();
+        await page.waitForURL((url: URL) => url.searchParams.get('tab')==='accounts' && url.searchParams.get('account')===bmoId, {timeout:20000});
+        await page.getByText('Google Ads',{exact:true}).first().waitFor({state:'visible',timeout:20000});
+        assert.equal(await page.getByText('Meta Ads',{exact:true}).count(),0,`${label}: the other account's operation leaked into BMO`);
+        const afterBankChoice = await prisma.legacyWorkspace.findUniqueOrThrow({where:{workspace_id:'primary'}});
+        assert.deepEqual((afterBankChoice.payload as any).finance?.transactions ?? [],(beforeBankChoice.payload as any).finance?.transactions ?? [],`${label}: selecting a bank created a manual transaction`);
+      }
+
       await open('/crm/analytics', '.crm-m-sum, .crm-m-tile');
       await page.locator('[data-profit-table]').waitFor({state: 'visible', timeout: 20_000});
       const cells = (await page.locator('[data-profit-table] tbody td').allInnerTexts()).map((text: string) => dollars(text.split('·')[0]));

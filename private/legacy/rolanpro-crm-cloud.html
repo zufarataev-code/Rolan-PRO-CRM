@@ -52501,6 +52501,55 @@ function financeStockValue() {
   return Object.values(inventorySummary()).reduce((sum, item) => sum + (Number(item.value) || 0), 0);
 }
 
+/** Connected bank money is already in the canonical bank ledger. Never create a second manual row. */
+function financeBankAccountPickerHtml() {
+  if (!ROLANPRO_CLOUD || currentUser()?.role !== 'owner') return '';
+  return `<div class="rounded-lg border p-3 mb-3"><div class="font-semibold text-sm">Операция уже в банке?</div><p class="text-xs text-gray-500 mb-2">Выберите подключённый счёт и найдите проведённую операцию. Не добавляйте её повторно вручную.</p><div class="flex gap-2 flex-wrap items-center"><select id="fin-bank-account" aria-label="Подключённый банковский счёт" onchange="financeBankSelectionChanged()" disabled><option value="">Загружаю счета…</option></select><button type="button" class="btn-ghost" id="fin-bank-open" onclick="financeOpenBankAccountOperations()" disabled>Открыть операции</button></div><p id="fin-bank-picker-info" class="text-xs text-gray-500 mt-1"></p></div>`;
+}
+async function financeLoadConnectedBankAccounts() {
+  if (!ROLANPRO_CLOUD || currentUser()?.role !== 'owner') return;
+  const select=document.getElementById('fin-bank-account');
+  if (!select) return;
+  try {
+    const response=await fetch('/api/v1/finance/bank/overview?limit=1',{credentials:'same-origin',cache:'no-store'});
+    const result=await response.json();
+    if (!response.ok || !result?.data) throw new Error('unavailable');
+    if (document.getElementById('fin-bank-account')!==select) return;
+    const data=result.data;
+    const connections=new Map((data.connections||[]).filter(c=>!c.repeated).map(c=>[c.connectionId,c]));
+    const accounts=data.settings?.environment==='production' ? (data.accounts||[]).filter(a=>connections.has(a.connectionId)&&['depository','credit'].includes(a.type)&&a.currency==='USD'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(a.accountId)) : [];
+    select.innerHTML='<option value="">Ручная операция / выбрать счёт банка</option>';
+    for (const account of accounts) {
+      const opt=document.createElement('option');
+      opt.value=account.accountId;
+      opt.textContent=`${account.institution} · ${account.name}${account.mask?' ••'+account.mask:''}${connections.get(account.connectionId)?.status==='login_required'?' (обновить вход)':''}`;
+      select.appendChild(opt);
+    }
+    select.disabled=accounts.length===0;
+    const info=document.getElementById('fin-bank-picker-info');
+    if (info) info.textContent=accounts.length?'Счета из банка, без повторного ручного ввода.':'Подключённые рабочие счета недоступны. Ручные счета по-прежнему доступны.';
+  } catch {
+    if (document.getElementById('fin-bank-account')!==select) return;
+    select.innerHTML='<option value="">Банковские счета недоступны</option>';
+    const info=document.getElementById('fin-bank-picker-info'); if(info) info.textContent='Откройте «Деньги → Счета и карты» для проверки подключения.';
+  }
+  financeBankSelectionChanged();
+}
+function financeBankSelectionChanged() {
+  const selected=Boolean(document.getElementById('fin-bank-account')?.value);
+  const open=document.getElementById('fin-bank-open'), saveButton=document.getElementById('fin-manual-save');
+  if(open) open.disabled=!selected;
+  if(saveButton) saveButton.disabled=selected;
+}
+function financeOpenBankAccountOperations() {
+  if (currentUser()?.role !== 'owner') return;
+  const select=document.getElementById('fin-bank-account'),accountId=select?.value;
+  if(!accountId || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(accountId) || !Array.from(select.options).some(o=>o.value===accountId)) return;
+  const href='/crm/money?tab=accounts&account='+encodeURIComponent(accountId);
+  closeModal();
+  if(typeof crmStay==='function') crmStay(href); else window.location.href=href;
+}
+
 function financeOpenTransactionModal() {
   const accounts = financeData().accounts.filter(a => a.active !== false && a.id !== 'fin_unallocated');
   if (!accounts.length) { financeOpenAccountModal(); return; }
@@ -52510,6 +52559,7 @@ function financeOpenTransactionModal() {
     .map(o => `<option value="${o.id}">${academyEsc(o.number || o.id)} · ${academyEsc(getClient(o.clientId)?.name || '')}</option>`).join('');
   state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content p-6" style="max-width:38rem">
     <div class="flex items-center justify-between gap-3 mb-3"><div><h3 class="font-semibold text-lg">Новая операция</h3><p class="text-xs text-gray-500">Только фактическое движение денег</p></div><button class="btn-ghost" onclick="closeModal()">✕</button></div>
+    ${financeBankAccountPickerHtml()}
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
       <div><label>Тип</label><select id="fin-type" onchange="financeTransactionTypeChanged()"><option value="income">Приход</option><option value="expense">Расход</option><option value="transfer">Перевод</option></select></div>
       <div><label>Сумма ($)</label><input id="fin-amount" type="number" min="0" step="0.01" placeholder="0.00"></div>
@@ -52524,9 +52574,10 @@ function financeOpenTransactionModal() {
       <div><label>Теги</label><input id="fin-tags" placeholder="smart, склад, срочно"></div>
       <div class="md:col-span-2"><label>Комментарий</label><input id="fin-note" placeholder="Назначение платежа"></div>
     </div>
-    <div class="flex justify-end gap-2 mt-4"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button class="btn-primary" onclick="financeSaveTransaction()">Сохранить операцию</button></div>
+    <div class="flex justify-end gap-2 mt-4"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button id="fin-manual-save" class="btn-primary" onclick="financeSaveTransaction()">Сохранить операцию</button></div>
   </div></div>`;
   render();
+  void financeLoadConnectedBankAccounts();
 }
 
 function financeTransactionTypeChanged() {
@@ -52548,6 +52599,7 @@ function financeTransactionCategoryChanged() {
 }
 
 function financeSaveTransaction() {
+  if (document.getElementById('fin-bank-account')?.value) return alert('Откройте операции выбранного банка; не записывайте банковский платёж повторно.');
   const type = document.getElementById('fin-type')?.value;
   const amount = Math.abs(Number(document.getElementById('fin-amount')?.value) || 0);
   const accountId = document.getElementById('fin-account')?.value;
