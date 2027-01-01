@@ -8389,7 +8389,8 @@ function proposalWizardSummaryHtml(o, groups, total, deposit, client, { newTotal
 // which is in the package at $0.
 function smartRoleDefaults(role, capacityW = 0) {
   return ({
-    zone: { name: 'Подключение зоны', unit: 'zone' },
+    // Owner, 2027-01-01: the rate is $25 per connected zone for the whole crew, not per worker.
+    zone: { name: 'Подключение зоны', unit: 'zone', installerRatePerSqft: 25 },
     power: { name: capacityW ? `Блок питания ${capacityW}W` : 'Блок питания', unit: 'piece' },
     multi: { name: 'Блок питания мультизона', unit: 'piece' },
     electric: { name: 'Электрические работы', unit: 'piece' },
@@ -8412,7 +8413,7 @@ function smartCreateOffering(oid, rid, role, capacityW = 0, inputId = '') {
   // Silicone is in the package: the client pays $0, so the number typed is the installer's rate per sq ft.
   const fields = role === 'silicone'
     ? { pricePerSqft: 0, installerRatePerSqft: price, noFilm: true }
-    : { pricePerSqft: price, installerRatePerSqft: 0 };
+    : { pricePerSqft: price, installerRatePerSqft: base.installerRatePerSqft ?? 0 };
   db.settings.serviceOfferings.push({ id: 'svc_' + uid(), direction: 'smart', name: base.name, unit: base.unit, ...fields, ...(base.pricedByPanels ? { pricedByPanels: true, panelTiers: {} } : {}), active: true, sort, createdFrom: 'smart-measure' });
   const o = getOrder(oid);
   if (o && typeof syncSmartCashierServices === 'function') syncSmartCashierServices(o);
@@ -8435,7 +8436,11 @@ function managerSmartRoomFieldsHtml(oid, room) {
         : unit === 'sqft' ? qtyText : `${system.zones} ${serviceOfferingUnitShort(offering) || 'шт.'}`;
       return `<div class="smart-kp-row ready"><span>${academyEsc(label)}</span><b>${academyEsc(offering.name)} · ${academyEsc(amount)} · в пакете, клиенту $0</b></div>`;
     }
-    if (priced) return `<div class="smart-kp-row ready"><span>${academyEsc(label)}</span><b>${academyEsc(offering.name)} · ${qty} × ${fmtMoney(Number(offering.pricePerSqft) || 0)} = ${fmtMoney(qty * (Number(offering.pricePerSqft) || 0))}</b></div>`;
+    if (priced) {
+      // Rates and missing payroll configuration are owner-only; do not change an existing or historical line silently.
+      const missingCrewRate = canCreate && role === 'zone' && !(Number(offering.installerRatePerSqft) > 0);
+      return `<div class="smart-kp-row ${missingCrewRate ? 'missing' : 'ready'}"><span>${academyEsc(label)}</span><b>${academyEsc(offering.name)} · ${qty} × ${fmtMoney(Number(offering.pricePerSqft) || 0)} = ${fmtMoney(qty * (Number(offering.pricePerSqft) || 0))}${missingCrewRate ? '<br><small>Ставка бригады не задана — проверьте «Услуги и цены» и начисление проекта.</small>' : ''}</b></div>`;
+    }
     if (offering) return `<div class="smart-kp-row missing"><span>${academyEsc(label)}</span><b>«${academyEsc(offering.name)}» без цены — укажите её в «Услугах и ценах»</b></div>`;
     const name = smartRoleDefaults(role, capacityW)?.name || label;
     return `<div class="smart-kp-row missing"><span>${academyEsc(label)} · ${qty}</span>${canCreate ? `<div class="smart-kp-create"><b>«${academyEsc(name)}» нет в прайсе</b><input id="smart-new-${room.id}-${role}" type="number" min="0" step="${role === 'silicone' ? '0.01' : '1'}" inputmode="decimal" placeholder="${role === 'silicone' ? 'Монтажнику, $ / sq ft' : 'Цена, $'}"><button type="button" class="btn-primary" onclick="smartCreateOffering('${oid}','${room.id}','${role}',${Number(capacityW) || 0})">Создать услугу</button></div>` : `<b>«${academyEsc(name)}» нет в прайсе — в КП не войдёт. Попросите владельца добавить.</b>`}</div>`;
