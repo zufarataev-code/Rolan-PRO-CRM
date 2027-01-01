@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
       userId: subject.user_id,
       fullName: subject.full_name,
       roles: subject.user_accesses.filter(access => !role || access.role.code === role).map((access) => access.role.code),
-      redirectTo: "/legacy-crm",
+      redirectTo: role === ROLE_CODES.INSTALLER || role === ROLE_CODES.CONSULTANT ? "/legacy-crm" : "/crm",
     },
     meta: {},
     errors: [],
@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
 
 /** Leaves the preview. Allowed for anyone: clearing the cookie is always safe. */
 export async function DELETE() {
-  const response = NextResponse.json({ data: { redirectTo: "/legacy-crm?panel=team" }, meta: {}, errors: [] });
+  const response = NextResponse.json({ data: { redirectTo: "/crm/team" }, meta: {}, errors: [] });
   response.cookies.set(previewCookie("", 0));
   return response;
 }
