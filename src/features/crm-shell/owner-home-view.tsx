@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { DirectionProfit } from "./direction-profit";
+import { OwnerSaleIndicators } from "./owner-sale-indicators";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { money, moneyExact, plural } from "@/features/crm-shell/format";
 import { MoneyCard, MoneyChip, MoneyTile, projectLink } from "@/features/crm-shell/money-ui";
@@ -119,6 +120,7 @@ export function OwnerHome() {
       {!data && (loading || !error) ? <LoadingBlock /> : null}
       {data && overview ? (
         <>
+          {pulse?.salesLifecycle ? <OwnerSaleIndicators data={pulse.salesLifecycle} periodKey={`${period}:${shift}`} /> : null}
           <MoneyCard className="is-wide is-ok-card" label="Главные цифры" title="Деньги и прибыль">
             <section data-owner-period-metrics data-period={period} data-shift={shift} aria-label="Показатели за выбранный период">
               <p className="crm-m-note"><strong>За выбранный период · {data.label}</strong></p>

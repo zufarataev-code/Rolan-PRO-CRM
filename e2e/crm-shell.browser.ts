@@ -186,6 +186,24 @@ async function main() {
         }
         const broken = await page.getByText(/Не удалось|Ошибка загрузки/).count();
         if (broken) failures.push(`${name}@${label}: the screen shows a load error`);
+        if (name === 'home') {
+          const indicators = page.locator('[data-owner-sale-indicators]');
+          await indicators.waitFor({state:'visible'});
+          assert.equal(await indicators.locator('[data-sale-indicator]').count(), 5);
+          const response = await context.request.get(base + '/api/v1/crm-ui/owner-home?part=period&period=week&shift=0');
+          assert.ok(response.ok());
+          const model = (await response.json()).data.periodPulse.salesLifecycle;
+          await indicators.locator('[data-sale-indicator="sold"]').click();
+          const details=page.locator('[data-sale-details]');
+          await details.waitFor({state:'visible'});
+          assert.equal(await details.locator('.crm-sale-projects li').count(),model.sold.count);
+          const projectLink=details.locator('.crm-sale-project-link').first();
+          if (model.sold.count) assert.ok((await projectLink.getAttribute('href'))?.startsWith('/crm/projects/'));
+          await indicators.locator('[data-sale-indicator="inProgress"]').click();
+          assert.equal(await details.locator('.crm-sale-projects li').count(),model.inProgress.count);
+          await indicators.locator('[data-sale-indicator="inProgress"]').click();
+          await details.waitFor({state:'hidden'});
+        }
         if (name === 'home' && viewport.width === 375) {
           const group = page.getByRole('group', {name: 'Период', exact: true});
           await group.waitFor({state: 'visible'});

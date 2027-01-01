@@ -648,3 +648,24 @@ test("a November imported appointment with no actual work date never moves an Oc
   const req={model:"overview" as const};
   assert.deepEqual(runCrmEngine(next,owner,req,custom),runCrmEngine(data,owner,req,custom));
 });
+
+test("sale indicators use first actual advance, not booking/import date; split completion and debt", () => {
+  const model=runCrmEngine<NonNullable<NonNullable<CrmOverview["periodPulse"]>["salesLifecycle"]>>(payload,owner,{model:"overview"},new vm.Script(source+`
+    crmShellRun=function(){
+      const owner={role:'owner'};
+      orderRevenue=o=>o.price; orderDebt=o=>Math.max(0,o.price-(o.paid||0)); getClient=()=>null;
+      const p=(id,amount,date,note='Аванс',extra={})=>({id,amount,date,note,...extra});
+      const o=(id,props={})=>({id,number:id,price:6000,status:'installation_scheduled',paid:3000,depositReceived:true,payments:[p('p'+id,3000,'2026-12-20')],...props});
+      const rows=[o('jan'),o('part',{serviceProgress:{electric:{status:'done'}}}),o('done',{status:'completed',installationDoneAt:'2026-12-28',paid:6000,payments:[p('d1',3000,'2026-12-03'),p('d2',3000,'2026-12-29','Остаток')]}),o('debt',{status:'installation_done',installationDoneAt:'2026-12-28'}),o('earlier',{payments:[p('e1',3000,'2026-10-15'),p('e2',3000,'2026-12-10','Остаток')],paid:6000,status:'completed',installationDoneAt:'2026-12-10'}),o('later',{status:'completed',installationDoneAt:'2027-01-06'}),o('waived',{paymentTerms:'after_completion',status:'completed',paid:6000,payments:[p('f',6000,'2026-12-20','Аванс')]}),o('undated',{payments:[p('u',3000,'','Аванс',{recordedAt:'2026-12-20'})]}),o('invalid',{payments:[p('i',3000,'bad date')]}),o('mismatch',{installationDoneAt:'2026-12-18',status:'measurement_done'}),o('pending',{payments:[p('pn',3000,'2026-12-20','Аванс',{confirmed:false})],paid:0}),o('full',{paid:6000,payments:[p('all',6000,'2026-12-20','Полная оплата')]}),o('cancelled',{status:'cancelled'}),o('draft',{quickEntryDraft:true}),o('old-import',{payments:[p('old',3000,'2026-12-20','Аванс',{legacyPaid:true})]})];
+      return JSON.stringify(crmShellSalesLifecycle(owner,rows.concat(rows[0]),new Date(2026,11,1),new Date(2027,0,1)));
+    };`));
+  const ids=(group:keyof typeof model)=>model[group].rows.map(row=>row.id).sort();
+  assert.deepEqual(ids('sold'),['debt','done','jan','later','mismatch','part']);
+  assert.equal(model.sold.value,36000);assert.equal(model.sold.deposits,18000);
+  assert.deepEqual(ids('completed'),['debt','done']);
+  assert.deepEqual(ids('notStarted'),['jan']);assert.deepEqual(ids('inProgress'),['part']);
+  assert.deepEqual(ids('completedUnpaid'),['debt','later']);assert.deepEqual(ids('completedOutsidePeriod'),['later']);
+  assert.deepEqual(ids('review'),['mismatch']);assert.deepEqual(ids('depositReview'),['invalid','old-import','undated']);
+  assert.deepEqual(ids('fullOnly'),['full','waived']);
+  assert.equal(model.inProgress.remaining,3000);
+});
