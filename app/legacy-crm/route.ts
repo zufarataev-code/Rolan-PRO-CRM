@@ -441,6 +441,9 @@ export async function GET(request: NextRequest) {
         background: #fff; color: #7c2d12; font: inherit;
       }
       body { padding-top: 40px !important; }
+      html[data-rp-embed="1"] #rolanpro-preview-bar { display: none !important; }
+      html[data-rp-embed="1"] { --rp-topbar-offset: 0px; }
+      html[data-rp-embed="1"] body { padding-top: 0 !important; }
     </style>
     <div id="rolanpro-preview-bar" role="status">
       <span><i>Вы смотрите глазами: </i>${escapeHtml(session.user.full_name)}<i>. Только просмотр — изменения не сохраняются.</i></span>
