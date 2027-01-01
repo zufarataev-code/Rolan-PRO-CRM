@@ -11,7 +11,7 @@ const stages = readFileSync('private/legacy/production-stages.js', 'utf8');
 const fn = (src: string, name: string) => { const a = src.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return src.slice(a, src.indexOf('\n}\n', a) + 3); };
 
 type Row = Record<string, any>;
-const offerings: Row = { decor: { id: 'decor', installerRatePerSqft: 5 } };
+const offerings: Row = { decor: { id: 'decor', installerRatePerSqft: 5 }, zone: { id:'zone', installerRatePerSqft:25 } };
 
 function load(order: Row) {
   const users: Row[] = [
@@ -82,4 +82,15 @@ test('contractor work still pays the staff installer nothing, typed sum or not',
   // projectLines carries contractorPayout on the line in the CRM; mirror that here.
   ctx.projectLines = (x: Row) => x.extraServices.map((line: Row) => ({ name: 'decor', offeringId: 'decor', windows: [], sources: [line], installerIds: x.installerIds, qty: line.qty, contractorPayout: line.contractorPayout }));
   assert.equal(crewTotal(ctx, o), 0);
+});
+
+
+test('three connected Smart zones at $25 per crew, split across two assigned installers', () => {
+  const o={...order(),extraServices:[{id:'z',offeringId:'zone',qty:3}]};
+  const ctx=load(o);
+  assert.equal(ctx.installerServiceShare(o,'a'),37.5);
+  assert.equal(ctx.installerServiceShare(o,'b'),37.5);
+  assert.equal(ctx.installerServiceShareLines(o,'a')[0].total,75);
+  const manualZero={...o,extraServices:[{id:'z',offeringId:'zone',qty:3,installerPayManual:0}]};
+  assert.equal(ctx.installerServiceShare(manualZero,'a'),0,'explicit owner override stays intact');
 });

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { ROLE_CODES } from "@/lib/auth/constants";
+import { destinationForRoles } from "@/lib/auth/destination";
 import { PREVIEW_COOKIE, PREVIEW_TTL_SECONDS, isValidPreviewTarget, loadSessionUser } from "@/lib/auth/preview";
 import { getRealRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
@@ -64,12 +65,13 @@ export async function POST(request: NextRequest) {
     return apiError(400, "invalid_payload", "Эта роль не назначена выбранному сотруднику.");
   }
 
+  const roles = subject.user_accesses.filter(access => !role || access.role.code === role).map((access) => access.role.code);
   const response = NextResponse.json({
     data: {
       userId: subject.user_id,
       fullName: subject.full_name,
-      roles: subject.user_accesses.filter(access => !role || access.role.code === role).map((access) => access.role.code),
-      redirectTo: "/legacy-crm",
+      roles,
+      redirectTo: destinationForRoles(roles),
     },
     meta: {},
     errors: [],
