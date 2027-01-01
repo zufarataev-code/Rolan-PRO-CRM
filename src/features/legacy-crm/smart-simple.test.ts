@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import vm from 'node:vm';
 
 // Owner, 2026-10-26: «в смарте выбираешь услугу и окна — значит подключение зон:
 // одно окно = одна зона, сразу. Электрика — только если требуется. Ты усложнил.»
@@ -30,9 +31,9 @@ test('the room card: three toggles, what joins the KP, and «Создать ус
   for (const text of ['⚡ Электромонтаж: разводка', '🔌 Электромонтаж: блок питания', 'Тип блока:', 'Мультизона — каждая зона отдельно', 'Попадёт в КП', '1 окно = 1 зона', 'Создать услугу', 'в КП не войдёт']) assert.ok(card.includes(text), text);
   const create = fn(stages, 'smartCreateOffering');
   assert.match(create, /direction: 'smart', name: base\.name, unit: base\.unit, \.\.\.fields/);
-  assert.match(create, /: \{ pricePerSqft: price, installerRatePerSqft: 0 \}/);
+  assert.match(create, /: \{ pricePerSqft: price, installerRatePerSqft: base\.installerRatePerSqft \?\? 0 \}/);
   assert.match(create, /if \(!\(price > 0\)\)/);
-  assert.equal(fn(stages, 'smartRoleDefaults').includes("zone: { name: 'Подключение зоны', unit: 'zone' }"), true);
+  assert.equal(fn(stages, 'smartRoleDefaults').includes("zone: { name: 'Подключение зоны', unit: 'zone', installerRatePerSqft: 25 }"), true);
 });
 
 test('the multi-zone is a type of power block, not a separate service', () => {
@@ -41,4 +42,16 @@ test('the multi-zone is a type of power block, not a separate service', () => {
   assert.doesNotMatch(desired, /multiRooms/);
   assert.equal(fn(stages, 'smartRoleDefaults').includes("multi: { name: 'Блок питания мультизона', unit: 'piece' }"), true);
   assert.match(fn(stages, 'managerSmartRoomFieldsHtml'), /Мультизона — каждая зона отдельно/);
+});
+
+
+test('new zone service saves the owner-approved crew rate independently of customer price', () => {
+  const ctx: any = vm.createContext({ document: { getElementById: () => ({ value: '100' }) }, db:{settings:{serviceOfferings:[]}}, serviceOfferingCanEdit:()=>true, serviceOfferingsAll:()=>[], uid:()=> 'new', getOrder:()=>null, save:()=>{}, refreshManagerMeasureModal:()=>{} });
+  vm.runInContext([fn(stages, 'smartRoleDefaults'),fn(stages,'smartCreateOffering')].join('\n'),ctx);
+  ctx.smartCreateOffering('o','r','zone');
+  const zone=ctx.db.settings.serviceOfferings[0];
+  assert.equal(zone.unit,'zone'); assert.equal(zone.pricePerSqft,100); assert.equal(zone.installerRatePerSqft,25);
+  ctx.smartCreateOffering('o','r','power',100);
+  assert.equal(ctx.db.settings.serviceOfferings[1].installerRatePerSqft,0);
+  assert.match(fn(stages,'managerSmartRoomFieldsHtml'), /canCreate && role === 'zone' && !\(Number\(offering.installerRatePerSqft\) > 0\)/);
 });
