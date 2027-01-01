@@ -55698,7 +55698,7 @@ function renderCalendarEventCard(ev, opts = {}) {
     <button class="calendar-event-card ${compact ? 'compact' : ''}" style="${calendarEventStyle(ev)}" onclick="${calendarOpenAction(o)}" title="${academyEsc(ev.info.title)} · ${academyEsc(o.number)}">
       <div class="calendar-event-top">
         <span class="calendar-event-kind">${ev.info.icon} ${academyEsc(ev.info.short)}</span>
-        <span class="calendar-event-time">${ev.kind === 'measure' && typeof measureWindow === 'function' && measureWindow(o) && !measureWindow(o).exact ? measureWindowTimeText(o) : calendarTimeLabel(ev.dt)}</span>
+        <span class="calendar-event-time">${ev.historicalRange ? 'Период' : ev.kind === 'measure' && typeof measureWindow === 'function' && measureWindow(o) && !measureWindow(o).exact ? measureWindowTimeText(o) : calendarTimeLabel(ev.dt)}</span>
       </div>
       <div class="calendar-event-title">${academyEsc(o.number)} · ${academyEsc(c?.name || 'Без клиента')}</div>
       ${ev.service && typeof installWorkKindMeta === 'function' ? `<div class="calendar-service-stripe" style="--work-color:${installWorkKindMeta(ev.service.kind).color}">${academyEsc(ev.service.name)}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}</div>` : ''}

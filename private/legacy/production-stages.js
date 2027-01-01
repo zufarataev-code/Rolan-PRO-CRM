@@ -3245,8 +3245,38 @@ function calendarEventsForOrder(o, type) {
   });
   return [...remaining, ...historical].sort((a,b) => a.dt - b.dt || a.id.localeCompare(b.id));
 }
+/** Display one confirmed imported project period on its calendar days.
+ * This is a read-only projection, NOT 21 work visits, check-ins or payroll trips. */
+function calendarHistoricalProjectRange(o, type) {
+  if (type !== 'install' || !o || o._imported !== true || o._importSource !== 'wiz' || !['completed','review_received'].includes(o.status)
+      || !o.projectStartedAt || !o.projectEndedAt || !o.installationDoneAt || (o.serviceSchedules || []).length !== 1
+      || (o.tintwizAppointmentHistory?.events || []).some(event => event.kind === 'install')) return null;
+  const role = typeof currentUser === 'function' ? currentUser()?.role : '';
+  if (!['owner','manager','installer'].includes(role)) return null;
+  const groups=projectServiceGroups(o);
+  if (groups.length !== 1) return null;
+  const group=groups[0], assignment=projectServiceAssignment(o,group);
+  if (!assignment.installationAt || assignment.endsAt || ![o.projectStartedAt,o.projectEndedAt,o.installationDoneAt,assignment.installationAt].every(at=>Number.isFinite(Date.parse(at)))) return null;
+  const start=payrollLaYmd(o.projectStartedAt),end=payrollLaYmd(o.projectEndedAt);
+  if (start >= end || payrollLaYmd(o.installationDoneAt)!==end || payrollLaYmd(assignment.installationAt)!==start || end > payrollLaYmd(new Date())) return null;
+  const duration=(Date.parse(end+'T12:00:00Z')-Date.parse(start+'T12:00:00Z'))/86400000+1;
+  if (!Number.isInteger(duration) || duration<2 || duration>366) return null;
+  const crew=[...new Set(assignment.installerIds || [])];
+  if (role==='installer' && !crew.includes(currentUser()?.id)) return null;
+  const scoped={...o,installerIds:crew,hiredNames:assignment.hiredNames||[]};
+  const name='Период работ '+start.slice(8)+'.'+start.slice(5,7)+'–'+end.slice(8)+'.'+end.slice(5,7)+' · не журнал визитов';
+  const info={...orderEventInfo(type),title:'Исторический период работ',short:'Период'};
+  const kind=typeof installWorkKind==='function'?installWorkKind(group):'film';
+  return Array.from({length:duration},(_,index)=>{
+    const day=payrollAddDays(start,index);
+    return {id:o.id+'_historical_period_'+group.id+'_'+day,o:scoped,kind:type,dt:calendarEventInstant(day),info,note:name,historicalRange:true,
+      service:{name,kind,day:index+1,days:duration}};
+  }).filter(ev=>ev.dt);
+}
 function calendarPrimaryEventsForOrder(o, type) {
   const info = orderEventInfo(type);
+  const historicalRange = typeof calendarHistoricalProjectRange === 'function' ? calendarHistoricalProjectRange(o,type) : null;
+  if (historicalRange) return historicalRange;
   if(type==='install' && projectStages(o).length && o.status!=='proposal_accepted') {
     const stageServices=new Set(projectStages(o).map(s=>s.serviceId));
     const staged=projectStages(o).filter(s=>s.startsAt).map(s=>({o:{...o,installerIds:s.installerIds || [],installationAt:s.startsAt,installationDurationMinutes:Math.max(1,(Date.parse(s.endsAt)-Date.parse(s.startsAt))/60000),stageId:s.id,stageTitle:s.title},dt:calendarEventInstant(s.startsAt),kind:type,info,id:o.id+'_stage_'+s.id,note:s.title,stageId:s.id,title:s.title})).filter(s=>s.dt);
