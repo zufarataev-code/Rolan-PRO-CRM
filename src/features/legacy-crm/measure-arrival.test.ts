@@ -216,8 +216,10 @@ test("the booking, the client notice and the CRM screens use the window", () => 
   const confirm = fn(legacy, "confirmScheduleMeasurement");
   assert.match(confirm, /measureReadWindowEnd\('msch', at\)/);
   assert.match(confirm, /if \(windowEnd\) o\.measurementWindowEndAt = windowEnd;\n {2}else delete o\.measurementWindowEndAt;/);
-  assert.match(fn(legacy, "notifyClientEventScheduled"), /type === 'measure' && typeof measureWhenText === 'function'/);
-  assert.match(fn(legacy, "smsVars"), /measurement_scheduled' && typeof measureWhenText/);
+  // The client's text itself is checked in client-notice-time.test.ts.
+  assert.match(fn(legacy, "notifyClientEventScheduled"), /clientEventWhenText\(o, type, lang\)/);
+  assert.match(fn(legacy, "smsVars"), /clientEventWhenText\(o, eventType,/);
+  assert.match(fn(legacy, "clientEventWhenText"), /type === 'measure' \? o\?\.measurementWindowEndAt/);
   assert.match(fn(legacy, "renderMeasurerList"), /measureArrivalBadgeHtml\(o\)/);
   assert.match(fn(legacy, "renderMeasurerDashboard"), /measureArrivalBadgeHtml\(nextTask\)/);
   assert.match(fn(legacy, "renderCalendarEventCard"), /measureArrivalBadgeHtml\(o\)/);
