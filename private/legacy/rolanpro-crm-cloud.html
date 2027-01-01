@@ -39397,10 +39397,12 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
   const filmChanged = previousCatalogId !== (line.catalogId || '');
   // Historical imports describe material that was already consumed. They must
   // never create or modify today's purchase requests or warehouse demand.
-  if (!o.quickEntryDraft && !historicalGeometry) {
-    if (filmChanged && previousCatalogId) reconcileManualFilmPurchase(o, previousCatalogId, 'в проекте выбрана другая плёнка');
-    if (line.catalogId && (filmChanged || field === 'qty')) reconcileManualFilmPurchase(o, line.catalogId, 'метраж в проекте обнулён');
-    if (field === 'startDate') refreshManualFilmNeededBy(o);
+  if (!o.quickEntryDraft) {
+    if (!historicalGeometry) {
+      if (filmChanged && previousCatalogId) reconcileManualFilmPurchase(o, previousCatalogId, 'в проекте выбрана другая плёнка');
+      if (line.catalogId && (filmChanged || field === 'qty')) reconcileManualFilmPurchase(o, line.catalogId, 'метраж в проекте обнулён');
+      if (field === 'startDate') refreshManualFilmNeededBy(o);
+    }
   }
   projectEstimateMarkChanged(o, 'Изменена быстрая позиция проекта');
   save(); refreshProjectQuickLineEditor(oid);
