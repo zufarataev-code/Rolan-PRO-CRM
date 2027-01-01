@@ -14,6 +14,11 @@ const primary: { id: Group; label: string; short: string; tone: string; value: "
   { id: "inProgress", label: "В работе · частично", short: "Остаток к получению", tone: "work", value: "remaining" },
   { id: "completedUnpaid", label: "Выполнено · долг", short: "Остаток после работ · не прибавлять к выполненным", tone: "debt", value: "remaining" },
 ];
+const carryover: { id: Group; label: string; tone: string }[] = [
+  { id: "carryoverNotStarted", label: "Аванс есть · не начато", tone: "waiting" },
+  { id: "carryoverInProgress", label: "В работе · частично", tone: "work" },
+  { id: "carryoverCompletedUnpaid", label: "Выполнено · долг", tone: "debt" },
+];
 const other: { id: Group; label: string }[] = [
   {id:"completedOutsidePeriod",label:"Завершены в другом периоде"},
   {id:"review",label:"Статус работ требует сверки"},
@@ -21,14 +26,22 @@ const other: { id: Group; label: string }[] = [
   {id:"fullOnly",label:"Полная оплата без аванса"},
 ];
 
-export function OwnerSaleIndicators({ data, periodKey }: { data: CrmSalesLifecycle; periodKey: string }) {
+export function OwnerSaleIndicators({ data, periodKey, periodLabel }: { data: CrmSalesLifecycle; periodKey: string; periodLabel: string }) {
   const [selection, setSelection] = useState<{ key: string; group: Group } | null>(null);
   const chosen = selection?.key === periodKey ? selection.group : null;
   const group = chosen ? data[chosen] : null;
-  const selectedLabel = [...primary,...other].find(x => x.id === chosen)?.label;
+  const chosenCarryover = carryover.find(x => x.id === chosen);
+  const selectedLabel = chosenCarryover ? `Переходящие · ${chosenCarryover.label}` : [...primary,...other].find(x => x.id === chosen)?.label;
   const toggle = (id: Group) => setSelection(chosen === id ? null : { key: periodKey, group: id });
   return <MoneyCard className="is-wide is-ok-card" label="Продажи и выполнение" title="Продажи · монтаж · остаток">
-    <p className="crm-m-note">Продажи — месяц первого аванса, не замера. Монтаж и получение денег считаются отдельно. Текущий статус проектов этого периода показан на сегодня.</p>
+    <p className="crm-m-note"><strong>Продажи за выбранный период · {periodLabel}</strong> (по первому авансу). Статус работ показан на сегодня.</p>
+    <h3 className="mt-3 font-semibold">Переходящие из предыдущих периодов · на сегодня</h3>
+    <p className="crm-m-note">Оставшиеся работы и долг клиентов, отдельно от продаж выбранного периода.</p>
+    <section className="crm-sale-secondary" aria-label="Переходящие проекты" data-sale-carryover>
+      {carryover.map(x => <button type="button" key={x.id} aria-pressed={chosen===x.id} data-carryover-indicator={x.id} className={`crm-sale-secondary-btn crm-sale-indicator is-${x.tone}`} onClick={()=>toggle(x.id)}>
+        <span>{x.label}: {data[x.id].count}</span><br /><strong>{moneyExact(data[x.id].remaining)}</strong>
+      </button>)}
+    </section>
     <section className="crm-sale-indicators" aria-label="Продажи и состояние работ" data-owner-sale-indicators>
       {primary.map(x => {
         const item=data[x.id];

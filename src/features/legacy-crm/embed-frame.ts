@@ -363,6 +363,12 @@ html[data-rp-embed="1"] body #app > .app-shell.role-installer .tech-sheet .cut-r
   -webkit-text-fill-color: #475569 !important;
 }
 @media (max-width: 767px) {
+  /* On the light phone layout the project breadcrumb is on a pale surface,
+     not the office's dark desktop strip. Preserve the surface and read the name. */
+  html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) body #app > .app-shell.role-measurer .order-clean-topbar .order-clean-heading {
+    color: #14362f !important;
+    -webkit-text-fill-color: #14362f !important;
+  }
   /* Mobile field cards retain their approved light-mint document surface,
      even in the emerald theme. Keep dark ink on that surface. */
   html[data-rp-embed="1"][data-rp-crm-theme="emerald"] body #app > .app-shell.role-measurer .field-task-card h3 {
