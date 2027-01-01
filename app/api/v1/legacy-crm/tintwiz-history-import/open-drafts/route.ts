@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
       if (!plan) return apiError(400,"invalid_rows","Проверьте источник, исторические даты, адреса и размеры. Ничего не внесено.");
       const revision=primary.revision, archiveRevision=archive?.revision??0;
       const token=openTintWizDraftToken(revision,archiveRevision,plan);
-      const report={revision,archiveRevision,token,ready:plan.ready.map(c=>({sourceCode:c.sourceCode,number:c.sourcePO,sourceDate:c.sourceCreatedAt,sourceStatus:c.sourceStatus,direction:c.directionId||"unconfirmed",panes:c.sourceWindows.reduce((n,w)=>n+w.qty,0),visits:c.events.length})),existing:plan.existing,hold:plan.hold};
+      const report={revision,archiveRevision,token,ready:plan.ready.map(c=>({sourceCode:c.sourceCode,number:c.sourcePO,sourceDate:c.sourceCreatedAt,sourceStatus:c.sourceStatus,direction:c.directionId||"unconfirmed",panes:c.sourceWindows.reduce((n,w)=>n+w.qty,0),visits:c.events.length,...(c.paidEvidenceOnly?{existingClientId:c.existingClientId,paidEvidenceOnly:true,sourceInvoiceId:c.sourceInvoiceId,sourcePaidReference:c.sourcePaidReference,sourcePaidAt:c.sourcePaidAt,sourcePaymentMethod:c.sourcePaymentMethod}:{})})),existing:plan.existing,hold:plan.hold};
       if (input.action==="preview") return apiSuccess(report);
       if (input.revision!==revision || input.archiveRevision!==archiveRevision || input.token!==token)
         return apiError(409,"revision_conflict","CRM или связи изменились после проверки. Повторите предпросмотр.");

@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+
 import { planOpenTintWizDrafts, openTintWizDraftToken, buildOpenTintWizDrafts } from "./tintwiz-open-drafts";
 
 const now = new Date("2026-12-31T21:00:00Z");
@@ -133,4 +135,51 @@ test("existing import remains separate; route authorizes the owner, requires exa
   assert.match(route,/where:\{workspace_id:"primary",revision\}/);assert.match(route,/TransactionIsolationLevel\.Serializable/);
   assert.doesNotMatch(route,/sendClient|settleProductionProject|pushAfterLegacySave|addOrderPayment|historyIssueFilm/);
   assert.doesNotMatch(closed,/(?:updateMany|update|create)\([\s\S]{0,150}workspace_id: "primary"/);
+});
+
+test("owner-selected exact repeat client can receive distinct paid-source evidence drafts, never another client or payment",()=>{
+  const customer={id:"existing-client",name:base.client.name,phone:base.client.phone,email:base.client.email,address:base.client.address,_wizContactCode:base.client.sourceContactCode,keepOwnerEdit:"unchanged"};
+  const known={id:"known",clientId:customer.id,address:base.client.address,number:"Zakaz #908",_wizCode:"11111222",_tintWizHistory:{invoiceId:"99999888"},paid:2217.28};
+  const data={...workspace(),clients:[customer],orders:[known]};
+  const paid={...base,sourceStatus:"Paid in Full",sourceInvoiceStatus:"Paid",sourceInvoiceId:"1900994752",sourcePaidReference:550,sourcePaidAt:"2026-12-15T10:09:00-08:00",sourcePaymentMethod:"Cash",existingClientId:customer.id,historicalPaidEvidenceOnly:true};
+  const p=plan([paid],data)!;
+  assert.equal(p.ready.length,1);
+  const {next}=buildOpenTintWizDrafts(data,p.ready,"owner",now);
+  assert.deepEqual(next.clients,data.clients,"no client creation or edits");
+  assert.deepEqual(next.orders![0],known);
+  const draft=next.orders![1] as any;
+  assert.equal(draft.clientId,customer.id);assert.equal(draft.status,"new");assert.equal(draft.quickEntryDraft,true);
+  assert.equal(draft._tintWizHistory.sourcePaymentMethod,"Cash");assert.equal(draft._tintWizHistory.paidReference,550);
+  assert.equal(draft._tintWizHistory.sourcePaidAt,"2026-12-15T18:09:00.000Z");
+  assert.equal(draft.historicalImportRequiresReceiptReconciliation,true);assert.equal(draft.paid,0);
+  assert.equal(draft.historyPaid,undefined);assert.equal(draft.payments,undefined);assert.equal(draft.installationDoneAt,undefined);
+  for(const key of ["finance","payrollPayments","inventoryMovements","notifications"] as const)assert.deepEqual(next[key],data[key]);
+  assert.deepEqual(plan([paid],next)!.existing,[paid.sourceCode]);
+  // Distinct second source and invoice for same exact client and site can coexist.
+  const other={...paid,sourceCode:"22223333",sourceInternalId:"33334444",sourcePO:"Zakaz #945",sourceInvoiceId:"221566827",sourcePaidReference:2955.26,sourcePaymentMethod:"Stripe",sourcePaidAt:"2026-12-16T08:43:00-08:00",appointments:[]};
+  assert.equal(plan([other],next)!.ready.length,1);
+  const differentlyIdentified={id:"different-client",name:base.client.name,phone:"5555550199",address:"11 Other Street, Los Angeles, CA 90000",_wizContactCode:"777888"};
+  assert.equal(plan([other],{...next,clients:[...next.clients!,differentlyIdentified]})!.ready.length,1);
+  const unresolved={id:"unresolved",name:base.client.name};
+  assert.equal(plan([other],{...next,clients:[...next.clients!,unresolved]})!.ready.length,0);
+  const newSite={...other,existingClientNewSiteConfirmed:true,client:{...other.client,address:"10 Different Street, Los Angeles, CA 90000"}};
+  const newSitePlan=plan([newSite],next)!;assert.equal(newSitePlan.ready.length,1);
+  const second=buildOpenTintWizDrafts(next,newSitePlan.ready,"owner",now).next;
+  assert.deepEqual(second.clients,next.clients);assert.equal(second.orders!.at(-1)!.address,newSite.client.address);
+  assert.equal(plan([{...newSite,client:{...newSite.client,sourceContactCode:"unverified"}}],next)!.ready.length,0);
+  for(const conflict of [{...other,sourceInvoiceId:paid.sourceInvoiceId},{...other,sourcePO:paid.sourcePO},{...other,existingClientId:"unknown"},{...other,client:{...other.client,address:"10 Different Street, Los Angeles, CA 90000"}}])assert.equal(plan([conflict],next)!.ready.length,0);
+  const unrelated={id:"lead",phone:base.client.phone,address:base.client.address};
+  assert.equal(plan([other],next,[],[unrelated])!.ready.length,0,"unlinked lead still held");
+  assert.equal(plan([{...paid,historicalPaidEvidenceOnly:false}],data),null,"ordinary unpaid importer unchanged");
+});
+
+test("source paid reference cannot be closed by old quick-entry path, no stock or employee notification",()=>{
+ const html=readFileSync("private/legacy/rolanpro-crm-cloud.html","utf8");
+ const stages=readFileSync("private/legacy/production-stages.js","utf8");
+ const state=readFileSync("app/api/v1/legacy-crm/state/route.ts","utf8");
+ assert.match(stages,/if \(o\.historicalImportRequiresReceiptReconciliation\) \{ alert\(/);
+ assert.match(stages,/if \(o\?\.historicalImportRequiresReceiptReconciliation\) return null/);
+ assert.match(html,/if \(o\.historicalImportRequiresReceiptReconciliation\) return alert/);
+ assert.match(state,/previous\.historicalImportRequiresReceiptReconciliation === true/);
+ assert.match(state,/receipt_reconciliation_required/);
 });

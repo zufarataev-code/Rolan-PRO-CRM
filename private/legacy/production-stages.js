@@ -9016,6 +9016,7 @@ function historyNotifyFilmShortage(o, shortages) {
   return owners.length;
 }
 function historyIssueFilm(o, endDate) {
+  if (o?.historicalImportRequiresReceiptReconciliation) return null;
   // Once per project: a project that already took its film (the funnel's own write-off) is left alone.
   if (!o || o._inventoryDeducted || o._historyFilmIssuedAt) return null;
   const date = historyDateValue(endDate) || new Date().toISOString().slice(0, 10);
@@ -10003,6 +10004,7 @@ function historySectionOpen(oid) {
 async function historyCloseDraft(oid) {
   const o = getOrder(oid);
   if (!historyIsDraft(o) || currentUser()?.role !== 'owner') return false;
+  if (o.historicalImportRequiresReceiptReconciliation) { alert('Оплата из TintWiz пока только справка. Сначала сверить фактический приход, без повторной проводки.'); return false; }
   if (typeof projectQuickFillLineDates === 'function') projectQuickFillLineDates(o);
   const issues = projectQuickCompletionIssues(o);
   if (issues.length) { alert('Чтобы добавить проект, заполните: ' + issues.join(', ') + '.'); return false; }
@@ -10477,6 +10479,7 @@ function historyNotifyOwners(o) {
 async function historyAddProject(oid) {
   const o = getOrder(oid);
   if (!historyIsDraft(o) || !historyCardEditable(o)) return;
+  if (o.historicalImportRequiresReceiptReconciliation) return alert('Оплата из TintWiz требует сверки с фактическим приходом. Проект остаётся черновиком.');
   const s = quickEntryState();
   if (s.committing) return;
   if (currentUser()?.role === 'owner') {
@@ -10656,6 +10659,7 @@ function renderHistoryEntryCard(o) {
         <div class="project-command-fact hist-fact" data-hist-film-summary><span>Плёнка услуг</span><strong>${filmNames.length ? academyEsc(filmNames.join(' · ')) : 'Не указана'}</strong></div>
       </div>
     </div>
+    ${o.historicalImportRequiresReceiptReconciliation ? `<div class="hist-note" role="status">Оплата TintWiz (справка): ${fmtMoneyCents(Number(o._tintWizHistory?.paidReference)||0)} · ${academyEsc(o._tintWizHistory?.sourcePaymentMethod||"")} · ${academyEsc(historyDateValue(o._tintWizHistory?.sourcePaidAt))}. Требуется сверка фактического прихода; не списывает склад, не начисляет зарплату.</div>` : ''}
     ${owner && !draft ? projectOwnerFinanceHtml(o, currentUser(), { historical: true }) : ''}
     ${o.quickEntry && editable ? `<section class="hist-sec" data-hist-client-sec>
       <h4>Клиент</h4>

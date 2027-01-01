@@ -398,7 +398,18 @@ export async function PUT(request: NextRequest) {
           { refused_project_id: String(order.id ?? ''), refused_project_number: String(order.number ?? '') });
       }
     }
-    settleProductionProject(previous, order, nextPayload as Record<string, any>, auth.session.user.user_id, { canAlreadySettle: !isPrivileged });
+    // Source-paid evidence on the imported draft is not a booked receipt. The
+    // ordinary historical close would create cash/stock/crew records; require a
+    // separately reviewed receipt path and preserve the source evidence.
+    if (previous.historicalImportRequiresReceiptReconciliation === true && (
+      order.historicalImportRequiresReceiptReconciliation !== true || order.quickEntryDraft !== true ||
+      order.quickProjectImportedCompleted === true || order.status !== "new" || Number(order.paid)!==0 ||
+      (Array.isArray(order.payments) && order.payments.length>0) ||
+      JSON.stringify(order._tintWizHistory) !== JSON.stringify(previous._tintWizHistory))) {
+      return apiError(409,"receipt_reconciliation_required","Историческая оплата пока справочная; завершение без сверки прихода запрещено.",
+        {refused_project_id:String(order.id??""),refused_project_number:String(order.number??"")});
+    }
+        settleProductionProject(previous, order, nextPayload as Record<string, any>, auth.session.user.user_id, { canAlreadySettle: !isPrivileged });
     // Check after server settlement. Existing historical adjustments are preserved, even on a reopened project.
     const adjustmentBefore = previous.id ? previous : legacyProjectsIncludingArchive(currentWorkspace.payload as Record<string, unknown>).find(other => other.id === order.id);
     if (isOwner && !installerAdjustmentChangeAllowed(adjustmentBefore, order)) {

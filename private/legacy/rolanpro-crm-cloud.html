@@ -40059,6 +40059,7 @@ function closeQuickProjectAsCompleted(oid) {
  */
 function closeQuickProjectAsCompletedWith(o, { requestedPaid = 0, paidDate = '', method = 'zelle', accountId = null, confirmed = false } = {}) {
   if (!o || currentUser()?.role !== 'owner') return;
+  if (o.historicalImportRequiresReceiptReconciliation) return alert('Сначала сверить фактический приход исторического проекта.');
   const range = projectQuickDateRange(o);
   const revenue = orderRevenue(o);
   paidDate = projectQuickDateValue(paidDate || range.endDate);
@@ -47818,7 +47819,7 @@ async function previewTintWizOpenDrafts() {
       return result.data;
     };
     const plan = await submit('preview');
-    const details = plan.ready.map(item => item.number + ' · ' + item.sourceDate + ' · ' + item.sourceStatus + ' · ' + item.direction + ' · ' + item.panes + ' стёкол · ' + item.visits + ' визитов').join('\n');
+    const details = plan.ready.map(item => item.number + ' · ' + item.sourceDate + ' · ' + item.sourceStatus + ' · ' + item.direction + ' · ' + item.panes + ' стёкол · ' + item.visits + ' визитов' + (item.paidEvidenceOnly ? ' · клиент уже в CRM ' + item.existingClientId + ' · счёт ' + item.sourceInvoiceId + ' · ' + fmtMoneyCents(item.sourcePaidReference) + ' ' + item.sourcePaymentMethod + ' — справка, не проводка' : '')).join('\n');
     const held = plan.hold.map(item=>item.sourceCode + ' (' + item.reason + ')').join(', ');
     const label = 'Черновиков к добавлению: ' + plan.ready.length + '\nУже существует: ' + plan.existing.length +
       '\nСовпадения на ручную сверку: ' + plan.hold.length + (held ? '\n' + held : '') + '\n' + details;
