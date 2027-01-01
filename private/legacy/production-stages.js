@@ -7604,6 +7604,7 @@ function projectApplyLineUnitPrice(line, price) {
   else if ((line.kind === 'quantity' || line.unitPriced) && source) {
     source.unitPrice = price;
     source.price = Math.round(price * (Number(source.qty) || 0) * 100) / 100;
+    if (source.autoWindowRemoval) source.removalPriceManual = true;
   } else if (line.kind === 'quick' && source) {
     // A quick-entry row keeps its total; its unit price is derived from it.
     source.price = Math.round(price * 100) / 100;
@@ -7763,7 +7764,7 @@ function projectSetTotal(oid, value, opts = {}) {
   }
   o.manualProjectTotal = Math.round(orderRevenue(o) * 100) / 100;
   projectEstimateMarkChanged(o, `Итог проекта задан вручную: ${fmtMoney(current)} → ${fmtMoney(o.manualProjectTotal)}`);
-  save();
+  if (!opts.deferSave) save();
   return true;
 }
 /** Back to the prices the lines had before the manual total (the directory price for a line added later). */
@@ -9220,12 +9221,12 @@ function historyLineRatePay(o, line) {
  *  мы платим». The owner types what the crew gets for one service; it goes to payroll as its own line, split
  *  between the people who did the service. Empty — the service pays quantity × the rate. */
 function historyInstallerPayFieldHtml(o, row, dis) {
-  const line = projectHistoricalEntryLines(o).find(item => item.id === row.id);
+  const line = projectHistoricalEntryLines(o).find(item => item.id === row.id) || (o.extraServices || []).find(item=>item.id===row.id&&item.autoWindowRemoval===true);
   if (!line) return '';
   const manual = typeof projectLineManualInstallerPay === 'function' ? projectLineManualInstallerPay(line) : null;
   let byRate = 0;
   try { byRate = historyLineRatePay(o, line); } catch { byRate = 0; }
-  return `<div class="hist-g2" data-hist-installer-pay><label class="hist-f">Монтажникам за услугу, $<input ${dis} type="number" min="0" step="1" value="${manual == null ? '' : manual}" placeholder="по ставке ${fmtMoney(byRate)}" onchange="historySetLineInstallerPay('${o.id}','${row.id}',this.value)"></label><small class="hist-muted">${manual == null ? `По ставке: ${fmtMoney(byRate)} на всех, кто делал. Впишите сумму — в «Зарплату» пойдёт она.` : `В «Зарплату» идёт ${fmtMoney(manual)} на всех, кто делал, по ставке было бы ${fmtMoney(byRate)}. Сотрите — снова по ставке.`}</small></div>`;
+  return `<div class="hist-g2" data-hist-installer-pay><label class="hist-f">Монтажникам за услугу, $<input ${dis} type="number" min="0" step="1" value="${manual == null ? '' : manual}" placeholder="по ставке ${fmtMoney(byRate)}" onchange="historySetLineInstallerPay('${o.id}','${row.id}',this.value)"></label><small class="hist-muted">${manual == null ? `По ставке: ${fmtMoney(byRate)} на всех, кто делал. Впишите сумму — в «Зарплату» пойдёт она.` : `В «Зарплату» идёт ${fmtMoney(manual)} на всех, кто делал, по ставке было бы ${fmtMoney(byRate)}. Это начисление, не новая выплата. Сотрите — снова по ставке.`}</small></div>`;
 }
 /** The same field for a service measured by windows; the rate sum is the windows' pay × complexity. */
 function historyWindowsInstallerPayFieldHtml(o, row, dis) {
@@ -9255,7 +9256,7 @@ function historySetWindowsInstallerPay(oid, groupKey, value) {
 function historySetLineInstallerPay(oid, lineId, value) {
   const o = getOrder(oid);
   if (!historyCardEditable(o) || currentUser()?.role !== 'owner') return;
-  const line = projectHistoricalEntryLines(o).find(item => item.id === lineId);
+  const line = projectHistoricalEntryLines(o).find(item => item.id === lineId) || (o.extraServices || []).find(item=>item.id===lineId&&item.autoWindowRemoval===true);
   if (!line) return;
   const text = String(value ?? '').trim();
   const amount = Number(text);
@@ -9625,11 +9626,41 @@ function historySetWindowsFilm(oid, key, catalogId) {
   projectEstimateMarkChanged(o, `Плёнка «${line?.name || 'услуга'}»: ${film ? catalogLabel(film) : 'не указана'}`);
   save(); historyRefresh(oid);
 }
+/** History fields display a service SUM, unlike the live direction window's per-unit rate. */
 function historySetPrice(oid, key, value) {
   const o = getOrder(oid);
   if (!historyCardEditable(o)) return;
-  projectSetLinePrice(oid, key, value, { history: true });
+  const sum = Number(String(value ?? '').trim().replace(',', '.'));
+  const line = projectLines(o).find(item => item.key === key);
+  if (!line || !String(value ?? '').trim() || !Number.isFinite(sum) || sum < 0) return;
+  const total = Math.round(sum * 100) / 100;
+  const counted = line.kind === 'windows' || line.kind === 'quantity' || line.unitPriced;
+  const coefficient = line.kind === 'windows' ? Number(db.settings.complexityCoefs?.[o.complexity || 'standard'] ?? 1) || 1 : 1;
+  const units = line.kind === 'windows' ? (line.windows || []).reduce((sum,win)=>sum+(Number(windowActualAreaSqft(win))||0),0) : Number(line.qty);
+  const divisor = counted ? units * coefficient : 1;
+  if (!(divisor > 0)) return alert('Сначала укажите размер или количество услуги.');
+  projectSetLinePrice(oid, key, total / divisor, { history: true });
   historyRefresh(oid);
+}
+/** Confirmed historical prices are facts, not a new price estimate. Geometry must not reprice them. */
+function historyGeometryConfirmed(o) {
+  return !!o && projectIsHistory(o) && !historyIsDraft(o) && (Number(o.paid)>0 || (o.payments||[]).some(p=>Number(p.amount)>0) || Number(o.manualProjectTotal)>0 || CLOSED_PROJECT_STATUSES.includes(o.status));
+}
+function historyGeometrySnapshot(o) {
+  if (!historyGeometryConfirmed(o)) return null;
+  const amount = Math.round(orderRevenue(o)*100)/100;
+  return amount>0 ? { amount, original: JSON.parse(JSON.stringify(o)) } : null;
+}
+function historyRestoreGeometryTotal(o, snapshot) {
+  if (!snapshot || Math.abs(orderRevenue(o)-snapshot.amount)<0.005) return true;
+  // Reuse the same price-distribution source; no payments, payroll or stock posting.
+  projectSetTotal(o.id, snapshot.amount, { force:true, deferSave:true });
+  if (Math.abs(orderRevenue(o)-snapshot.amount)<0.005) return true;
+  // If no counted line can carry that historical sum, do not save a changed price.
+  Object.keys(o).forEach(key=>delete o[key]);
+  Object.assign(o, snapshot.original);
+  alert('Размер не сохранён: он изменил подтверждённую сумму проекта. Сначала проверьте состав услуг.');
+  return false;
 }
 function historySetTotal(oid, value) {
   // The card re-renders while the total field still has focus: the browser then fires its pending «change»
@@ -10587,7 +10618,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Метраж, sq ft<input disabled value="${Number(row.qty || 0).toFixed(2)}"></label>
       </div>
       <div class="hist-g2">
-        <label class="hist-f">Цена, $<input ${dis} type="number" min="0" step="1" value="${Math.round(Number(row.price || 0) * 100) / 100}" onchange="historySetPrice('${o.id}','${jsQuote(row.key)}',this.value)"></label>
+        <label class="hist-f">Сумма услуги, $<input ${dis} type="number" min="0" step="1" value="${Math.round(Number(row.price || 0) * 100) / 100}" onchange="historySetPrice('${o.id}','${jsQuote(row.key)}',this.value)"></label>
         ${dateField(row)}
       </div>
       ${owner && typeof historyWindowsInstallerPayFieldHtml === 'function' ? historyWindowsInstallerPayFieldHtml(o, row, dis) : ''}
@@ -10614,7 +10645,7 @@ function renderHistoryEntryCard(o) {
       </div>
       ${row.usesFilm || row.measures.length ? historyMeasuresHtml(o, row, editable) : ''}
       <div class="hist-g2">
-        <label class="hist-f">Цена, $<input ${dis} type="number" min="0" step="1" value="${row.price}" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','price',this.value)"></label>
+        <label class="hist-f">Сумма услуги, $<input ${dis} type="number" min="0" step="1" value="${row.price}" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','price',this.value)"></label>
         ${dateField(row)}
       </div>
       ${owner && typeof historyInstallerPayFieldHtml === 'function' ? historyInstallerPayFieldHtml(o, row, dis) : ''}
@@ -10629,8 +10660,9 @@ function renderHistoryEntryCard(o) {
       <div class="hist-svc-head"><b>${academyEsc(row.name)}</b><span class="hist-pill">${row.auto ? 'с отмеченных окон' : 'доп. работа'}</span></div>
       <div class="hist-g2">
         <label class="hist-f">Количество<input disabled value="${Number(row.qty || 0).toLocaleString('ru-RU')} ${academyEsc(row.unit)}"></label>
-        <label class="hist-f">Цена, $<input ${dis} type="number" min="0" step="1" value="${Math.round(Number(row.price || 0) * 100) / 100}" onchange="historySetPrice('${o.id}','${jsQuote(row.key)}',this.value)"></label>
+        <label class="hist-f">Сумма услуги, $<input ${dis} type="number" min="0" step="1" value="${Math.round(Number(row.price || 0) * 100) / 100}" onchange="historySetPrice('${o.id}','${jsQuote(row.key)}',this.value)"></label>
       </div>
+      ${owner && row.auto ? historyInstallerPayFieldHtml(o,row,dis) : ''}
       ${row.groupId ? `<div class="hist-g2">${dateField(row)}<span></span></div>${crew(row)}${historyContractorPayoutHtml(o, row, dis)}` : ''}
       ${editable && row.id && !row.auto ? `<div class="hist-svc-foot"><span></span><button type="button" class="hist-link hist-danger" onclick="historyRemoveLine('${o.id}','other','${row.id}')">✕ Убрать</button></div>` : ''}
     </div>`;
@@ -11305,7 +11337,7 @@ function historyDistributeTotal(o, value) {
     const cents = index === priced.length - 1 ? left : Math.round(target * item.weight);
     left -= cents;
     if (item.row.type === 'quick') projectEstimateUpdateQuickLine(o.id, item.row.id, 'price', cents / 100);
-    else projectSetLinePrice(o.id, item.row.key, cents / 100, { history: true });
+    else historySetPrice(o.id, item.row.key, cents / 100);
   });
   return true;
 }

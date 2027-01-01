@@ -480,3 +480,45 @@ test('the estimate window and the project card edit the same total', () => {
   assert.match(fn(stages, 'orderRevenue'), /if \(projectScopeApprovalsGateMoney\(o\)\)/);
   assert.match(html, /Закрыть \(всё сохранено\)/);
 });
+
+test('historical paid removal geometry preserves $3,213.86, not a repeated sqft multiplication, and leaves receipt/payroll facts alone', () => {
+  const windows=[{area:48*29*21/144,removalRequired:false},{area:4*21*29/144,removalRequired:true}];
+  const order:Row={id:'historic',status:'completed',paid:3213.86,payments:[{id:'receipt',amount:3213.86}],payouts:[{id:'paid-work',amount:250,paid:true}],extraServices:[{id:'auto_window_removal',type:'removal',autoWindowRemoval:true,qty:213,unit:'sqft',unitPrice:15.0885,price:3213.86,installerPayManual:500}]};
+  const ctx:Row={db:{settings:{removalPricePerSqft:5}},order,CLOSED_PROJECT_STATUSES:['completed'],
+    projectIsHistory:()=>true,historyIsDraft:()=>false,historyCardEditable:()=>true,
+    getOrder:()=>order, historyRefresh:()=>{},alert:()=>{}, orderRevenue:()=>order.extraServices.reduce((sum:number,r:Row)=>sum+r.price,0),
+    measureAllWindows:()=>windows.map(win=>({win})),windowRemovalRequired:(w:Row)=>w.removalRequired,windowActualAreaSqft:(w:Row)=>w.area,
+    projectLines:()=>[{kind:'work',unitPriced:true,key:'line:auto_window_removal',qty:order.extraServices[0].qty,sources:[order.extraServices[0]]}],
+    projectSetLinePrice:(_id:string,_key:string,value:number)=>ctx.projectApplyLineUnitPrice(ctx.projectLines()[0],value),
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['orderRemovalAreaSqft','removalPricePerSqft','syncOrderWindowRemovalService'].map(name=>fn(html,name)).join('')+
+    ['projectApplyLineUnitPrice','historySetPrice','historyGeometryConfirmed','historyGeometrySnapshot'].map(name=>fn(stages,name)).join(''),ctx);
+  const source=order.extraServices[0];
+  const receipt=JSON.stringify(order.payments), payout=JSON.stringify(order.payouts);
+  vm.runInContext("syncOrderWindowRemovalService(order,{preserveHistoricalPrice:!!historyGeometrySnapshot(order)})",ctx);
+  assert.equal(source.qty,16.92); assert.equal(source.price,3213.86);
+  assert.ok(Math.abs(source.unitPrice-3213.86/16.92)<1e-8);
+  vm.runInContext("historySetPrice('historic','line:auto_window_removal','3213.86')",ctx);
+  assert.equal(source.price,3213.86); assert.equal(order.paid,3213.86);
+  assert.equal(source.installerPayManual,500);
+  assert.equal(JSON.stringify(order.payments),receipt); assert.equal(JSON.stringify(order.payouts),payout);
+  assert.equal(windows.reduce((n,w)=>n+w.area,0).toFixed(2),'219.92');
+});
+
+test('historical removal pay uses existing source row; no second bonus or cash record',()=>{
+  const source:Row={id:'auto_window_removal',autoWindowRemoval:true,type:'removal',qty:16.92,installerIds:['a','b']};
+  const order:Row={id:'o',extraServices:[source],payouts:[{id:'existing',paid:true,amount:250}],payments:[{amount:3213.86}]};
+  const ctx:Row={order,source,getOrder:()=>order,historyCardEditable:()=>true,currentUser:()=>({role:'owner'}),projectHistoricalEntryLines:()=>[],
+    projectEstimateMarkChanged:()=>{},save:()=>{},historyRefresh:()=>{},fmtMoney:(n:number)=>String(n), projectServiceCrew:()=>['a','b'],
+    installerAdditionalWorkRate:()=>3};
+  vm.createContext(ctx);
+  vm.runInContext(['historySetLineInstallerPay','projectLineManualInstallerPay','installerWorkLinePay','orderAdditionalWorkPayoutForUser'].map(name=>fn(stages,name)).join(''),ctx);
+  const before=JSON.stringify(order.payouts);
+  vm.runInContext("historySetLineInstallerPay('o','auto_window_removal','500')",ctx);
+  assert.equal(order.extraServices.length,1); assert.equal(source.installerPayManual,500);
+  assert.equal(vm.runInContext("orderAdditionalWorkPayoutForUser(order,{id:'a'})",ctx),250);
+  assert.equal(vm.runInContext("orderAdditionalWorkPayoutForUser(order,{id:'b'})",ctx),250);
+  assert.equal(JSON.stringify(order.payouts),before);
+  assert.match(fn(stages,'renderHistoryEntryCard'),/owner && row\.auto \? historyInstallerPayFieldHtml/);
+});

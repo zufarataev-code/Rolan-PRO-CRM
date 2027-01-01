@@ -22627,12 +22627,13 @@ function projectRemovalOffering(o) {
   const typeOf = offering => (typeof offeringServiceType === 'function' ? offeringServiceType(offering) : offering.serviceType) || '';
   return list.find(offering => scopes.has(typeOf(offering))) || list[0];
 }
-function syncOrderWindowRemovalService(o) {
+function syncOrderWindowRemovalService(o, opts = {}) {
   if (!o) return;
   o.extraServices = o.extraServices || [];
   const area = orderRemovalAreaSqft(o);
   const existing = o.extraServices.find(service => service.autoWindowRemoval === true);
   if (area <= 0) {
+    if (opts.preserveHistoricalPrice && existing) return;
     o.extraServices = o.extraServices.filter(service => service.autoWindowRemoval !== true);
     return;
   }
@@ -22642,10 +22643,12 @@ function syncOrderWindowRemovalService(o) {
   const keepTyped = Number(existing?.unitPrice) > 0 && (existing.removalPriceManual === true || (existing.removalOfferingId || '') === (offering?.id || ''));
   const unitPrice = keepTyped ? Number(existing.unitPrice) : (offeringPrice || removalPricePerSqft());
   const line = existing || { id: 'auto_window_removal', type: 'removal', label: 'Снятие старой плёнки', cost: 0, autoWindowRemoval: true };
+  const keptTotal = opts.preserveHistoricalPrice && existing ? Math.round((Number(existing.price) || 0)*100)/100 : null;
   line.qty = Number(area.toFixed(2));
   line.unit = 'sqft';
-  line.unitPrice = unitPrice;
-  line.price = Number((area * unitPrice).toFixed(2));
+  line.unitPrice = keptTotal !== null && line.qty>0 ? keptTotal / line.qty : unitPrice;
+  line.price = keptTotal !== null ? keptTotal : Number((area * unitPrice).toFixed(2));
+  if (keptTotal !== null) line.removalPriceManual=true;
   if (offering) {
     line.label = offering.name || line.label;
     line.removalOfferingId = offering.id;
@@ -39276,6 +39279,8 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
     refreshProjectQuickLineEditor(oid);
     return;
   }
+  const historicalGeometry = field === 'measuredQty' && typeof historyGeometryConfirmed === 'function' && historyGeometryConfirmed(o);
+  if (historicalGeometry && line.quickProjectLine) line.pricingMode = 'total';
   if (field === 'measuredQty') field = 'qty';
   if (!o.quickEntry) {
     line.measurementMode = 'quick';
@@ -39391,7 +39396,7 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
   const filmChanged = previousCatalogId !== (line.catalogId || '');
   // Historical imports describe material that was already consumed. They must
   // never create or modify today's purchase requests or warehouse demand.
-  if (!o.quickEntryDraft) {
+  if (!o.quickEntryDraft && !historicalGeometry) {
     if (filmChanged && previousCatalogId) reconcileManualFilmPurchase(o, previousCatalogId, 'в проекте выбрана другая плёнка');
     if (line.catalogId && (filmChanged || field === 'qty')) reconcileManualFilmPurchase(o, line.catalogId, 'метраж в проекте обнулён');
     if (field === 'startDate') refreshManualFilmNeededBy(o);
@@ -44103,7 +44108,7 @@ async function managerConfirmWindowMeasurement(oid, rid, wid) {
   markWindowMeasurementVerified(w);
   o.timeline = o.timeline || [];
   o.timeline.push({ at: w.measurementVerifiedAt, key: 'measurement_verified', by: state.currentUserId, note: `${room.name || 'Помещение'} · ${w.name || 'Окно'}: ${dimensions}` });
-  syncOrderWindowRemovalService(o);
+  syncOrderWindowRemovalService(o, { preserveHistoricalPrice: typeof historyGeometryConfirmed === 'function' && historyGeometryConfirmed(o) });
   invalidateProjectEstimate(o, 'Точные размеры подтверждены — требуется проверить расчёт проекта');
   return managerPersistVerifiedMeasurements(oid);
 }
@@ -44112,6 +44117,7 @@ function managerUpdateWin(oid, rid, wid, field, val) {
   const r = o?.measurements?.rooms?.find(x => x.id === rid);
   const w = r?.windows?.find(x => x.id === wid);
   if (!w) return;
+  const historicalPrice = (['qty','winType'].includes(field)) && (typeof historyGeometrySnapshot === 'function' ? historyGeometrySnapshot(o) : null);
   if (field === 'winType') {
     w[field] = normalizeMeasureWindowTypeForScope(w.measureScope || orderMeasureScope(o), val);
     syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o));
@@ -44123,7 +44129,8 @@ function managerUpdateWin(oid, rid, wid, field, val) {
   }
   else w[field] = val;
   syncSmartWindowPlan(w, r?.name || '');
-  if (windowRemovalRequired(w)) syncOrderWindowRemovalService(o);
+  if (windowRemovalRequired(w)) syncOrderWindowRemovalService(o, { preserveHistoricalPrice: !!historicalPrice });
+  if (historicalPrice && !historyRestoreGeometryTotal(o,historicalPrice)) { refreshManagerMeasureModal(oid); return; }
   invalidateProjectEstimate(o, 'Изменены данные замера');
   save();
   if (field === 'qty') refreshManagerMeasureModalAfterFieldChange(oid);
@@ -44173,10 +44180,12 @@ function managerSetWindowType(oid, rid, wid, typeKey) {
   const r = o?.measurements?.rooms?.find(x => x.id === rid);
   const w = r?.windows?.find(x => x.id === wid);
   if (!w) return;
+  const historicalPrice = (typeof historyGeometrySnapshot === 'function' ? historyGeometrySnapshot(o) : null);
   w.winType = normalizeMeasureWindowTypeForScope(w.measureScope || orderMeasureScope(o), typeKey);
   syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o));
   syncSmartWindowPlan(w, r?.name || '');
-  if (windowRemovalRequired(w)) syncOrderWindowRemovalService(o);
+  if (windowRemovalRequired(w)) syncOrderWindowRemovalService(o, { preserveHistoricalPrice: !!historicalPrice });
+  if (historicalPrice && !historyRestoreGeometryTotal(o,historicalPrice)) { refreshManagerMeasureModal(oid); return; }
   invalidateProjectEstimate(o, 'Изменён тип окна в замере');
   save();
   refreshManagerMeasureModal(oid);
@@ -44186,13 +44195,15 @@ function managerSetExistingWindowType(oid, rid, wid, objectKind, typeKey) {
   const r = o?.measurements?.rooms?.find(x => x.id === rid);
   const w = r?.windows?.find(x => x.id === wid);
   if (!w) return;
+  const historicalPrice = (typeof historyGeometrySnapshot === 'function' ? historyGeometrySnapshot(o) : null);
   const kind = managerObjectKindInfo(objectKind).key;
   w.objectKind = kind;
   w.isSkylight = kind === 'skylight';
   w.winType = normalizeMeasureWindowTypeForScope(w.measureScope || orderMeasureScope(o), typeKey);
   syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o));
   syncSmartWindowPlan(w, r?.name || '');
-  if (windowRemovalRequired(w)) syncOrderWindowRemovalService(o);
+  if (windowRemovalRequired(w)) syncOrderWindowRemovalService(o, { preserveHistoricalPrice: !!historicalPrice });
+  if (historicalPrice && !historyRestoreGeometryTotal(o,historicalPrice)) { refreshManagerMeasureModal(oid); return; }
   invalidateProjectEstimate(o, 'Изменён тип элемента в замере');
   save();
   refreshManagerMeasureModal(oid);
@@ -44305,6 +44316,7 @@ function managerUpdateWinDim(oid, rid, wid, field, val) {
     return;
   }
   try { localStorage.removeItem(managerSizeDraftKey(oid, wid, field)); } catch (_) { /* private mode */ }
+  const historicalPrice = (typeof historyGeometrySnapshot === 'function' ? historyGeometrySnapshot(o) : null);
   const previous = Number(w[field]) || 0;
   const next = measureInputToMm(val);
   w[field] = next;
@@ -44320,7 +44332,8 @@ function managerUpdateWinDim(oid, rid, wid, field, val) {
   markWindowMeasurementUnverified(w);
   syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o));
   syncSmartWindowPlan(w, r?.name || '');
-  syncOrderWindowRemovalService(o);
+  syncOrderWindowRemovalService(o, { preserveHistoricalPrice: !!historicalPrice });
+  if (historicalPrice && !historyRestoreGeometryTotal(o,historicalPrice)) { refreshManagerMeasureModal(oid); return; }
   invalidateProjectEstimate(o, 'Изменены размеры окна');
   save();
   if (field === 'height') managerMeasureNoteSaved(oid, rid, wid);
