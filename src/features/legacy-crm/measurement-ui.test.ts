@@ -188,7 +188,7 @@ test("dimension entry waits for focus transfer before rebuilding the measurement
   );
   assert.match(
     legacyCrm,
-    /function managerUpdateWinDim\(oid, rid, wid, field, val\) \{[\s\S]*?save\(\);\s*(?:if \(field === 'height'\) managerMeasureNoteSaved\(oid, rid, wid\);\s*)?refreshManagerMeasureModalAfterFieldChange\(oid\);/,
+    /function managerUpdateWinDim\(oid, rid, wid, field, val, opts = \{\}\) \{[\s\S]*?save\(\);\s*if \(opts\.deferMeasureRender\) return;\s*(?:if \(field === 'height'\) managerMeasureNoteSaved\(oid, rid, wid\);\s*)?refreshManagerMeasureModalAfterFieldChange\(oid\);/,
   );
   assert.match(
     legacyCrm,

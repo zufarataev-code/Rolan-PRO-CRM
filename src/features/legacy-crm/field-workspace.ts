@@ -382,11 +382,15 @@ function safeSettings(settings: JsonObject, roles: readonly string[]) {
     // Without them the installer's earnings and analytics fell back to defaults.
     ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct", "seniorInstallerBonusEnabled", "installerGeofenceEnabled", "installerGeofenceRadiusMiles", "installerAfterPhotosRequired", "calendarColors", "academyVideoLinks"] : []),
   ];
-  return Object.fromEntries(
+  const projected = Object.fromEntries(
     allowed
       .filter((key) => key in settings)
       .map((key) => [key, redactFinancialData(clone(settings[key]), key)]),
   );
+  // HID suffix policy is owner-controlled. Only the boolean reaches the
+  // assigned surveyor, never additional settings or write permission.
+  if (roles.includes(ROLE_CODES.CONSULTANT)) projected.measureLaserHidEnabled = settings.measureLaserHidEnabled === true;
+  return projected;
 }
 
 export function isPrivilegedLegacyWorkspaceRole(roles: readonly string[]) {
