@@ -52120,7 +52120,9 @@ function financeSystemRows() {
   // Расчёт проекта хранит плановые прямые расходы. В денежный журнал попадают
   // только явно отмеченные как оплаченные — план не должен уменьшать кассу.
   (db.orders || []).forEach(o => {
-    const allActual = (o.extraExpenses || []).filter(e => (e.actual === true && e.actualCostOnly !== true) || e.paid === true || e.paidAt);
+    const allActual = (o.extraExpenses || []).filter(e => e.actual === true || e.paid === true || e.paidAt)
+      // An actual P&L cost is not a cash event unless independent payment evidence exists.
+      .filter(e => e.actualCostOnly !== true || e.paid === true || e.paidAt);
     // Expenses paid from a known account (historical entry) reduce that account.
     allActual.filter(e => e.accountId).forEach(e => {
       const amount = Math.max(0, Number(e.amount) || 0);
