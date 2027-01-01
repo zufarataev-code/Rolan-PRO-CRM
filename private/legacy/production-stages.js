@@ -485,11 +485,13 @@ function historicalProjectInstallerAccruals(o, user, payrollNow) {
     }];
   }
   const seniorFactor = installerSeniorFactor(user);
+  const confirmed = typeof historicalCrewPayComplete === 'function' && historicalCrewPayComplete(o);
+  const exact = confirmed ? installerServiceShareLines(o,user.id) : [];
   const accruals = userLines.map(({ line, date }) => {
     const crewCount = Math.max(1, new Set(line.installerIds || []).size);
     // A sum the owner typed for the service («Монтажникам за услугу») is what the crew gets: split equally,
     // no senior bonus on top (Owner, 2026-12-22: the typed sum is split equally).
-    const amount = Math.max(0, Number(line.installerPay) || 0) / crewCount * (line.installerPayTyped ? 1 : seniorFactor);
+    const amount = confirmed ? (exact.find(item=>item.lineKey===line.key)?.amount || 0) : Math.max(0, Number(line.installerPay) || 0) / crewCount * (line.installerPayTyped ? 1 : seniorFactor);
     return {
       kind: pc.type,
       orderId: o.id,
@@ -501,6 +503,7 @@ function historicalProjectInstallerAccruals(o, user, payrollNow) {
     };
   }).filter(item => item.amount > 0);
 
+  if (confirmed) return accruals; // Explicit road compensation is a separate existing payroll item.
   // A historical project may contain services from different weeks or months.
   // The minimum and road belong to each real visit, not to the latest service.
   // Split every line's labor budget across its visit days only for calculating
@@ -10341,7 +10344,10 @@ function historyUpdateServiceCost(oid, expenseId, field, value) {
   const o = getOrder(oid);
   const expense = (o?.extraExpenses || []).find(item => item.id === expenseId);
   if (!historyServiceCostEditable(o) || !expense || expense.stageDerived) return;
-  if (field === 'amount') expense.amount = Math.max(0, Math.round((Number(value) || 0) * 100) / 100);
+  if (field === 'amount') {
+    expense.amount = Math.max(0, Math.round((Number(value) || 0) * 100) / 100);
+    if (expense.actual === true && currentUser()?.role === 'owner' && typeof projectIsHistory === 'function' && projectIsHistory(o)) expense.actualAmount = expense.amount;
+  }
   else if (field === 'type' && historyExpenseTypes().includes(value) && value !== 'labor' && !historyIsLabor(expense)) {
     const keepLabel = expense.label && expense.label !== historyServiceCostLabel(expense.type);
     expense.type = value;
@@ -11702,10 +11708,20 @@ function installerTravel(o) {
   const trips = installTripCount(o);
   return { miles: Number.isFinite(miles) ? miles : null, minutes: Number(t.minutes) || 0, hours, manual, far, trips, paid, perPerson: paid ? hours * rules.travelPerHour * trips : 0 };
 }
+/** A closed historical crew budget entered by the owner is the actual agreed work cost.
+ *  Ordinary/live and partially rated work retains the normal visit rules. */
+function historicalCrewPayComplete(o) {
+  if (!o || typeof projectIsHistory !== 'function' || !projectIsHistory(o) ||
+      !(o.quickProjectImportedCompleted === true || CLOSED_PROJECT_STATUSES.includes(o.status))) return false;
+  const lines = projectLines(o).filter(line => !line.excluded && line.kind !== 'included' &&
+    !installerLineContractorOnly(line) && installerStaffCrew((line.installerIds || []).length ? line.installerIds : o.installerIds).length);
+  return lines.length > 0 && lines.every(line => line.installerPayTyped === true);
+}
 /** Minimum top-up for the crew and the road per person. */
 function installerVisitExtras(o) {
   const crew = [...new Set((o?.installerIds || []).filter(Boolean))];
   const travel = installerTravel(o);
+  if (typeof historicalCrewPayComplete === 'function' && historicalCrewPayComplete(o)) return { topUp: 0, travel: { ...travel, perPerson: 0 } };
   if (!crew.length) return { topUp: 0, travel: { ...travel, perPerson: 0 } };
   const floor = installerPayRules().minimumPerVisit * installTripCount(o);
   return { topUp: Math.max(0, floor - orderInstallerBrigadeBase(o)), travel };
@@ -16531,6 +16547,8 @@ function installerServiceShareLines(order, userId) {
   const typedGroups = typeof projectWindowsTypedPayGroups === 'function' ? projectWindowsTypedPayGroups(order) : [];
   const typedOf = line => ((line.windows || []).length ? typedGroups.find(item => item.group.windows.some(win => line.windows.includes(win))) : null);
   const typedPaid = new Set();
+  const confirmed = typeof historicalCrewPayComplete === 'function' && historicalCrewPayComplete(order);
+  const remainders = new Map();
   return lines.flatMap(line => {
     if (installerLineContractorOnly(line)) return [];
     if (!(line.windows || []).length && line.offeringId && windowOfferings.has(line.offeringId)) return [];
@@ -16547,8 +16565,19 @@ function installerServiceShareLines(order, userId) {
     const coef = manual != null ? 1 : installerLineCoefficient(order, line);
     const rate = manual != null ? (qty > 0 ? Math.round((manual / qty) * 100) / 100 : manual) : installerLineRate(line);
     const total = manual != null ? Math.round(manual * 100) / 100 : Math.round(qty * rate * coef * 100) / 100;
-    const amount = Math.round((total / crew) * 100) / 100;
-    return [{ name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount, total, manual: manual != null, ...(typed ? { typed: true } : {}) }];
+    let amount = Math.round((total / crew) * 100) / 100;
+    if (confirmed && manual != null) {
+      // Preserve every line's sum to the cent; rotate remainder among the same crew
+      // so two odd-cent services split exactly rather than each rounding up.
+      const sorted = [...crewIds].sort();
+      const key = JSON.stringify(sorted);
+      const cents = Math.round(total * 100), left = cents % crew;
+      const start = remainders.get(key) || 0;
+      const index = sorted.indexOf(userId);
+      amount = (Math.floor(cents / crew) + (((index - start + crew) % crew) < left ? 1 : 0)) / 100;
+      remainders.set(key, (start + left) % crew);
+    }
+    return [{ name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount, total, manual: manual != null, ...(confirmed ? { lineKey: line.key } : {}), ...((typed || (confirmed && manual != null)) ? { typed: true } : {}) }];
   });
 }
 /** The part of the share the owner typed for a service measured by windows: it takes no senior bonus. */

@@ -522,3 +522,38 @@ test('historical removal pay uses existing source row; no second bonus or cash r
   assert.equal(JSON.stringify(order.payouts),before);
   assert.match(fn(stages,'renderHistoryEntryCard'),/owner && row\.auto \? historyInstallerPayFieldHtml/);
 });
+
+test('closed historical 3-day job: two exact manual groups $1600.37 + $1399.63 split to $1500 each, automatic road/minimum excluded',()=>{
+  const order:Row={id:'historic',status:'completed',installerIds:['a','b'],installationDoneAt:'2026-11-18T20:00:00Z',travelCompensation:{a:19,b:19},payments:[{id:'prior'}],payouts:[{id:'existing'}]};
+  const w1={id:'w1',area:420},w2={id:'w2',area:505};
+  const groups=[{id:'g1',windows:[w1],lines:[]},{id:'g2',windows:[w2],lines:[]}];
+  const lines=groups.map((group,i)=>({key:group.id,kind:'windows',name:group.id,qty:group.windows[0].area,windows:group.windows,installerIds:['a','b'],installerPayTyped:true,installerPay:i===0?1600.37:1399.63}));
+  const ctx:Row={order,db:{settings:{}},CLOSED_PROJECT_STATUSES:['completed'],projectIsHistory:()=>true,
+    projectLines:()=>lines,projectWindowsTypedPayGroups:()=>groups.map((group,i)=>({group,amount:i===0?1600.37:1399.63})),
+    projectStages:()=>[],getUser:(id:string)=>({id,role:'installer',payConfig:{type:'per_sqft'}}),
+    installerTravel:()=>({paid:true,hours:1.5,trips:3,perPerson:90}),installerPayRules:()=>({minimumPerVisit:1200,travelPerHour:20}),
+    installTripCount:()=>3,orderInstallerBrigadeBase:()=>3000,installerSeniorFactor:()=>1.2,
+    historicalProjectInstallerAccruals:()=>[],historyPayrollProject:()=>true,installerLineContractorOnly:()=>false,
+    installerStaffCrew:(ids:string[])=>ids,installerLineCoefficient:()=>1,installerLineRate:()=>2.5,payrollLineKind:()=> 'installation',
+  };
+  vm.createContext(ctx);vm.runInContext(['historicalCrewPayComplete','installerServiceShareLines','installerServiceShare','installerTypedServiceShare','installerVisitExtras','orderInstallerPayoutForUser','orderInstallerPayoutBreakdown'].map(name=>fn(stages,name)).join(''),ctx);
+  assert.equal(vm.runInContext('historicalCrewPayComplete(order)',ctx),true);
+  assert.equal(vm.runInContext("orderInstallerPayoutForUser(order,'a')",ctx),1500);
+  assert.equal(vm.runInContext("orderInstallerPayoutForUser(order,'b')",ctx),1500);
+  assert.equal(vm.runInContext('orderInstallerPayoutBreakdown(order).total',ctx),3000);
+  assert.equal(vm.runInContext('installerVisitExtras(order).travel.perPerson',ctx),0);
+  assert.deepEqual(order.travelCompensation,{a:19,b:19});
+  assert.equal(order.payouts.length,1); assert.equal(order.payments.length,1);
+  lines[1].installerPayTyped=false;
+  assert.equal(vm.runInContext('installerVisitExtras(order).travel.perPerson',ctx),90,'partly rated historical project keeps normal rules');
+});
+
+test('owner revising already-actual historical costs updates existing actualAmount only, no duplicate expense or banking row',()=>{
+  const order:Row={id:'o',extraExpenses:[{id:'rental',actual:true,amount:350,actualAmount:350,plannedAmount:340},{id:'supplies',actual:true,amount:300,actualAmount:300},{id:'fuel',actual:true,amount:150,actualAmount:150},{id:'planned',actual:false,amount:30,plannedAmount:30}],payments:[{id:'receipt'}]};
+  const ctx:Row={order,getOrder:()=>order,historyServiceCostEditable:()=>true,historyKnownServiceIds:()=>new Set(),currentUser:()=>({role:'owner'}),projectIsHistory:()=>true,projectEstimateMarkChanged:()=>{},save:()=>{},historyRefresh:()=>{}};
+  vm.createContext(ctx);vm.runInContext(fn(stages,'historyUpdateServiceCost'),ctx);
+  for(const [id,value] of [['rental',600],['supplies',200],['fuel',200],['planned',40]]) vm.runInContext(`historyUpdateServiceCost('o','${id}','amount',${value})`,ctx);
+  assert.deepEqual(order.extraExpenses.map((e:Row)=>e.actualAmount),[600,200,200,undefined]);
+  assert.equal(order.extraExpenses[0].plannedAmount,340);
+  assert.equal(order.extraExpenses.length,4); assert.equal(order.payments.length,1);
+});
