@@ -363,6 +363,12 @@ html[data-rp-embed="1"] body #app > .app-shell.role-installer .tech-sheet .cut-r
   -webkit-text-fill-color: #475569 !important;
 }
 @media (max-width: 767px) {
+  /* Mobile field cards retain their approved light-mint document surface,
+     even in the emerald theme. Keep dark ink on that surface. */
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] body #app > .app-shell.role-measurer .field-task-card h3 {
+    color: #14362f !important;
+    -webkit-text-fill-color: #14362f !important;
+  }
   html[data-rp-embed="1"] body #app > .app-shell.role-installer .tech-sheet .tech-window {
     grid-template-columns: minmax(0, 1fr) !important;
   }
