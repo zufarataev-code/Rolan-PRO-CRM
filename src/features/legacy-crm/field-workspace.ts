@@ -8,6 +8,7 @@ const FIELD_ROLE_NAMES = new Set(["measurer", "installer"]);
 const FINANCIAL_KEY = /(?:price|retail|wholesale|cost|margin|profit|revenue|lifetimevalue|paid|payment|deposit|debt|stillowed|invoice|commission|discount|tax|subtotal|saleamount|refund|overhead|targetprofit|payout|payroll|laborShare|ratepersqft|amount)/i;
 const FINANCIAL_TIMELINE_KEYS = new Set([
   "deposit_received",
+  "ai_gateway_historical_deposit",
   "payment_received",
   "stripe_paid",
   "payout_paid",

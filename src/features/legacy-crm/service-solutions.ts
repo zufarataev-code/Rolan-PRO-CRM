@@ -1,3 +1,4 @@
+import { redactHistoricalExternalDeposit } from "@/features/legacy-crm/historical-external-deposit";
 import { hideOtherPeoplesPay, managerPaySettingsForViewer } from "./manager-pay-protection";
 import { redactFilmOrigin } from "./film-origin";
 import { isSmartFilmCategory, redactSmartFilmPurchase, smartFilmPurchaseFact } from "./smart-film-purchase";
@@ -446,6 +447,7 @@ export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInsta
   redactSmartFilmPurchase(copy, false);
   // Owner, 2026-12-28: where the film comes from is the owner's alone (film-origin.ts).
   redactFilmOrigin(copy, false);
+  redactHistoricalExternalDeposit(copy);
   for (const order of rows(copy.orders)) {
     for (const stage of rows(order.productionStages)) delete stage.payroll;
     // The road compensation: an installer sees only their own sum.

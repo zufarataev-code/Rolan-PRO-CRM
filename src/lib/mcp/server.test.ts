@@ -48,6 +48,7 @@ test("write tools are hidden and refused until the owner allows writes for the k
   assert.ok(!names.includes("record_crm_project_actual_cost"));
   assert.ok(!names.includes("correct_crm_project_actual_cost"));
   assert.ok(!names.includes("reconcile_crm_historical_stripe_receipt"));
+  assert.ok(!names.includes("reconcile_crm_historical_stripe_deposit"));
   for (const tool of listed.result.tools) assert.equal(tool.annotations.readOnlyHint, true);
 
   const calls: Array<Record<string, unknown>> = [];
@@ -60,6 +61,7 @@ test("write tools are hidden and refused until the owner allows writes for the k
   assert.ok(withWrites.result.tools.some((tool: { name: string }) => tool.name === "record_crm_project_actual_cost"));
   assert.ok(withWrites.result.tools.some((tool: { name: string }) => tool.name === "correct_crm_project_actual_cost"));
   assert.ok(withWrites.result.tools.some((tool: { name: string }) => tool.name === "reconcile_crm_historical_stripe_receipt"));
+  assert.ok(withWrites.result.tools.some((tool: { name: string }) => tool.name === "reconcile_crm_historical_stripe_deposit"));
 });
 
 test("a write gets a stable idempotency key per day; reads get none", async () => {

@@ -287,6 +287,14 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: "reconcile_crm_historical_stripe_deposit",
+    action: "reconcile_crm_historical_stripe_deposit",
+    write: true,
+    repeatable: true,
+    description: "Owner-only record an existing, first partial TintWiz deposit captured in Stripe. Use the exact accepted source proposal (not an invoice) and project/share IDs, actual dated gross, approved total, provider identity, and matching active CRM client. Preview first; owner confirms the exact amount, source evidence and token before apply. Never creates a charge, invoice, signature, approval of the CRM proposal, operational status, warehouse movement or client notice. External approved amount is saved as evidence; any price or scope mismatch requires separate review.",
+    inputSchema:{type:"object",properties:{mode:{type:"string",enum:["preview","apply"]},project:{type:"string",description:"Exact existing canonical project ID or unique number."},tintwiz_project_id:{type:"string",description:"Exact internal source project ID."},tintwiz_share_id:{type:"string",description:"Exact source share project ID."},tintwiz_proposal_id:{type:"string",description:"Exact accepted source proposal number; never fabricate an invoice."},source_proposal_status:{type:"string",enum:["approved"]},source_payment_kind:{type:"string",enum:["deposit"]},source_approved_total:{type:"number",description:"Approved external contract gross USD, greater than deposit."},charge_id:{type:"string",description:"Verified Stripe charge ch_…; no credentials."},expected_amount:{type:"number",description:"Actually captured gross USD deposit from source."},source_paid_at:{type:"string",description:"Actual source payment timestamp including offset."},review_token:{type:"string"},confirm:{type:"boolean"},idempotency_key:{type:"string"}},required:["mode","project","tintwiz_project_id","tintwiz_share_id","tintwiz_proposal_id","source_proposal_status","source_payment_kind","source_approved_total","charge_id","expected_amount","source_paid_at"]},
+  },
+  {
     name: "reconcile_crm_historical_stripe_receipt",
     action: "reconcile_crm_historical_stripe_receipt",
     write: true,
