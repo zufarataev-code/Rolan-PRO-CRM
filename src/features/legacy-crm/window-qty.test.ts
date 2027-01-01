@@ -46,9 +46,18 @@ test("stored quantity treats a missing value as 1 and zero as zero", () => {
   assert.equal(windowActualQtyOf({ qty: 0 }), 0);
 });
 
-test("the phone quantity field is a plain numeric input, not locked to the size keypad", () => {
-  assert.match(html, /id="mm-v2-qty"[^>]*inputmode="numeric"/);
-  assert.doesNotMatch(html, /id="mm-v2-qty"[^>]*inputmode="none"/);
+test("client quantity keeps the numeric keyboard; guided survey quantity uses the full-screen keypad", () => {
+  const ctx = vm.createContext({
+    db: {settings: {inputUnits: "inches"}}, jsQuote: String, academyEsc: String,
+    windowQtyOf: () => 1, windowQtyFieldValue: () => "1", windowSizeEntered: () => false,
+  });
+  vm.runInContext(fn("managerMeasureFieldsV2Html"),ctx);
+  const args = ["project",{id:"room"},{id:"window"},"",""];
+  const normal = ctx.managerMeasureFieldsV2Html(...args,false);
+  const guided = ctx.managerMeasureFieldsV2Html(...args,true);
+  assert.match(normal, /id="mm-v2-qty"[^>]*inputmode="numeric"/);
+  assert.doesNotMatch(normal, /id="mm-v2-qty"[^>]*inputmode="none"/);
+  assert.match(guided, /id="mm-v2-qty"[^>]*inputmode="none"[^>]*onclick="managerMeasureShowPad\(\)"/);
   assert.match(html, /Количество окон/);
   assert.match(html, /function managerCommitWinQty/);
   assert.match(html, /\+ Ещё окно/);
