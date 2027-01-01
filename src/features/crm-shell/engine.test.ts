@@ -669,3 +669,23 @@ test("sale indicators use first actual advance, not booking/import date; split c
   assert.deepEqual(ids('fullOnly'),['full','waived']);
   assert.equal(model.inProgress.remaining,3000);
 });
+
+
+test("January carryover remains visible without counting December advances as January sales", () => {
+  const model=runCrmEngine<NonNullable<NonNullable<CrmOverview["periodPulse"]>["salesLifecycle"]>>(payload,owner,{model:"overview"},new vm.Script(source+`
+    crmShellRun=function(){
+      orderRevenue=o=>o.price; orderDebt=o=>Math.max(0,o.price-(o.paid||0));getClient=()=>null;
+      const p=(id,date='2026-12-20',amount=3000)=>({id,amount,date,note:'Аванс',confirmed:true});
+      const o=(id,props={})=>({id,number:id,price:6000,status:'installation_scheduled',paid:3000,depositReceived:true,payments:[p('p'+id)],...props});
+      const rows=[o('prior-open'),o('prior-part',{serviceProgress:{electric:{status:'done'}}}),o('prior-debt',{status:'completed',installationDoneAt:'2026-12-29'}),o('prior-paid',{status:'completed',installationDoneAt:'2026-12-29',paid:6000,payments:[p('a'),{id:'b',amount:3000,date:'2026-12-29',note:'Остаток',confirmed:true}]}),o('new',{payments:[p('jan','2027-01-02')]}),o('future',{payments:[p('feb','2027-02-01')]}),o('cancelled',{status:'cancelled'}),o('invalid',{payments:[p('bad','')]}),o('conflict',{installationDoneAt:'2026-12-29',status:'measurement_done'})];
+      return JSON.stringify(crmShellSalesLifecycle({role:'owner'},rows.concat(rows[0]),new Date(2027,0,1),new Date(2027,1,1)));
+    };`));
+  const ids=(group:keyof typeof model)=>model[group].rows.map(row=>row.id);
+  assert.deepEqual(ids('sold'),['new']);
+  assert.equal(model.sold.value,6000);
+  assert.deepEqual(ids('carryoverNotStarted'),['prior-open']);
+  assert.deepEqual(ids('carryoverInProgress'),['prior-part']);
+  assert.deepEqual(ids('carryoverCompletedUnpaid'),['prior-debt']);
+  assert.equal(model.carryoverNotStarted.remaining+model.carryoverInProgress.remaining+model.carryoverCompletedUnpaid.remaining,9000);
+  assert.deepEqual(ids('notStarted'),['new']);
+});

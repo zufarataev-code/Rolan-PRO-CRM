@@ -540,7 +540,7 @@ function crmShellExternalSaleEvidence(order) {
  */
 function crmShellSalesLifecycle(user, orders, start, end) {
   if (user.role !== 'owner') return null;
-  const groups = { sold: [], completed: [], notStarted: [], inProgress: [], completedUnpaid: [], completedOutsidePeriod: [], review: [], depositReview: [], fullOnly: [] };
+  const groups = { sold: [], completed: [], notStarted: [], inProgress: [], completedUnpaid: [], completedOutsidePeriod: [], review: [], depositReview: [], fullOnly: [], carryoverNotStarted: [], carryoverInProgress: [], carryoverCompletedUnpaid: [] };
   const inPeriod = date => date && date >= start && date < end;
   const actualDate = crmShellEvidenceDate;
   const closed = new Set(['installation_done','act_signed','payment_received','completed','review_received']);
@@ -567,11 +567,20 @@ function crmShellSalesLifecycle(user, orders, start, end) {
       } else if (evidence.state === 'notDeposit' && inPeriod(date)) groups.fullOnly.push({...row, reason: 'Оплата без выделенного аванса'});
       continue;
     }
-    if (!inPeriod(evidence.date)) continue;
-    if (external) {
-      row.reason = 'Внешнее КП TintWiz $'+external.price.toFixed(2)+'; остаток $'+crmShellCents(Math.max(0,external.price-paid)).toFixed(2)+'. Сумма и остаток CRM не сверены с договором; требуется проверка состава и цены.';
-      groups.review.push(row);
+    // A verified outside receipt must retain its warning in the carryover row too,
+    // while only the selected deposit cohort belongs to the period review count.
+    if (external) row.reason = 'Внешнее КП TintWiz $'+external.price.toFixed(2)+'; остаток $'+crmShellCents(Math.max(0,external.price-paid)).toFixed(2)+'. Сумма и остаток CRM не сверены с договором; требуется проверка состава и цены.';
+    // Prior sales remain visible as a separate current working backlog, never
+    // counted again as sales of the selected period. Future sales are excluded.
+    const working = order.status === 'installation_in_progress' || order.status === 'installation_started' || !!order.installationStartedAt || Object.values(order.serviceProgress || {}).some(p => p && ['in_progress','done'].includes(p.status));
+    if (!inPeriod(evidence.date)) {
+      if (evidence.date < start) {
+        if (isClosed && doneDate && remaining > 0.01) groups.carryoverCompletedUnpaid.push(row);
+        else if (!isClosed && !doneDate) (working ? groups.carryoverInProgress : groups.carryoverNotStarted).push(row);
+      }
+      continue;
     }
+    if (external) groups.review.push(row);
     groups.sold.push(row);
     if (isClosed && doneDate) {
       if (inPeriod(doneDate)) groups.completed.push(row);
@@ -582,7 +591,6 @@ function crmShellSalesLifecycle(user, orders, start, end) {
       groups.review.push({...row, reason: 'Статус и дата завершения требуют сверки'});
     } else {
       // Appointment is not work. Only marked work/service progress is evidence of having started.
-      const working = order.status === 'installation_in_progress' || order.status === 'installation_started' || !!order.installationStartedAt || Object.values(order.serviceProgress || {}).some(p => p && ['in_progress','done'].includes(p.status));
       (working ? groups.inProgress : groups.notStarted).push(row);
     }
   }

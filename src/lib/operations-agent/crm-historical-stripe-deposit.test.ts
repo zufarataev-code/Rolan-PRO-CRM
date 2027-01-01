@@ -108,5 +108,5 @@ test("actual owner cohort uses December receipt and warns about external contrac
   ].join("\n"));
   const dec=projection(o,new Date(2026,11,1),new Date(2027,0,1)); assert.equal(dec.sold.count,1);assert.equal(dec.sold.deposits,1000);assert.equal(dec.sold.value,2499.74);
   assert.equal(dec.sold.remaining,1499.74);assert.equal(dec.sold.rows[0].depositDay,"2026-12-31");assert.equal(dec.notStarted.count,1);assert.equal(dec.review.count,1);assert.match(dec.review.rows[0].reason,/TintWiz \$2500\.00; остаток \$1500\.00/);assert.match(dec.review.rows[0].reason,/не сверены/);
-  const jan=projection(o,new Date(2027,0,1),new Date(2027,1,1));assert.equal(jan.sold.count,0);
+  const jan=projection(o,new Date(2027,0,1),new Date(2027,1,1));assert.equal(jan.sold.count,0);assert.equal(jan.review.count,0);assert.equal(jan.carryoverNotStarted.count,1);assert.equal(jan.carryoverNotStarted.deposits,1000);assert.equal(jan.carryoverNotStarted.remaining,1499.74);assert.match(jan.carryoverNotStarted.rows[0].reason,/TintWiz \$2500\.00; остаток \$1500\.00/);
 });
