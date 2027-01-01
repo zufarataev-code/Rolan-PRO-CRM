@@ -1,3 +1,4 @@
+import { redactHistoricalExternalDeposit } from "@/features/legacy-crm/historical-external-deposit";
 import { legacyProjectsIncludingArchive } from "@/features/legacy-crm/project-archive";
 import { prisma } from "@/lib/db";
 
@@ -180,10 +181,12 @@ export async function getLegacyProject(args: Row, scope: LegacyScope) {
   );
   if (!order || !visibleProject(scope)(order)) return { ok: false as const, code: "not_found", message: "Project was not found." };
   const client = records(payload.clients).find((row) => str(row.id, 80) === str(order.clientId, 80));
+  const card = scope === null ? order : structuredClone(order);
+  if (scope !== null) redactHistoricalExternalDeposit({orders:[card]});
   return {
     ok: true as const,
     project: legacyProjectSummary(order, client, archivedIds.has(str(order.id, 80))),
-    card: compactCard(order) as Row,
+    card: compactCard(card) as Row,
   };
 }
 
