@@ -48,7 +48,7 @@ function world(orders: any[], proposals: any[] = [], selected = "") {
   vm.createContext(ctx);
   for (const name of [
     "orderPayments", "orderPaidTotal", "syncOrderPaid", "addOrderPayment", "orderAmountDue", "markOrderDepositReceived", "paymentCoversDeposit",
-    "bankIncomeLinkedIds", "bankIncomeOpenOrders", "bankIncomeSuggestions", "bankIncomeFinanceAccount", "bankIncomeMarkBank", "bankIncomeRecord",
+    "bankIncomeLinkedIds", "bankIncomeOpenOrders", "bankIncomeSuggestions", "bankIncomeFinanceAccount", "bankIncomeMarkBank", "bankIncomeRecord", "bankIncomeExistingCandidates", "bankIncomeReconcileExisting",
   ]) vm.runInContext(fn(name), ctx);
   return ctx;
 }
@@ -98,4 +98,34 @@ test("client money from the bank is never also written as a finance operation (i
   assert.match(html, /\$\{renderBankIncomeCard\(\)\}/, "the list stands on «Деньги → Обзор»");
   assert.match(html, /fetch\('\/api\/v1\/finance\/bank\/income'/);
   assert.match(html, /\.\.\.\(data\.bankTransactionId \? \{ bankTransactionId: data\.bankTransactionId, confirmed: true \} : \{\}\)/);
+});
+
+test("already paid historical lump reconciles $2500 + $1 + $2504 without new revenue", async () => {
+  const orders:any[]=[{id:"aura",number:"R-1",clientId:"c1",total:5005.000217402054,paid:5005.000217402054,status:"completed",depositReceived:true,payments:[{id:"legacy",amount:5005,date:"2026-12-23",method:"zelle",note:"Оплата из старой CRM"},{id:"round",amount:0.000217402053749538,date:"2026-12-23",method:"zelle",note:"Фактическая оплата при переносе проекта"}]}];
+  const ctx=world(orders,[],"aura|legacy");
+  ctx.db.clients[0].name="Smart Aura";
+  const txs=[{...chaseTx,transactionId:"a",amount:2500,date:"2026-12-01",name:"Zelle AURA SMART FILM"},{...chaseTx,transactionId:"b",amount:1,date:"2026-12-01",name:"Zelle AURA SMART FILM"},{...chaseTx,transactionId:"c",amount:2504,date:"2026-12-21",name:"Zelle AURA SMART FILM"}];
+  assert.equal(ctx.bankIncomeOpenOrders().length,0);
+  for(const tx of txs){ctx.bankIncomeRows=[tx];assert.equal(ctx.bankIncomeExistingCandidates(tx).length,1);await ctx.bankIncomeReconcileExisting(tx.transactionId);}
+  assert.equal(orders[0].paid,5005.000217402054);
+  assert.equal(orders[0].status,"completed");
+  assert.ok(Math.abs(ctx.orderPaidTotal(orders[0])-5005.000217402054)<1e-8);
+  assert.equal(orders[0].payments.filter((p:any)=>p.bankTransactionId).length,3);
+  assert.deepEqual(orders[0].payments.filter((p:any)=>p.bankTransactionId).map((p:any)=>p.date).sort(),["2026-12-01","2026-12-01","2026-12-21"]);
+  assert.equal(ctx.fetches.length,3);
+  await assert.rejects(ctx.bankIncomeReconcileExisting("c"),/Выберите существующую оплату/);
+  assert.equal(ctx.fetches.length,3);
+});
+test("pending or stale/insufficient existing payment cannot be reconciled",async()=>{
+  const orders:any[]=[{id:"a",number:"R-1",clientId:"c1",total:500,paid:500,status:"completed",payments:[{id:"old",amount:500,date:"2026-12-23",method:"wire",note:"Оплата из старой CRM"}]}];
+  const ctx=world(orders,[],"a|old");ctx.bankIncomeRows=[{...chaseTx,amount:600}];
+  await assert.rejects(ctx.bankIncomeReconcileExisting("tx1"),/Выберите существующую оплату/);
+  ctx.bankIncomeRows=[{...chaseTx,amount:300,pending:true}];await assert.rejects(ctx.bankIncomeReconcileExisting("tx1"),/Выберите существующую оплату/);
+  assert.equal(ctx.fetches.length,0);assert.equal(ctx.orderPaidTotal(orders[0]),500);
+});
+test("bank not marked until existing-payment reconciliation save acknowledged",async()=>{
+  const orders:any[]=[{id:"a",number:"R-1",clientId:"c1",total:500,paid:500,status:"completed",payments:[{id:"old",amount:500,date:"2026-12-23",method:"wire",note:"Оплата из старой CRM"}]}];
+  const ctx=world(orders,[],"a|old");ctx.bankIncomeRows=[{...chaseTx,amount:300}];ctx.cloudPersistConfirmed=async()=>false;
+  await assert.rejects(ctx.bankIncomeReconcileExisting("tx1"),/Сохранение сверки/);
+  assert.equal(ctx.fetches.length,0);assert.equal(ctx.orderPaidTotal(orders[0]),500);
 });

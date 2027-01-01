@@ -29,6 +29,7 @@ import { protectFilmOrigin } from "@/features/legacy-crm/film-origin";
 import { protectTintWizAppointmentHistory } from "@/features/legacy-crm/tintwiz-appointment-history";
 import { protectSmartFilmPurchase } from "@/features/legacy-crm/smart-film-purchase";
 import { keepGeofenceSessions } from "@/features/installer-operations/geofence";
+import { bankExistingPaymentValidation } from "@/features/legacy-crm/bank-existing-payment";
 import { validateProjectDirectExpenses } from "@/features/legacy-crm/project-direct-expenses";
 import { protectManagerPay, protectStaffRecords } from "@/features/legacy-crm/manager-pay-protection";
 import { installerAdjustmentChangeAllowed } from "@/features/legacy-crm/installer-adjustment-gate";
@@ -413,6 +414,20 @@ export async function PUT(request: NextRequest) {
     auth.session.roles.includes(ROLE_CODES.MANAGER) ? auth.session.user.legacy_user_ids : [],
   );
   if (rule(expenseError)) return refuseSave("invalid_project_expense", expenseError as string);
+
+  const bankReconcile = bankExistingPaymentValidation(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, isOwner);
+  if (bankReconcile.error) return apiError(400, "bank_payment_reconciliation_invalid", bankReconcile.error);
+  if (bankReconcile.evidence.length) {
+    const bankRows = await prisma.bankTransaction.findMany({
+      where: { transaction_id: { in: bankReconcile.evidence.map(item => item.transactionId) }, pending: false, removed_at: null },
+      select: { transaction_id: true, amount: true, date: true, iso_currency: true },
+    });
+    if (bankReconcile.evidence.some(item => !bankRows.some(row =>
+      row.transaction_id === item.transactionId && row.iso_currency === "USD" &&
+      Math.abs(Number(row.amount) + item.amount) <= 0.000001 && row.date.toISOString().slice(0, 10) === item.day))) {
+      return apiError(400, "bank_payment_evidence_missing", "Банковская операция не подтверждена, изменилась или не совпадает по сумме/дате.");
+    }
+  }
 
   const introducedDuplicate = findIntroducedClientIdentityDuplicate(
     workspaceClients(currentWorkspace.payload),
