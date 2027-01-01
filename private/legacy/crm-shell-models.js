@@ -540,7 +540,7 @@ function crmShellExternalSaleEvidence(order) {
  */
 function crmShellSalesLifecycle(user, orders, start, end) {
   if (user.role !== 'owner') return null;
-  const groups = { sold: [], completed: [], notStarted: [], inProgress: [], completedUnpaid: [], completedOutsidePeriod: [], review: [], depositReview: [], fullOnly: [], carryoverNotStarted: [], carryoverInProgress: [], carryoverCompletedUnpaid: [] };
+  const groups = { sold: [], completed: [], notStarted: [], inProgress: [], completedUnpaid: [], completedOutsidePeriod: [], review: [], depositReview: [], fullOnly: [], carryoverNotStarted: [], carryoverInProgress: [], carryoverCompletedUnpaid: [], activePaidReview: [] };
   const inPeriod = date => date && date >= start && date < end;
   const actualDate = crmShellEvidenceDate;
   const closed = new Set(['installation_done','act_signed','payment_received','completed','review_received']);
@@ -563,7 +563,13 @@ function crmShellSalesLifecycle(user, orders, start, end) {
       const dates = (order.payments || []).map(p => actualDate(p?.date)).filter(Boolean).sort((a,b) => a-b);
       const date = dates[0] || actualDate(order.paidAt);
       if (evidence.state === 'review' || evidence.state === 'dated' && price <= 0) {
-        if (!date || inPeriod(date) || dates.some(inPeriod) || inPeriod(evidence.date)) groups.depositReview.push({...row, reason: price <= 0 ? 'Сумма договора не подтверждена' : 'Не подтверждена дата первого аванса'});
+        const reason = price <= 0 ? 'Сумма договора не подтверждена' : 'Не подтверждена дата первого аванса';
+        if (!date || inPeriod(date) || dates.some(inPeriod) || inPeriod(evidence.date)) groups.depositReview.push({...row, reason});
+        // Already-accounted money with an unresolved first deposit must remain visible
+        // on the current work list, even if its recorded receipt falls in another month.
+        // It never enters verified sales, carryover or their totals. Closed historical
+        // orders without remaining debt are not current operational exceptions.
+        if (paid > 0 && (!isClosed || remaining > 0.01) && (!date || date <= new Date())) groups.activePaidReview.push({...row, reason});
       } else if (evidence.state === 'notDeposit' && inPeriod(date)) groups.fullOnly.push({...row, reason: 'Оплата без выделенного аванса'});
       continue;
     }

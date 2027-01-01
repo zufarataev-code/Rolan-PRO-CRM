@@ -210,6 +210,15 @@ async function main() {
           assert.equal(await details.locator('.crm-sale-projects li').count(),model.carryoverNotStarted.count);
           await carry.locator('[data-carryover-indicator="carryoverNotStarted"]').click();
           await details.waitFor({state:'hidden'});
+          const queue = page.locator('[data-active-paid-review]');
+          assert.equal(await queue.count(), model.activePaidReview.count > 0 ? 1 : 0);
+          if (model.activePaidReview.count > 0) {
+            await queue.click();
+            assert.equal(await details.locator('.crm-sale-projects li').count(), model.activePaidReview.count);
+            assert.ok((await details.innerText()).includes('Есть оплата · аванс требует сверки'));
+            await queue.click();
+            await details.waitFor({state:'hidden'});
+          }
         }
         if (name === 'home' && viewport.width === 375) {
           const group = page.getByRole('group', {name: 'Период', exact: true});

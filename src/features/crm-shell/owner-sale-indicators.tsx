@@ -31,7 +31,7 @@ export function OwnerSaleIndicators({ data, periodKey, periodLabel }: { data: Cr
   const chosen = selection?.key === periodKey ? selection.group : null;
   const group = chosen ? data[chosen] : null;
   const chosenCarryover = carryover.find(x => x.id === chosen);
-  const selectedLabel = chosenCarryover ? `Переходящие · ${chosenCarryover.label}` : [...primary,...other].find(x => x.id === chosen)?.label;
+  const selectedLabel = chosen === "activePaidReview" ? "Есть оплата · аванс требует сверки" : chosenCarryover ? `Переходящие · ${chosenCarryover.label}` : [...primary,...other].find(x => x.id === chosen)?.label;
   const toggle = (id: Group) => setSelection(chosen === id ? null : { key: periodKey, group: id });
   return <MoneyCard className="is-wide is-ok-card" label="Продажи и выполнение" title="Продажи · монтаж · остаток">
     <p className="crm-m-note"><strong>Продажи за выбранный период · {periodLabel}</strong> (по первому авансу). Статус работ показан на сегодня.</p>
@@ -42,6 +42,10 @@ export function OwnerSaleIndicators({ data, periodKey, periodLabel }: { data: Cr
         <span>{x.label}: {data[x.id].count}</span><br /><strong>{moneyExact(data[x.id].remaining)}</strong>
       </button>)}
     </section>
+    {data.activePaidReview.count > 0 && <div className="crm-sale-secondary" aria-label="Оплаченные проекты для сверки">
+      <button type="button" data-active-paid-review aria-pressed={chosen==="activePaidReview"} className="crm-sale-secondary-btn" onClick={()=>toggle("activePaidReview")}>Есть оплата · аванс требует сверки: {data.activePaidReview.count}</button>
+      <p className="crm-m-note">Текущие незакрытые работы или долг с учтённой оплатой. Не входят в подтверждённые продажи и переходящие. Не прибавлять повторно к долгам в «Деньги».</p>
+    </div>}
     <section className="crm-sale-indicators" aria-label="Продажи и состояние работ" data-owner-sale-indicators>
       {primary.map(x => {
         const item=data[x.id];

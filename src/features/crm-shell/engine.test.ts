@@ -689,3 +689,25 @@ test("January carryover remains visible without counting December advances as Ja
   assert.equal(model.carryoverNotStarted.remaining+model.carryoverInProgress.remaining+model.carryoverCompletedUnpaid.remaining,9000);
   assert.deepEqual(ids('notStarted'),['new']);
 });
+
+test("active paid projects with missing receipt evidence stay in a separate current queue across months", () => {
+  type Lifecycle=NonNullable<NonNullable<CrmOverview["periodPulse"]>["salesLifecycle"]>;
+  const both=runCrmEngine<{dec:Lifecycle;jan:Lifecycle;manager:null}>(payload,owner,{model:"overview"},new vm.Script(source+`
+    crmShellRun=function(){
+      orderRevenue=o=>o.price; orderDebt=o=>Math.max(0,o.price-o.paid); getClient=()=>null;
+      const o=(id,props={})=>({id,number:id,price:6000,status:'installation_scheduled',paid:3000,paidAt:'2026-12-16',payments:[],...props});
+      const rows=[o('active'),o('partial',{serviceProgress:{electric:{status:'done'}}}),o('closed-debt',{status:'completed',installationDoneAt:'2026-12-22'}),o('closed-paid',{status:'completed',paid:6000,installationDoneAt:'2026-10-20'}),o('cancelled',{status:'cancelled'}),o('confirmed',{depositReceived:true,payments:[{id:'receipt',amount:3000,date:'2026-12-18',note:'Аванс',confirmed:true}]}),o('no-money',{paid:0}),o('future',{paidAt:'2099-12-01'})];
+      const a=new Date(2026,11,1),b=new Date(2027,0,1),c=new Date(2027,1,1);
+      return JSON.stringify({dec:crmShellSalesLifecycle({role:'owner'},rows.concat(rows[0]),a,b),jan:crmShellSalesLifecycle({role:'owner'},rows,b,c),manager:crmShellSalesLifecycle({role:'manager'},rows,b,c)});
+    };`));
+  const ids=(g:Lifecycle[keyof Lifecycle])=>g.rows.map(r=>r.id).sort();
+  for(const model of [both.dec,both.jan]){
+    assert.deepEqual(ids(model.activePaidReview),['active','closed-debt','partial']);
+    assert.equal(model.activePaidReview.received,9000);
+    for(const g of [model.sold,model.notStarted,model.inProgress,model.completedUnpaid,model.carryoverNotStarted,model.carryoverInProgress,model.carryoverCompletedUnpaid]) assert.ok(!g.rows.some(r=>['active','closed-debt','partial'].includes(r.id)));
+  }
+  assert.deepEqual(ids(both.dec.sold),['confirmed']);
+  assert.equal(both.jan.sold.count,0);
+  assert.deepEqual(ids(both.jan.carryoverNotStarted),['confirmed']);
+  assert.equal(both.manager,null);
+});
