@@ -510,6 +510,17 @@ function crmShellFirstDeposit(order, price) {
   // The actual first partial receipt precedes any later deposit-mark timestamp. Legacy imports can set depositReceivedAt on the import day.
   const first = dated[0];
   const unknownEarlier = payments.some(p => p.legacyPaid || !validDate(p.date));
+  // An imported full receipt can be smaller than a subsequently corrected
+  // contract price. A stale deposit flag must not turn that receipt into a
+  // first advance or the difference into a verified carryover debt.
+  const finalReceipt = /(?:полная оплата|полностью оплачен|окончательн|full payment|paid in full|final payment)/i;
+  if (first && payments.length === 1 && Number(first.amount) < price - 0.01 && (order.depositReceived === true || explicit.includes(first)) &&
+      (finalReceipt.test(String(first.note || first.kind || first.type || '')) ||
+        (order.timeline || []).some(e => e && e.key === 'payment_received' &&
+          validDate(e.at) && crmShellDayKey(validDate(e.at)) === crmShellDayKey(validDate(first.date)) &&
+          finalReceipt.test(String(e.note || ''))))) {
+    return { state: 'review', paid, reason: 'Историческая полная оплата противоречит отметке аванса; договор и поступления требуют сверки' };
+  }
   if (!unknownEarlier && first && (explicit.includes(first) || (order.depositReceived === true && Number(first.amount) < price - 0.01))) {
     return { state: 'dated', date: validDate(first.date), amount: crmShellCents(first.amount), paid };
   }
@@ -563,7 +574,7 @@ function crmShellSalesLifecycle(user, orders, start, end) {
       const dates = (order.payments || []).map(p => actualDate(p?.date)).filter(Boolean).sort((a,b) => a-b);
       const date = dates[0] || actualDate(order.paidAt);
       if (evidence.state === 'review' || evidence.state === 'dated' && price <= 0) {
-        const reason = price <= 0 ? 'Сумма договора не подтверждена' : 'Не подтверждена дата первого аванса';
+        const reason = evidence.reason || (price <= 0 ? 'Сумма договора не подтверждена' : 'Не подтверждена дата первого аванса');
         if (!date || inPeriod(date) || dates.some(inPeriod) || inPeriod(evidence.date)) groups.depositReview.push({...row, reason});
         // Already-accounted money with an unresolved first deposit must remain visible
         // on the current work list, even if its recorded receipt falls in another month.

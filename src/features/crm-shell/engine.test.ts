@@ -711,3 +711,23 @@ test("active paid projects with missing receipt evidence stay in a separate curr
   assert.deepEqual(ids(both.jan.carryoverNotStarted),['confirmed']);
   assert.equal(both.manager,null);
 });
+
+test("historical full-payment timeline conflicts with a stale deposit flag after a contract correction", () => {
+  type Lifecycle=NonNullable<NonNullable<CrmOverview["periodPulse"]>["salesLifecycle"]>;
+  const both=runCrmEngine<{dec:Lifecycle;jan:Lifecycle}>(payload,owner,{model:"overview"},new vm.Script(source+`
+    crmShellRun=function(){
+      orderRevenue=o=>o.price; orderDebt=o=>Math.max(0,o.price-o.paid);getClient=()=>null;
+      const o={id:'historic',number:'historic',price:6000,status:'completed',installationDoneAt:'2026-12-09',paid:4500,depositReceived:true,paidAt:'2026-12-15',payments:[{id:'receipt',amount:4500,date:'2026-12-15',note:'Оплата из старой CRM',confirmed:true}],timeline:[{key:'payment_received',at:'2026-12-15T12:00:00Z',note:'Полная оплата · перенос из старой CRM'}]};
+      const valid={...o,id:'verified',number:'verified',payments:[{id:'deposit',amount:2000,date:'2026-11-12',note:'Аванс',confirmed:true},{id:'final',amount:2500,date:'2026-12-15',note:'Остаток',confirmed:true}]};
+      const rows=[o,valid];const a=new Date(2026,11,1),b=new Date(2027,0,1),c=new Date(2027,1,1);
+      return JSON.stringify({dec:crmShellSalesLifecycle({role:'owner'},rows,a,b),jan:crmShellSalesLifecycle({role:'owner'},rows,b,c)});
+    };`));
+  for(const model of [both.dec,both.jan]){
+    assert.deepEqual(model.activePaidReview.rows.map(r=>r.id),['historic']);
+    assert.equal(model.activePaidReview.rows[0].paid,4500);
+    assert.match(model.activePaidReview.rows[0].reason,/полная оплата противоречит/);
+    assert.deepEqual(model.carryoverCompletedUnpaid.rows.map(r=>r.id),['verified']);
+    assert.equal(model.sold.count,0);
+  }
+  assert.deepEqual(both.dec.depositReview.rows.map(r=>r.id),['historic']);
+});
