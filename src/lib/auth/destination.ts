@@ -1,5 +1,3 @@
-import { calendarViewerKind } from "@/lib/auth/constants";
-
 /**
  * Куда попадает пользователь сразу после входа.
  *
@@ -8,7 +6,7 @@ import { calendarViewerKind } from "@/lib/auth/constants";
  * ещё не перерисованы, /crm открывает внутри себя из рабочей CRM, поэтому
  * ничего не теряется; прежний интерфейс /legacy-crm остаётся по ссылке.
  *
- * Замерщик и специалист по установке тоже входят в пространство /legacy-crm,
+ * Замерщик и специалист по установке тоже входят в пространство /crm,
  * но получают защищённый рабочий раздел без финансовых данных.
  *
  * Любой другой сотрудник, которого календарь считает офисом, тоже входит в
@@ -16,7 +14,5 @@ import { calendarViewerKind } from "@/lib/auth/constants";
  */
 export function destinationForRoles(roles: string[]) {
   if (!roles.length) return "/login";
-  const kind = calendarViewerKind(roles);
-  if (kind === "installer" || kind === "measurer") return "/legacy-crm";
   return "/crm";
 }

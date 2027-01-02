@@ -13,9 +13,11 @@ import { EMBED_FRAME_HEAD_HTML, EMBED_FRAME_HTML } from "@/features/legacy-crm/e
 import { BACK_FORWARD_RELOAD_HTML, browserHasPage, legacyPageForSession, loadLegacyPage } from "@/features/legacy-crm/page-cache";
 import { currentReleaseId } from "@/features/legacy-crm/release";
 import { isPrivilegedLegacyWorkspaceRole } from "@/features/legacy-crm/field-workspace";
-import { directProjectExitHtml, singleEntryHtml } from "@/features/legacy-crm/single-entry";
+import { directProjectExitHtml, fieldEntryHtml, singleEntryHtml } from "@/features/legacy-crm/single-entry";
 import { directProjectMenuHtml } from "@/features/legacy-crm/direct-project-menu";
 import { directCrmWorkspaceEnabled } from "@/features/legacy-crm/working-ui-address";
+import { FIELD_CARD_COOKIE, fieldCabinet } from "@/features/crm-shell/field-cabinet";
+import { fieldHashPaths, fieldViewPaths } from "@/features/crm-shell/field-sections";
 import { CRM_LEGACY_SECTIONS } from "@/features/crm-shell/nav";
 import { CRM_THEME_HTML } from "@/features/crm-shell/theme-preference";
 import { ACADEMY_READABLE_HTML } from "@/features/legacy-crm/academy-readable";
@@ -580,16 +582,17 @@ ${BEFORE_PAINT_SCRIPT}
 
   const roleTestingUi = session.roles.includes(ROLE_CODES.OWNER) || session.preview ? ROLE_TESTING_HTML : "";
   const privilegedWorkspace = session.roles.includes(ROLE_CODES.OWNER) || session.roles.includes(ROLE_CODES.MANAGER);
+  const fieldRole = privilegedWorkspace ? null : fieldCabinet(session.roles, request.cookies.get(FIELD_CARD_COOKIE)?.value);
   const privilegedUi = privilegedWorkspace ? `${teamAccessPatch}${calculatorPatch}` : "";
   // The owner's design canvas as one visual layer for every role (2026-10-04).
-  const injectedUi = `${DESIGN_THEME_HTML}${googleMapsBootstrapPatch}${teamDirectoryPatch}${privilegedUi}${previewPatch}${PULSE_THEME_HTML}${roleTestingUi}${EMBED_FRAME_HTML}${BACK_FORWARD_RELOAD_HTML}${INTERFACE_LAYER_HTML}${INSTALLER_CABINET_HTML}${INSTALLER_DAY_HTML}${ACADEMY_READABLE_HTML}${PHONE_TOPBAR_HTML}${CLIENT_ENGLISH_HTML}<style id="rp-period-bar-css">${PERIOD_BAR_CSS}</style>`;
+  const injectedUi = `${DESIGN_THEME_HTML}${googleMapsBootstrapPatch}${teamDirectoryPatch}${privilegedUi}${previewPatch}${PULSE_THEME_HTML}${roleTestingUi}${EMBED_FRAME_HTML}${BACK_FORWARD_RELOAD_HTML}${INTERFACE_LAYER_HTML}${fieldRole ? "" : INSTALLER_CABINET_HTML}${INSTALLER_DAY_HTML}${ACADEMY_READABLE_HTML}${PHONE_TOPBAR_HTML}${CLIENT_ENGLISH_HTML}<style id="rp-period-bar-css">${PERIOD_BAR_CSS}</style>`;
   // A direct project is already the working card. Other office entrances keep
   // the existing dedicated views, including leads and their contact labels.
   const directProject = directCrmWorkspaceEnabled() && request.nextUrl.searchParams.get("workspace") === "project";
   // check=1 keeps the working CRM in place for the browser tests. Every other office visit, including a
   // project opened as its own page, goes to the same screen of /crm.
   const directCheck = directProject && request.nextUrl.searchParams.get("check") === "1";
-  const singleEntry = privilegedWorkspace && !session.preview && !directCheck
+  const singleEntry = privilegedWorkspace && !directCheck
     ? singleEntryHtml([...CRM_LEGACY_SECTIONS.map((item) => item.key), "servicePricing", "installerOps"])
     : "";
   // Read by the CRM as it starts (the additions above run after it started):
@@ -604,7 +607,8 @@ ${BEFORE_PAINT_SCRIPT}
   const directProjectMenu = privilegedWorkspace && !session.preview && directProject
     ? directProjectMenuHtml(session.roles.includes(ROLE_CODES.OWNER) ? "owner" : "manager")
     : "";
-  const headUi = `${singleEntry}${EMBED_FRAME_HEAD_HTML}${directProjectExit}${directProjectMenu}${CRM_THEME_HTML}${deviceViewUi}`;
+  const fieldEntry = fieldRole ? `${fieldEntryHtml(fieldHashPaths(fieldRole))}<script>window.__RP_FIELD_ROLE__ = ${JSON.stringify(fieldRole)}; window.__RP_FIELD_PATHS__ = ${JSON.stringify(fieldViewPaths(fieldRole))}; window.__RP_FIELD_PREVIEW__ = ${JSON.stringify(Boolean(session.preview))};</script>` : "";
+  const headUi = `${singleEntry}${fieldEntry}${EMBED_FRAME_HEAD_HTML}${directProjectExit}${directProjectMenu}${CRM_THEME_HTML}${deviceViewUi}`;
   const { html: htmlWithCloudUi, etag } = legacyPageForSession(page, injectedUi, headUi);
 
   // The page holds code, not CRM data (that comes from /api/v1/legacy-crm/state).

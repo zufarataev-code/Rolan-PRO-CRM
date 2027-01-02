@@ -31,11 +31,11 @@ function week() {
   return { data, mine, other };
 }
 
-test("installers and measurers may open the calendar and nothing else of /crm", () => {
+test("field roles share the shell, but office API models stay closed", () => {
   for (const path of ["/crm/calendar", "/api/v1/crm-ui/calendar"]) {
     assert.equal(getRolesForPath(path), null, `${path} opens for every signed-in employee`);
   }
-  for (const path of ["/crm", "/crm/projects", "/api/v1/crm-ui/projects"]) {
+  for (const path of ["/api/v1/crm-ui/projects", "/api/v1/crm-ui/overview", "/api/v1/crm-ui/money"]) {
     const roles = getRolesForPath(path) ?? [];
     assert.ok(!roles.includes(ROLE_CODES.CONSULTANT), `the measurer does not open ${path}`);
     assert.ok(!roles.includes(ROLE_CODES.INSTALLER), `the installer does not open ${path}`);
@@ -50,7 +50,7 @@ test("installers and measurers may open the calendar and nothing else of /crm", 
   assert.equal(crmViewerRole([ROLE_CODES.MANAGER, ROLE_CODES.CONSULTANT]), "manager", "a manager with a measurer flag stays office");
   assert.equal(crmViewerRole([ROLE_CODES.INSTALLER]), "installer");
   assert.equal(crmViewerRole([ROLE_CODES.CONSULTANT]), "measurer");
-  assert.deepEqual(crmNavFor("measurer"), []);
+  assert.ok(crmNavFor("measurer").flatMap(g=>g.items).some(item=>item.href === "/crm/calendar"));
   assert.equal(crmSectionSrc("orders", "measurer"), null);
 });
 
@@ -112,7 +112,7 @@ test("the working CRM sends field roles to the shared calendar and never draws i
   assert.match(legacy, /function openPendingConsultationCard\(\)/);
   const page = readFileSync("app/crm/calendar/page.tsx", "utf8");
   assert.match(page, /calendarEventHref\(event, role/);
-  assert.match(readFileSync("src/features/crm-shell/calendar-route.ts", "utf8"), /if \(field\) return event\.consultationId \? `\$\{legacy\}#\/consultation\//);
+  assert.match(readFileSync("src/features/crm-shell/calendar-route.ts", "utf8"), /if \(field\) return event\.consultationId \? `\/crm\/visits\//);
   assert.match(readFileSync("private/legacy/crm-shell-models.js", "utf8"), /consultationId: o\._canonicalConsultationId \|\| ''/);
 });
 
@@ -132,29 +132,32 @@ test("the measurer and the installer open the owner's calendar «один в о�
   assert.match(page, /CALENDAR_KINDS\.map/);
   // On /crm/calendar the installer's page takes the office look; his other screens keep the look of #977.
   assert.doesNotMatch(css, /data-rp-crm-role="installer"\][^{]*\.crm-cal-/);
-  assert.match(readFileSync("src/features/crm-shell/shell.tsx", "utf8"), /data-rp-crm-look=\{role === "installer" && pathname\.startsWith\("\/crm\/calendar"\) \? "office" : role\}/);
+  assert.match(readFileSync("src/features/crm-shell/shell.tsx", "utf8"), /data-rp-crm-look=\{isFieldRole\(role\) \? "office" : role\}/);
   // The day name and the empty day keep main's markup: the shared pale plate from contrast-tokens.css covers them.
   assert.match(page, /<h2 className="mb-2 text-sm font-bold first-letter:uppercase">/);
   const tokens = readFileSync("app/crm/contrast-tokens.css", "utf8");
   assert.doesNotMatch(tokens, /data-rp-crm-role="measurer"/);
   const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
   assert.match(shell, /whitespace-nowrap", role === "measurer" \? "text-\[10px\]"/);
-  assert.match(shell, /role === "measurer" \? \[/);
-  assert.match(shell, /\(role === "installer" \|\| role === "measurer"\) && !pathname\.startsWith\("\/crm\/calendar"\)/);
+  assert.match(shell, /fieldDock\(role\)/);
+  assert.match(shell, /!fieldMayOpen\(role, pathname\)/);
   const layout = readFileSync("app/crm/layout.tsx", "utf8");
   assert.match(layout, /calendarViewerKind\(session\.roles\)/);
-  assert.match(layout, /kind === "installer" \|\| kind === "measurer"/);
+  assert.match(layout, /defaultKind === "installer" \|\| defaultKind === "measurer"/);
   assert.match(layout, /<CrmShell role=\{kind\}/);
   assert.match(readFileSync("src/features/crm-shell/server.ts", "utf8"), /listConsultationsForCalendar\(auth\.session\)/);
-  assert.match(readFileSync("src/lib/auth/destination.ts", "utf8"), /calendarViewerKind\(roles\)/);
+  assert.match(readFileSync("src/lib/auth/destination.ts", "utf8"), /return "\/crm"/);
 });
 
-test("field roles get colour dock icons and a side menu on a computer", () => {
+test("field roles get the same colour icons and one menu", () => {
   const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
-  assert.match(shell, /title: "Статистика", href: "\/legacy-crm#\/analytics", icon: BarChart3Icon, image: "reports"/);
-  assert.match(shell, /title: "Мои задачи", label: "Задачи", href: "\/legacy-crm#\/tasks", icon: CircleCheckBigIcon, image: "tasks"/);
-  assert.match(shell, /title: "Зарплата", href: "\/legacy-crm#\/payroll", icon: BanknoteIcon/);
-  assert.match(shell, /role === "installer" \|\| role === "measurer" \? \[\{ title: "Работа", items: dockFor\(role\)/);
+  assert.match(shell, /fieldDock\(role\)/);
+  assert.match(shell, /crmNavFor\(role\)\.map/);
+  for (const role of ['installer','measurer'] as const) {
+    const items=crmNavFor(role).flatMap(group=>group.items);
+    for(const key of ['analytics','payroll','tasks']) assert.ok(items.some(item=>item.href===`/crm/section/${key}` && item.image),key);
+    assert.ok(items.every(item=>item.href.startsWith('/crm')));
+  }
 });
 
 test("a quiet background save does not leave «Объединяем изменения…» on the screen", () => {
@@ -178,4 +181,11 @@ test("historical measurement already stored on project appears on all authorized
   mine.measurementAt="2026-11-02T16:00:00.000Z";
   const timed=runCrmEngine<CrmCalendar>(data,{legacyUserIds:["u_o1"],role:"owner",timeZone:"UTC"},query,script).events.filter(e=>e.kind==="measure"&&e.projectId===mine.id);
   assert.equal(timed.length,1);assert.notEqual(timed[0].time,"—");
+});
+
+test("field avatar opens the shared role menu instead of intercepting its only mobile tap", () => {
+  const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
+  assert.match(shell, /aria-label=\{isFieldRole\(role\) \? "Меню сотрудника" : undefined\}/);
+  assert.match(shell, /\) : isFieldRole\(role\) \? \([\s\S]*?<span className="rp-user-photo rp-user-photo-empty" aria-hidden="true">/);
+  assert.match(shell, /onClick=\{\(\) => pickOwnPhoto\(setPhoto\)\}>\{photo \? "Заменить фото" : "Добавить фото"\}/);
 });

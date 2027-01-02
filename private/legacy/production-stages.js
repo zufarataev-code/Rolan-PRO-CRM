@@ -5692,8 +5692,8 @@ function renderHistoricalProjectOverview(o, c, u) {
   ];
   const docHtml = historicalDocs.map(([label,hint,hue,action])=>`<div class="project-ref-doc" style="--ref-doc:${hue}"><span class="project-ref-doc-icon">▤</span><span><b>${academyEsc(label)}</b><small>${academyEsc(hint)}</small>${action && label !== 'КП' ? `<button type="button" class="btn-ghost text-xs" onclick="${action}">Открыть →</button>` : ''}</span></div>`);
   const tab = state.projectReferenceTabs?.[o.id] || 'documents';
-  const tabs = [['documents','Документы',Number(!!proposal)+invoices.length+Number(!!o.actSignature)],['notes','Заметки',notes],['calls','Звонки',calls.length],['history','История',timeline.length]];
-  const contents = tab === 'notes' ? (typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : '')
+  const tabs = [['documents','Документы',Number(!!proposal)+invoices.length+Number(!!o.actSignature)],['files','Файлы',(o.photos||[]).length],['notes','Заметки',notes],['calls','Звонки',calls.length],['history','История',timeline.length]];
+  const contents = tab === 'files' ? projectReferenceFilesHtml(o,u) : tab === 'notes' ? (typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : '')
     : tab === 'calls' ? (calls.length ? calls.map(row=>`<div class="project-ref-extra"><b>${academyEsc(row.title || 'Звонок')}</b><div>${academyEsc(row.text || row.note || row.detail || '')}</div></div>`).join('') : '<p>Звонки не найдены</p>')
     : tab === 'history' ? projectFeedHistoryHtml(o,u)
     : `<div class="project-ref-doc-groups">${projectReferenceDocGroups(docHtml,[['Клиенту',2],['Команде',3],['После монтажа',1]])}</div>${invoices.length ? `<details class="project-ref-extra"><summary>Сохранённые счета (${invoices.length})</summary>${invoices.map(inv=>`<div>${academyEsc(inv.number || 'Invoice')} · ${fmtMoneyCents(Number(inv.amount)||0)}</div>`).join('')}</details>` : ''}`;
@@ -5726,9 +5726,33 @@ function renderHistoricalProjectOverview(o, c, u) {
 
 /** Tabs keep the actual existing sections and selected tab through UI re-render. */
 function projectReferenceTab(orderId, key) {
-  if (!['documents','notes','calls','history'].includes(key)) return;
+  if (!['documents','files','notes','calls','history'].includes(key)) return;
   state.projectReferenceTabs = { ...(state.projectReferenceTabs || {}), [orderId]: key };
   preservePositionForNextRender(); render();
+}
+/** One existing project gallery, for both live and historical cards. */
+function projectReferenceFilesHtml(o, u) {
+  const rooms = o.measurements?.rooms || [];
+  const labels = {measurement:'С замера', before:'До монтажа', during:'Во время монтажа', after:'После монтажа'};
+  const files = (o.photos || []).filter(p => p && p.id);
+  const canAttach = u?.role === 'owner' || (u?.role === 'manager' && o.managerId === u.id) || (u?.role === 'measurer' && o.measurerId === u.id) || (u?.role === 'installer' && (o.installerIds || []).includes(u.id));
+  const oid = jsQuote(o.id);
+  const controls = canAttach ? `<div class="flex flex-wrap gap-2 items-end" data-project-file-add>
+    <label>Категория<select id="rp-file-cat-${academyEsc(o.id)}">${Object.entries(labels).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label>
+    <label>Помещение<select id="rp-file-room-${academyEsc(o.id)}"><option value="">Весь объект</option>${rooms.map(r=>`<option value="${academyEsc(r.id)}">${academyEsc(r.name || 'Помещение')}</option>`).join('')}</select></label>
+    <button type="button" class="btn-primary" onclick="addOrderPhoto('${oid}',document.getElementById('rp-file-cat-${oid}').value,document.getElementById('rp-file-room-${oid}').value)">＋ Добавить файлы</button>
+  </div>` : '';
+  const gallery = Object.entries(labels).map(([category,label])=>{
+    const entries = files.filter(p => (labels[p.category] ? p.category : 'measurement') === category);
+    return `<div class="project-ref-extra"><b>${label} · ${entries.length}</b>${entries.length ? `<div class="grid grid-cols-2 gap-2 mt-2">${entries.map(p=>{
+      const room = rooms.find(r => r.id === p.roomId);
+      const preview = String(p.dataUrl || p.url || '');
+      const isPdf = p.kind === 'document' || p.mime === 'application/pdf';
+      const isImage = !isPdf && p.kind !== 'video' && (/^data:image\/(?:jpeg|png|webp|gif);base64,/i.test(preview) || /^\/api\/v1\/files\/view\?key=/.test(preview));
+      return `<button type="button" class="btn-ghost text-left" data-project-file-id="${academyEsc(p.id)}" onclick="openPhotoLightbox('${oid}','${jsQuote(p.id)}')">${isImage ? `<img src="${academyEsc(preview)}" class="w-full h-24 object-cover rounded" alt="">` : `<span class="block">${isPdf?'PDF':p.kind==='video'?'▶ Видео':'Файл'}</span>`}<span class="block break-all">${academyEsc(p.name || 'Файл')}</span><small>${academyEsc(room?.name || 'Весь объект')}</small></button>`;
+    }).join('')}</div>` : `<p class="text-xs">Файлов пока нет.</p>`}</div>`;
+  }).join('');
+  return `<section data-project-files-gallery>${controls}${gallery}</section>`;
 }
 function projectReferenceDocs(o, proposal, invoices, windows) {
   const proposalStatus = !proposal ? 'КП ещё не собрано' : ({Draft:'Черновик',Sent:'КП отправлено',Viewed:'Просмотр КП зафиксирован',Accepted:'Подписано','Deposit Paid':'Аванс получен','Paid in Full':'Оплачено'})[proposal.status] || proposal.status || 'Статус не указан';
@@ -5757,8 +5781,8 @@ function projectReferenceFeedHtml(o,c,u,ctx,{lines,windows,proposal,invoices,tot
   const callsCount = contactRows.filter(row => row.icon === '📞' || /звонок/i.test(row.title || '') || row.channel === 'call').length;
   const historyCount = orderTimelineForUser(o,u).filter(ev=>ev && ev.key !== 'notes' && (u?.role === 'owner' || !String(ev.key || '').startsWith('installer_adjustment_'))).length;
   const tab = state.projectReferenceTabs?.[o.id] || 'documents';
-  const tabs = [['documents','Документы',docs.count],['notes','Заметки',notesCount],['calls','Звонки',callsCount],['history','История',historyCount]];
-  const selectedContent = tab === 'documents' ? `<div class="project-ref-doc-groups">${docs.html}</div>`
+  const tabs = [['documents','Документы',docs.count],['files','Файлы',(o.photos||[]).length],['notes','Заметки',notesCount],['calls','Звонки',callsCount],['history','История',historyCount]];
+  const selectedContent = tab === 'files' ? projectReferenceFilesHtml(o,u) : tab === 'documents' ? `<div class="project-ref-doc-groups">${docs.html}</div>`
     : tab === 'notes' ? (typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : '')
     : tab === 'calls' ? (typeof projectTouchTrackerHtml === 'function' ? projectTouchTrackerHtml(o,c,u,money,{showPulse:false}) : '')
     : `<div class="project-ref-history-files">${projectFeedBtn('Фото и файлы', "projectCardOpenWorkspace('history')")}</div>${projectFeedHistoryHtml(o,u)}${projectReferenceLinkedTasksHtml(o,u)}`;

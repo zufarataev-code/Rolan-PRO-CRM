@@ -53,3 +53,10 @@ test("on a phone the calendar is compact: the map can be hidden, the cards come 
   assert.doesNotMatch(page, /crm-cal-board flex flex-col/);
   assert.doesNotMatch(page, /snap-x|overflow-x-auto/);
 });
+
+test("a delayed free-map resize cannot touch the removed map on navigation", () => {
+  const source = readFileSync("src/features/crm-shell/calendar-map.tsx", "utf8");
+  assert.match(source, /window.clearTimeout\(initialResizeTimer.current\)/);
+  assert.match(source, /mapRef.current\?\.map === map && el.isConnected/);
+  assert.match(source, /mapRef.current !== current \|\| !current.el.isConnected/);
+});

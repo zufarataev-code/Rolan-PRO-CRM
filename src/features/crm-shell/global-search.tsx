@@ -38,7 +38,7 @@ function isHits(value: unknown): value is Hits {
  * The working CRM's own search (client, phone, project), drawn in the shared
  * top bar. The same text also filters a screen that has its own list.
  */
-export function GlobalSearch() {
+export function GlobalSearch({ clients = true }: { clients?: boolean } = {}) {
   const bar = useTopBar();
   const router = useRouter();
   const pathname = usePathname();
@@ -67,7 +67,9 @@ export function GlobalSearch() {
     wake();
     let stopped = false;
     const attempt = () => {
-      const next = readWorkingCrm<SearchWindow, SearchRead>((win) => searchRead(win, q));
+      const found = readWorkingCrm<SearchWindow, SearchRead>((win) => searchRead(win, q));
+      // An installer has no list of clients: he finds his own jobs only.
+      const next = found?.ready && !clients ? { ready: true as const, hits: { orders: found.hits.orders, clients: [] } } : found;
       // null: the frame is not mounted yet. ready:false: mounted, search function not there yet.
       if (!next || !next.ready) return false;
       if (!stopped) {
@@ -95,7 +97,7 @@ export function GlobalSearch() {
       window.clearInterval(timer);
       window.clearTimeout(stop);
     };
-  }, [query]);
+  }, [query, clients]);
 
   useEffect(() => {
     if (expanded) fieldRef.current?.focus();

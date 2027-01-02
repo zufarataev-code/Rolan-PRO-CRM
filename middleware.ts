@@ -189,6 +189,11 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  if (pathname === "/crm" || pathname.startsWith("/crm/")) {
+    const headers = new Headers(request.headers);
+    headers.set("x-pathname", pathname);
+    return NextResponse.next({ request: { headers } });
+  }
   return NextResponse.next();
 }
 
