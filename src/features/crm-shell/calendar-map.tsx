@@ -260,6 +260,7 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
   const rootRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<{ provider: "google" | "free"; map: GoogleMaps; el: HTMLElement } | null>(null);
   const markersRef = useRef<GoogleMaps[]>([]);
+  const initialResizeTimer = useRef<number | null>(null);
   const [status, setStatus] = useState("");
   const [failed, setFailed] = useState("");
   const [full, setFull] = useState(false);
@@ -287,8 +288,11 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
 
   // The free map lives outside React; take it down when the calendar closes.
   useEffect(() => () => {
+    if (initialResizeTimer.current !== null) window.clearTimeout(initialResizeTimer.current);
+    initialResizeTimer.current = null;
     if (mapRef.current?.provider === "free") mapRef.current.map.remove();
     mapRef.current = null;
+    markersRef.current = [];
   }, []);
 
   useEffect(() => {
@@ -310,6 +314,8 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
       const center = usablePoint(config?.lat, config?.lon) ?? LA_FALLBACK;
       if (mapRef.current && mapRef.current.el !== el) {
         // Google refused after drawing: its map is gone with its box, the free map takes the new box.
+        if (initialResizeTimer.current !== null) window.clearTimeout(initialResizeTimer.current);
+        initialResizeTimer.current = null;
         if (mapRef.current.provider === "free") mapRef.current.map.remove();
         mapRef.current = null;
         markersRef.current = [];
@@ -335,7 +341,11 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
             subdomains: "abcd",
             attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>',
           }).addTo(map);
-          setTimeout(() => map.invalidateSize(), 250);
+          // Navigation can remove Leaflet's map pane before this delayed resize.
+          initialResizeTimer.current = window.setTimeout(() => {
+            initialResizeTimer.current = null;
+            if (mapRef.current?.map === map && el.isConnected) map.invalidateSize();
+          }, 250);
         }
         mapRef.current = { provider, map, el };
       }
@@ -469,6 +479,7 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
     const current = mapRef.current;
     if (!current) return;
     const timer = window.setTimeout(() => {
+      if (mapRef.current !== current || !current.el.isConnected) return;
       if (current.provider === "google") {
         const maps = (window as Window & { google?: { maps?: GoogleMaps } }).google?.maps;
         maps?.event?.trigger(current.map, "resize");
