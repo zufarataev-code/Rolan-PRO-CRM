@@ -223,6 +223,8 @@ async function main() {
       const mark = await page.evaluate((id: string) => (window as any).getOrder(id).extraExpenses[0].fault || '', ids.active);
       if (mark !== 'installer') failures.push(`fault@${label}: not saved, got «${mark}»`);
       const faultAgain = page.locator('.modal-content [data-expense-fault] select').first();
+      await faultAgain.waitFor({state: 'visible', timeout: 10_000});
+      if (await faultAgain.inputValue() !== 'installer') failures.push(`fault@${label}: form lost the saved selection`);
       await faultAgain.scrollIntoViewIfNeeded();
       await check(page, 'expense-fault', '.modal-content');
       await shot(page, `expense-fault-${label}`);

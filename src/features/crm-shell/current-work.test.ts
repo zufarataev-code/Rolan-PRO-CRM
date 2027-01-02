@@ -1,3 +1,4 @@
+import { projectCreationCheck } from "./quick-project-save";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { currentWork } from "./current-work";
@@ -19,6 +20,7 @@ test("tentative project task needs a date, permits no clock and never creates a 
   assert.equal(calendarEventColor(event),TENTATIVE_COLOR);
   assert.equal(calendarTitle(event),"Предварительно · Электрика");
   assert.equal(calendarEventColor({kind:"install", tentative:true, markerWorkColor:"#444444"}),TENTATIVE_COLOR);
+  assert.equal(calendarTitle({kind:"measure",title:"Замер"}),"Замер");
   const saved = {kind:"task",title:"Предварительно · Электрика"};
   assert.ok(isTentative(saved));
   assert.equal(calendarTitle(saved), saved.title);
@@ -29,7 +31,7 @@ test("operational list separates pending, past appointments, completed work and 
   const board = {columns:[{cards:[
     {id:"a",paid:70, tagIds:["await_glass"]}, {id:"b",paid:40,workDone:true},
     {id:"c",paid:50,externalReview:true}, {id:"d",paid:200},
-    {id:"e",stageCode:"measurement_scheduled",measurementAt:"2027-01-02T04:30:00.000Z"},
+    {id:"e",measured:true,stageCode:"measurement_scheduled",measurementAt:"2027-01-02T04:30:00.000Z"},
   ]}]} as unknown as CrmProjectsBoard;
   const events = [
     {id:"1",kind:"task",tentative:true,projectId:"a",title:"Электрика"},
@@ -41,5 +43,17 @@ test("operational list separates pending, past appointments, completed work and 
   assert.deepEqual(work.waiting.map(v=>v.id),["a"]);
   assert.deepEqual(work.review.map(v=>v.id),["c","e"]);
   assert.match(work.review[0].reason,/платежи.*КП/);
+  assert.match(work.review[1].reason,/факт замера/);
   assert.equal(work.review[1].day,"2027-01-01");
+});
+
+test("retries reuse a form and site warnings respect access, apartments and closed work", () => {
+  const row = {id:"existing",managerId:"m",clientId:"c",address:"1 Oak St.",addressUnit:"A",creationFormId:"old"};
+  const next = {...row,address:"1 oak st"};
+  assert.equal(projectCreationCheck([row],next,"old",false).replay,row);
+  assert.equal(projectCreationCheck([row],next,"new",false).other,row);
+  assert.equal(projectCreationCheck([row],{...next,managerId:"n"},"new",false).other,undefined);
+  assert.equal(projectCreationCheck([row],{...next,managerId:"n"},"new",true).other,row);
+  assert.deepEqual(projectCreationCheck([row],{...next,addressUnit:"B"},"new",true),{});
+  assert.deepEqual(projectCreationCheck([{...row,status:"completed"}],next,"new",true),{});
 });

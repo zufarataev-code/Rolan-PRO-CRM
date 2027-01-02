@@ -126,8 +126,17 @@ export function planOpenTintWizDrafts(raw: unknown, workspace: Workspace, isolat
     const sourceMatches = all.filter(o=>intersects(k.source,entityKeys(o).source));
     // Only an exact unique source code (not merely same name/phone) is an idempotent replay.
     if (sourceMatches.length === 1 && entityKeys(sourceMatches[0]).source.includes(c.sourceCode)) { existing.push(c.sourceCode); continue; }
-    if (sourceMatches.length || index.some(({entity,keys:existingKeys})=>matches(k,existingKeys) || includesRef(entity,k.source))) {
-      hold.push({sourceCode:c.sourceCode,reason:"identity_or_event_collision"}); continue;
+    const reasons = new Set<string>();
+    const labels = { source:"код заказа", po:"номер заказа", contacts:"код клиента", phones:"телефон", emails:"почта",
+      names:"имя или компания", addresses:"адрес", events:"визит" };
+    for (const {entity,keys:other} of index) {
+      for (const key of Object.keys(labels) as (keyof MatchKeys)[]) {
+        if (intersects(k[key],other[key])) reasons.add(labels[key]);
+      }
+      if (includesRef(entity,k.source)) reasons.add("код в заметке");
+    }
+    if (reasons.size) {
+      hold.push({sourceCode:c.sourceCode,reason:c.sourcePO+" · проверить совпадение — "+[...reasons].join(", ")}); continue;
     }
     ready.push(c);
   }

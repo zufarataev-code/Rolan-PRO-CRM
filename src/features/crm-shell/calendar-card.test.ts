@@ -12,7 +12,7 @@ const part = (name: string) => {
 
 test("a visit is a large card: time, type, the whole client name, the people and the address", () => {
   const card = part("EventCard");
-  for (const field of ["event.time", "event.title", "event.client", "event.note", "eventPeople(event)", "event.address"]) assert.ok(card.includes(field), field);
+  for (const field of ["event.time", "calendarTitle(event)", "event.client", "event.note", "eventPeople(event)", "event.address"]) assert.ok(card.includes(field), field);
   assert.match(card, /crm-cal-chip/);
   assert.doesNotMatch(card, /truncate/, "nothing on the large card is cut");
 });

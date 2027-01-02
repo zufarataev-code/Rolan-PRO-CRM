@@ -131,6 +131,8 @@ function crmShellCard(o) {
     status: statusLabel(o.status),
     stageCode: o.status || "",
     workDone: crmWorkFinished(o),
+    measured: Boolean(o.measurementDoneAt || o.historicalMeasurementDate ||
+      (Array.isArray(o.historicalWorkVisits) && o.historicalWorkVisits.some(v => v?.kind === 'measure' && v.date))),
     sum: revenue,
     paid,
     // The CRM's one debt rule: a price the client has not agreed to is not owed (orderClientOwes), and an old

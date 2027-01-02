@@ -901,7 +901,13 @@ function expenseSetFault(oid, expenseId, value) {
   if (!option) return;
   if (value) expense.fault = value; else delete expense.fault;
   projectEstimateMarkChanged(o, `Расход «${expense.label || 'без названия'}»: ${option[1].toLowerCase()}`);
-  save(); preservePositionForNextRender(); render();
+  save();
+  // A full render would restore the initial modal HTML, including the wrong tab and fault.
+  if (typeof projectOpenWorkspaceId === 'function' && projectOpenWorkspaceId('project-estimate') === oid) {
+    refreshProjectWorkspaceBody(oid, 'project-estimate', renderProjectEstimateWorkspace, openProjectEstimateWorkspace);
+    return;
+  }
+  preservePositionForNextRender(); render();
 }
 /** Closed = the work is done and the client has paid everything. The date is the later of the two. */
 function managerOrderClosedAt(o) {
@@ -3240,14 +3246,17 @@ function calendarMergeSameVisit(events) {
  * Review names are source evidence, not current employee assignments or worked hours. */
 function calendarImportedAppointmentEvents(o, type) {
   const role = currentUser()?.role || state.crmShellCalendarRole;
-  if (!o || !['owner','manager'].includes(role) || o._importSource !== 'wiz' || !['completed','review_received'].includes(o.status)) return [];
+  if (!o || !['owner','manager'].includes(role) || o._importSource !== 'wiz') return [];
+  const draftHistory = role === 'owner' && o.quickEntryDraft === true && o.historyMode === true &&
+    o._tintWizHistory?.shareCode && o._tintWizHistory.shareCode === o._wizCode;
+  if (!draftHistory && !['completed','review_received'].includes(o.status)) return [];
   const history = o.tintwizAppointmentHistory;
   if (!history || String(history.sourceCode) !== String(o._wizCode || '') || !Array.isArray(history.events)) return [];
   const seen = new Set();
   return history.events.filter(e => e && e.kind === type && /^[a-z0-9]{20,80}$/i.test(String(e.eventId || '')) && !seen.has(e.eventId) && seen.add(e.eventId)).map(e => {
     const dt = calendarEventInstant(e.scheduledAt);
     return {
-      id: `${o.id}_tintwiz_${e.eventId}`, o, kind: type, dt, info: { ...orderEventInfo(type), title: orderEventInfo(type).title + ' · история TintWiz' },
+      id: `${o.id}_tintwiz_${e.eventId}`, o, kind: type, dt, info: { ...orderEventInfo(type), title: orderEventInfo(type).title + (draftHistory ? ' · черновик Tint Wiz' : ' · история TintWiz') },
       historicalSource: true, sourceAssignee: String(e.sourceAssignee || ''),
       sourceEnd: e.scheduledEnd ? calendarEventInstant(e.scheduledEnd) : null,
       note: ['TintWiz · назначено, факт работ отдельно', e.sourceLabel, e.scheduledEnd ? 'до ' + calendarTimeLabel(e.scheduledEnd) + ' PT' : 'окончание не указано'].filter(Boolean).join(' · '),

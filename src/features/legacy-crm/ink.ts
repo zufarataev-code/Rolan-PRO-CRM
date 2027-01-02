@@ -88,7 +88,7 @@ ${EMERALD} #app button.install-row.open[data-install-whole] {
   ${LIGHT_INK} ${ALIASES}
   background: #103d38 !important;
 }
-${EMERALD} #app button.install-row.open[data-install-whole] .install-row-go { color: var(--ink-info) !important; }
+${EMERALD} #app button.install-row.open[data-install-whole] :is(.install-row-go,.install-row-meta) { color: var(--ink-info) !important; }
 ${EMERALD} #app .estimate-dialog :is(.project-estimate-kpi,.project-estimate-quick-card) {
   ${LIGHT_INK} ${ALIASES}
   background: #0f3d30 !important;

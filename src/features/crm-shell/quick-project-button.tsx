@@ -19,6 +19,8 @@ type Hit = ClientHit;
 export function QuickProjectButton({ children, className, initialOpen = false, clientId = "" }: { children: ReactNode; className?: string; initialOpen?: boolean; clientId?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(initialOpen);
+  const [existing, setExisting] = useState<{ id: string; number: string } | null>(null);
+  const formId = useRef("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -52,6 +54,10 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
 
   useEffect(() => {
     if (!open) return;
+    formId.current = crypto.randomUUID();
+    setExisting(null);
+    setSaved(null);
+    setBusy(false);
     const queryMedia = window.matchMedia("(min-width: 801px)");
     const apply = () => {
       if (summaryRef.current) summaryRef.current.open = queryMedia.matches;
@@ -134,6 +140,9 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (busy || saved) return;
+    const separate = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("name") === "separate";
+    if (existing && !separate) return;
     const form = new FormData(event.currentTarget);
     const extras = sites.map((line) => line.trim()).filter(Boolean);
     const serviceId = String(form.get("initialDirection") || "");
@@ -165,6 +174,8 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
+          formId: formId.current,
+          separateFrom: separate ? existing?.id : undefined,
           clientId: picked?.id ?? "",
           firstName: firstName || picked?.name || "",
           lastName,
@@ -198,8 +209,9 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
           fromTintwiz,
         }),
       });
-      const body = (await response.json().catch(() => null)) as { data?: { id?: string; companyFormPath?: string | null }; meta?: { fields?: Record<string, string> }; errors?: Array<{ message?: string }> } | null;
+      const body = (await response.json().catch(() => null)) as { data?: { id?: string; companyFormPath?: string | null }; meta?: { existing?: { id: string; number: string }; fields?: Record<string, string> }; errors?: Array<{ message?: string }> } | null;
       if (body?.meta?.fields && Object.keys(body.meta.fields).length) setFieldErrors(body.meta.fields);
+      setExisting(body?.meta?.existing ?? null);
       if (!response.ok || !body?.data?.id) {
         setError(body?.errors?.[0]?.message || "Не удалось создать проект");
         setBusy(false);
@@ -226,7 +238,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
       </Button>
       {open && typeof document !== "undefined" ? createPortal(
         <div className="rp-intake" role="presentation">
-          <form className="rp-intake-sheet" role="dialog" aria-modal="true" aria-label="Новый проект" noValidate onSubmit={(event) => void submit(event)}>
+          <form className="rp-intake-sheet" role="dialog" aria-modal="true" aria-label="Новый проект" noValidate onChange={() => { if (existing) { setExisting(null); setError(""); } }} onSubmit={(event) => void submit(event)}>
             <div className="rp-intake-scroll">
               <h2>Новый проект</h2>
               <p className="rp-intake-step">Клиент и контакт. После «Создать» откроются направления и их услуги.</p>
@@ -391,7 +403,11 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
             </details>
             <div className="rp-intake-actions">
               <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>Закрыть</Button>
-              <Button type="submit" disabled={busy || Boolean(saved)}>{busy ? "Сохраняю…" : "Создать"}</Button>
+              {existing ? <>
+                <button hidden disabled type="submit" />
+                <Button type="button" disabled={busy} onClick={() => { setOpen(false); router.push(`/crm/projects/${encodeURIComponent(existing.id)}`); }}>Открыть {existing.number}</Button>
+                <Button type="submit" variant="outline" name="separate" disabled={busy}>Создать отдельный проект</Button>
+              </> : <Button type="submit" disabled={busy || Boolean(saved)}>{busy ? "Сохраняю…" : "Создать"}</Button>}
             </div>
           </form>
         </div>,

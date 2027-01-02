@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import type { NextRequest } from "next/server";
 
 import { contactFieldRules, requiredFieldRules } from "@/features/crm-shell/contact-field-rules";
-import { withQuickProject } from "@/features/crm-shell/quick-project-save";
+import { projectCreationCheck, withQuickProject } from "@/features/crm-shell/quick-project-save";
 import { buildQuickProject, fastOrderPriceError, intakeFieldErrors, staffCardId, type FastOrderLine } from "@/features/crm-shell/quick-project";
 import { KANBAN_PERIOD_TIME_ZONE, parseKanbanPeriod } from "@/features/crm-shell/kanban-period";
 import { applyProjectBoardFilter, EMPTY_PROJECT_FILTER, parseProjectFilter } from "@/features/crm-shell/project-filter";
@@ -137,6 +137,15 @@ export async function POST(request: NextRequest) {
     } catch (error) {
       return apiError(400, "invalid_payload", error instanceof Error ? error.message : "Проверьте поля");
     }
+    const formId = typeof body.formId === "string" && /^[a-f0-9-]{36}$/i.test(body.formId) ? body.formId : "";
+    const { replay, other } = projectCreationCheck(payload.orders ?? [], draft.order, formId, role === "owner");
+    if (replay) return apiSuccess({ id: replay.id, number: replay.number, companyFormPath: null, replay: true });
+    if (other && body.separateFrom !== other.id) {
+      return apiError(409, "existing_site", "У клиента уже есть открытый проект по этому адресу.", {
+        existing: { id: other.id, number: other.number },
+      });
+    }
+    if (formId) draft.order.creationFormId = formId;
     const token = randomBytes(24).toString("hex");
     const { next, companyFormPath } = withQuickProject(payload, draft, token, new Date().toISOString());
     const updated = await prisma.legacyWorkspace.updateMany({

@@ -5,6 +5,7 @@ export type CrmShellUser = { id: string; name: string; role: "owner" | "manager"
 export type CrmProjectCard = {
   stageCode?: string;
   workDone?: boolean;
+  measured?: boolean;
   externalReview?: boolean;
   id: string;
   number: string;

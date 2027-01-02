@@ -44,7 +44,7 @@ export function currentWork(board: Pick<CrmProjectsBoard, "columns">, calendar: 
     }
     const measure = dayOf(card.measurementAt);
     if (stageCode === "measurement_scheduled" && (!measure || measure < today)) {
-      check({ ...identity, reason: measure ? "Дата замера прошла. Проверить результат" : "У замера нет даты", day:measure });
+      check({ ...identity, reason: card.measured ? "Есть факт замера. Сверить этап проекта" : measure ? "Дата замера прошла. Проверить результат" : "У замера нет даты", day:measure });
     }
     if (scheduled.has(id) || dayOf(card.installationAt) >= today) continue;
     const reason = tagIds.includes("await_glass") ? "Ждём стекло для замера"
