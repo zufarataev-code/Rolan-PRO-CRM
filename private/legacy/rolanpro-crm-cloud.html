@@ -2816,7 +2816,38 @@
   .project-stage-actions { flex:0 0 auto; display:flex; flex-wrap:wrap; gap:8px; padding:12px 18px; }
   .project-stage-actions > button { flex:1 1 180px; min-height:48px; justify-content:center; white-space:normal; font-weight:700; }
   .project-stage-empty .project-stage-actions { padding-bottom:18px; }
-  .project-sizes-modal.work-order-modal { width:min(97vw,112rem) !important; max-width:112rem !important; height:94svh; max-height:94svh; }
+  .project-sizes-modal.work-order-modal { width:min(94vw,76rem) !important; max-width:76rem !important; height:auto; max-height:91dvh; }
+  html body .modal-content.workspace-modal:is(.ts-modal,.mm-layout) {
+    display:grid !important; grid-template-rows:auto minmax(0,1fr) auto; width:min(94vw,74rem) !important;
+    max-width:94vw !important; max-height:91dvh !important; height:auto !important; overflow:hidden !important;
+    color:var(--rp-ink,var(--lg-text,inherit)); background:var(--rp-panel,var(--lg-card,#fff)); box-sizing:border-box;
+  }
+  .ts-scroll,.mm-layout-body { min-height:0; overflow:auto; overscroll-behavior:contain; }
+  .ts-modal .measure-head { padding:10px 14px; flex-wrap:wrap; }
+  .ts-compact { padding:10px 16px; font-size:14px; color:inherit; }
+  .ts-compact > .mb-5 { margin-bottom:8px; }
+  .ts-compact > .grid { display:flex; flex-wrap:wrap; gap:8px; }
+  .ts-compact > .grid > div { display:flex; align-items:center; gap:8px; padding:4px 10px; }
+  .ts-compact [data-project-line] { display:flex; gap:10px; padding:5px 9px; align-items:center; flex-wrap:wrap; }
+  .ts-compact [data-project-line] > span:first-child { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; }
+  .ts-compact h1 { font-size:18px; line-height:1.3; }
+  .ts-compact .ts-fold, .ts-compact .ts-row { border-top:1px solid var(--rp-line,#99a8aa66); }
+  .ts-compact summary { cursor:pointer; padding:7px 4px; font-weight:600; }
+  .ts-compact .ts-row summary { display:grid; grid-template-columns:58px 1.3fr 1fr 1fr auto 16px; gap:6px 14px; align-items:center; font-weight:400; overflow-wrap:anywhere; }
+  .ts-row summary::after { content:'＋'; font-weight:700; }
+  .ts-row[open] summary::after { content:'−'; }
+  .ts-thumb { display:grid; place-items:center; }
+  .ts-thumb svg { max-width:56px; max-height:56px; }
+  .ts-row summary:hover { background:var(--rp-inset,#82969218); }
+  @media (max-width:760px) {
+    .ts-compact { padding:8px; }
+    .ts-compact .ts-row summary { grid-template-columns:50px 1fr auto; gap:3px 9px; font-size:13px; }
+    .ts-row .ts-thumb { grid-row:1/4; }
+    .ts-row summary > :nth-child(n+2) { grid-column:2; }
+    .ts-row summary::after { grid-column:3; grid-row:1; }
+    .ts-compact .tech-window { grid-template-columns:1fr; }
+    .ts-modal .measure-head { padding:6px; gap:6px; }
+  }
   .work-order-screen { padding:14px 18px 20px; --wo-paper:var(--lg-input,#fff); }
   .work-order-screen > * + * { margin-top:14px; }
   .work-order-screen .wo-block-title { font-size:12px; font-weight:800; margin-bottom:4px; }
@@ -9601,6 +9632,38 @@
   .mm-cs-row-del { width:30px; height:30px; border:0; border-radius:8px; background:transparent; color:var(--lg-danger-text,#9a282d); font-size:14px; font-weight:800; cursor:pointer; }
   .mm-cs-sketch { display:flex; align-items:center; gap:16px; padding:8px 16px 8px 54px; border-bottom:1px solid var(--lg-divider,#e2e8f0); font-size:13px; color:var(--lg-muted,#475569); }
   .mm-cs-sketch svg { flex:none; }
+  html body .modal-content.workspace-modal.mm-layout { width:min(94vw,58rem) !important; padding:14px; gap:12px; }
+  .mm-layout-body { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(240px,1fr); gap:14px; }
+  .mm-layout-body > div { min-width:0; }
+  .mm-layout h3 { font-size:18px; font-weight:800; }
+  .mm-layout-choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(104px,1fr)); gap:6px; margin:5px 0 12px; }
+  html body #app .mm-layout .mm-layout-choice {
+    display:grid; grid-template-rows:50px auto; justify-items:center; align-items:center; padding:6px; gap:4px;
+    background:var(--rp-panel,#fff) !important; color:var(--rp-ink,#002e32) !important; font-size:13px;
+    border-radius:7px; border:1px solid var(--rp-line,#c5d5ce); line-height:1.25; overflow-wrap:anywhere;
+  }
+  html body #app .mm-layout .mm-layout-choice[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--rp-edge,#166047); background:var(--rp-inset,#eef6f3) !important; font-weight:800; }
+  .mm-layout-choice:hover { outline:1px solid currentColor; outline-offset:-2px; }
+  .mm-layout-preview { display:grid; align-content:start; gap:10px; padding:12px; border-radius:8px; background:var(--rp-inset,#f5f8f7); }
+  .mm-layout-preview label { display:grid; gap:4px; font-size:13px; }
+  .mm-layout-preview :is(input,select) { width:100%; min-width:0; min-height:38px; }
+  .mm-layout-inputs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  #mm-layout-image { display:grid; place-items:center; }
+  .mm-layout-actions { display:flex; gap:8px; justify-content:flex-end; }
+  .mm-layout-actions button { min-height:42px; }
+  .mm-layout [disabled] { opacity:.6; }
+  @media (max-width:760px) {
+    .mm-layout-body { display:flex; flex-direction:column; }
+    .mm-layout-preview { order:-1; }
+    .mm-layout-choices { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .mm-layout-choice svg { max-width:100%; }
+    #mm-layout-image svg { max-height:112px; }
+  }
+  .mm-cs-sketch { flex-wrap:wrap; }
+  .mm-cs-sketch label { display:grid; gap:4px; max-width:100%; }
+  .mm-cs-sketch > span { flex:1 1 230px; }
+  .mm-cs-sketch select { min-height:36px; max-width:100%; }
+  @media (max-width:760px) { .mm-cs-sketch { gap:9px; padding:10px; } }
   .mm-cs-empty { padding:28px 16px; font-size:15px; color:var(--lg-muted,#475569); }
   /* The opened lists look like the CRM where the browser can draw them itself; elsewhere the system list stays. */
   @supports (appearance:base-select) {
@@ -14272,7 +14335,7 @@ function measureWindowTypeShortName(type) {
     casement_double: 'Две створки рядом',
     casement_triple: 'Три створки рядом',
     picture: 'Цельное стекло',
-    panoramic: 'Panoramic',
+    panoramic: 'Панорамное · Panoramic',
     sliding_window: 'Sliding win',
     french_window: 'French win',
     single_door: 'Single door',
@@ -14799,7 +14862,6 @@ function measureDefaultPanelCount(win) {
   const type = normalizeWinTypeKey(win?.winType);
   const info = winTypeInfo(type);
   if (type === 'sliding_door' || type === 'sliding_window') return Math.max(2, Math.min(6, parseInt(win?.panelCount) || info.defaultPanels || 2));
-  if (type === 'panoramic') return Math.max(1, Math.min(6, parseInt(win?.panelCount) || 1));
   return Math.max(1, Math.min(6, parseInt(win?.panelCount) || info.defaultPanels || 1));
 }
 function measureDefaultFrenchCols(win) {
@@ -16953,7 +17015,7 @@ function measureStudioNewWindow(orderId) {
   document.getElementById('ms-catalog').value = '';
   const defaultScope = measureStudioDefaultScope(order);
   measureStudioSetScope(defaultScope);
-  document.getElementById('ms-panel-count').value = 2;
+  document.getElementById('ms-panel-count').value = measureDefaultPanelCount({ winType: document.getElementById('ms-type').value });
   document.getElementById('ms-french-cols').value = 1;
   document.getElementById('ms-french-rows').value = 1;
   document.getElementById('ms-glass').value = 'Unknown / verify on site';
@@ -17310,6 +17372,7 @@ function managerApplyWindowPhotoAI(o, room, w, parsed = {}) {
   const scopeKey = w.measureScope || orderMeasureScope(o);
   const applied = [];
   if (parsed.window_type && parsed.window_type !== 'unknown' && WIN_TYPES.some(t => t.key === parsed.window_type)) {
+    if (w.winType !== parsed.window_type) delete w.panelCount;
     w.winType = normalizeMeasureWindowTypeForScope(scopeKey, parsed.window_type);
     if (parsed.panel_count) w.panelCount = Math.max(1, Math.min(6, parseInt(parsed.panel_count, 10) || 1));
     syncWindowPanelsForType(w, scopeKey);
@@ -17604,7 +17667,7 @@ function renderWorkOrderHtml(order, printMode = false) {
   const siteSummary = projectSiteSummary(order, client);
   const rows = measureAllWindows(order);
   const photos = Array.isArray(order.photos) ? order.photos : [];
-  const notes = order.notes || '';
+  // Only siteInfo and technical fields belong on crew documents. Lead history is office-only.
   const workPlan = orderWorkPlanRows(order);
   const smart = technicalSheetSmartSummary(order);
   const technicalWarnings = orderInstallationTechnicalWarnings(order);
@@ -17662,12 +17725,6 @@ function renderWorkOrderHtml(order, printMode = false) {
       <div class="wo-block">
         <div class="wo-block-title">План работ</div>
         ${workPlan}
-      </div>` : ''}
-
-      ${notes ? `
-      <div class="wo-block wo-notes">
-        <div class="wo-block-title">Особенности объекта</div>
-        <div>${academyEsc(notes)}</div>
       </div>` : ''}
 
       </div>
@@ -17768,7 +17825,7 @@ function renderWorkOrderWindows(order, rows) {
   const facts = technical => technical.length ? `<div class="wo-facts">${technical.map(item => `<span class="${item.includes('НЕ УКАЗАНО') ? 'wo-missing' : ''}">${academyEsc(item)}</span>`).join('')}</div>` : '';
   const total = list => {
     const counted = list.filter(item => !item.excluded);
-    return { windows: list.length, qty: counted.reduce((sum, item) => sum + item.qty, 0), area: counted.reduce((sum, item) => sum + item.area, 0) };
+    return { qty: counted.reduce((sum, item) => sum + item.qty, 0), area: counted.reduce((sum, item) => sum + item.area, 0) };
   };
   const film = item => item.film === 'плёнка не выбрана' ? `<small class="wo-missing">${item.film}</small>` : `<small>${academyEsc(item.film)}</small>`;
   const group = (list, title) => {
@@ -17781,7 +17838,7 @@ function renderWorkOrderWindows(order, rows) {
     const sum = total(list);
     return `
       <div class="wo-block wo-sizes">
-        <div class="wo-sizes-head"><div class="wo-block-title">${title}</div><b>Итого: ${sum.windows} ${projectWindowsWord(sum.windows)}, ${sum.qty} шт · ${sum.area.toFixed(2)} sq ft</b></div>
+        <div class="wo-sizes-head"><div class="wo-block-title">${title}</div><b>Итого: ${sum.qty} ${projectWindowsWord(sum.qty)} · ${sum.area.toFixed(2)} sq ft</b></div>
         <div class="wo-rooms">${rooms.map(room => {
           const one = key => new Set(room.items.map(key)).size === 1;
           const sameFilm = one(item => item.film);
@@ -17837,7 +17894,7 @@ function renderWorkOrderCut(order) {
 
 function openWorkOrder(orderId) {
   const order = getOrder(orderId);
-  if (!order) return;
+  if (!order || !orderUserCanAccess(order, currentUser())) return;
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content workspace-modal p-0 project-sizes-modal work-order-modal" role="dialog" aria-label="Заказ-наряд" data-rp-keep-layout>
@@ -17891,7 +17948,7 @@ function rpOpenPrintableDocument(title, html, options = {}) {
 
 function printWorkOrder(orderId) {
   const order = getOrder(orderId);
-  if (!order) return;
+  if (!order || !orderUserCanAccess(order, currentUser())) return;
   rpOpenPrintableDocument(`Заказ-наряд ${order.number}`, workOrderDocumentHtml(order), { pdf: button => saveWorkOrderPdf(order.id, button) });
 }
 /** The whole work order as one document: the same page is printed and turned into the PDF. */
@@ -17926,7 +17983,7 @@ function workOrderPdfFile(order) {
 }
 async function saveWorkOrderPdf(orderId, button) {
   const order = getOrder(orderId);
-  if (!order || button?.disabled) return;
+  if (!order || !orderUserCanAccess(order, currentUser()) || button?.disabled) return;
   const label = button?.dataset.label || button?.textContent || '';
   const setButton = (text, busy) => { if (button) { button.dataset.label = label; button.textContent = text; button.disabled = busy; } };
   setButton('Готовлю PDF…', true);
@@ -18216,7 +18273,7 @@ function workOrderBodyCss() {
     .wo-warning-foot { margin-top: 4px; }
     .wo-sizes-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; margin-bottom: 6px; font-size: 14px; }
     .wo-sizes-head .wo-block-title { margin: 0; }
-    .wo-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr)); gap: 10px 14px; align-items: start; }
+    .wo-rooms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); gap: 10px 14px; align-items: start; }
     .wo-room { min-width: 0; border: 1px solid ${line(24)}; border-radius: 4px; overflow: hidden; break-inside: avoid; }
     .wo-room-head { display: flex; align-items: baseline; gap: 10px; padding: 5px 10px; background: ${line(9)}; font-size: 14px; }
     .wo-room-head > span { flex: 1; min-width: 0; }
@@ -18270,8 +18327,9 @@ function renderTechnicalSheetHtml(order, printMode = false) {
   const client = getClient(order.clientId) || {};
   const rows = measureAllWindows(order);
   const smart = technicalSheetSmartSummary(order);
+  const fold = (title, body) => !body || printMode ? body : `<details class="ts-fold"><summary>${title}</summary>${body}</details>`;
   return `
-    <div class="tech-sheet pdf-document ${printMode ? '' : 'p-5'}">
+    <div class="tech-sheet pdf-document ${printMode ? '' : 'ts-compact'}">
       <div class="flex items-start justify-between gap-4 mb-5">
         <div>
           <h1 class="text-2xl font-black">${academyEsc(order.number)} · ${academyEsc(client.name || '')}</h1>
@@ -18290,12 +18348,12 @@ function renderTechnicalSheetHtml(order, printMode = false) {
         <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Repeater zones</div><div class="font-black text-lg">${smart.repeaters || '—'}</div></div>` : ''}
       </div>
       ${projectLines(order).length ? `<div class="mb-5"><h3 class="font-black mb-2">Услуги проекта</h3><div class="grid gap-2">${projectLineScopeRows(order)}</div></div>` : ''}
-      ${renderSmartRoomInstallationPlans(order)}
-      ${installerTechnicalRoomTotalsHtml(order)}
+      ${fold('Схемы монтажа', renderSmartRoomInstallationPlans(order))}
+      ${fold('Итоги по помещениям', installerTechnicalRoomTotalsHtml(order))}
       ${rows.length ? rows.map(({ room, win }, idx) => {
         const cat = windowCatalog(win);
         const scope = measureScopeInfo(win.measureScope || measureScopeByCatalog(cat));
-        return `
+        const detail = `
           <div class="tech-window mb-3">
             <div class="flex items-center justify-center bg-slate-50 rounded-lg border border-slate-100">${windowSVG(win, { maxPx: 150 })}</div>
             <div>
@@ -18321,8 +18379,18 @@ function renderTechnicalSheetHtml(order, printMode = false) {
             </div>
           </div>
         `;
+        if (printMode) return detail;
+        const unit = db.settings.inputUnits === 'inches' ? '″' : ' мм';
+        return `<details class="ts-row">
+          <summary>
+            <span class="ts-thumb">${windowSVG({...win,id:'ts_'+win.id}, { maxPx: 54, showDims: false })}</span>
+            <span><b>${academyEsc(room.name)} · ${academyEsc(win.name || 'Окно ' + (idx+1))}</b><br>${academyEsc(measureWindowTypeShortName(winTypeInfo(win.winType)))} · ${measurePanelSummary(win)}</span>
+            <strong>${measureMmToInput(win.width)} × ${measureMmToInput(win.height)}${unit} · ${windowQtyOf(win)} шт.</strong>
+            <span>${academyEsc(cat ? [cat.brand,cat.model].filter(Boolean).join(' ') : win.filmType || 'Плёнка не выбрана')}</span>
+            <strong>${windowAreaSqft(win).toFixed(2)} sq ft</strong>
+          </summary>${detail}</details>`;
       }).join('') : projectLines(order).length ? '' : `<div class="p-5 rounded-lg bg-slate-50 border text-center text-gray-500">Замеры ещё не добавлены.</div>`}
-      ${renderCutSheetHtml(order, printMode, true)}
+      ${fold('Раскрой плёнки', renderCutSheetHtml(order, printMode, true))}
       <footer class="pdf-footer">ROLANPRO · ${academyEsc(order.number)} · Технический лист сформирован ${academyEsc(new Date().toLocaleDateString('ru-RU'))}</footer>
     </div>
   `;
@@ -18535,7 +18603,7 @@ function openTechnicalSheet(orderId) {
   const canManage = orderUserCanManage(viewer);
   state.modal = `
     <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-      <div class="modal-content workspace-modal p-0" style="max-width: 72rem; width: 94vw;">
+      <div class="modal-content workspace-modal p-0 ts-modal" role="dialog" aria-label="ТЗ-лист монтажа" data-rp-keep-layout>
         <div class="measure-head">
           <div>
             <h3 class="text-xl font-black">ТЗ-лист монтажа</h3>
@@ -18547,7 +18615,7 @@ function openTechnicalSheet(orderId) {
             <button class="btn-ghost" onclick="closeModal()">✕</button>
           </div>
         </div>
-        <div style="max-height:82vh;overflow:auto;">${renderTechnicalSheetHtml(order)}</div>
+        <div class="ts-scroll">${renderTechnicalSheetHtml(order)}</div>
       </div>
     </div>`;
   render();
@@ -24656,6 +24724,7 @@ function visibleClientsForUser(user = currentUser()) {
   return (db?.clients || []).filter(client => clientIds.has(client.id));
 }
 const ORDER_FINANCIAL_TIMELINE_KEYS = new Set([
+  'ai_gateway_historical_deposit', 'premium_proposal_published',
   'deposit_received', 'payment_received', 'stripe_paid', 'payout_paid',
   'stripe_link_created', 'invoice_sent', 'premium_proposal_accepted',
   // UI stage 1 review r1 (b1): «расчёт изменён» lines may carry a price or a total.
@@ -24669,7 +24738,7 @@ const ORDER_FINANCIAL_TIMELINE_KEYS = new Set([
 function orderTimelineForUser(order, user = currentUser()) {
   const items = order?.timeline || [];
   if (orderUserOwns(order, user)) return items;
-  return items.filter(ev => !ORDER_FINANCIAL_TIMELINE_KEYS.has(ev.key));
+  return items.filter(ev => (ev.key !== 'notes' || user?.role === 'manager') && !ORDER_FINANCIAL_TIMELINE_KEYS.has(ev.key));
 }
 function windowArea(w) { return windowAreaSqft(w) * M2_PER_SQFT; } // sqft -> m², panel-aware
 function roomArea(r) { return (r.windows || []).reduce((s, w) => s + windowArea(w), 0); }
@@ -37946,9 +38015,10 @@ function projectWindowsWord(count) {
 
 /** The kind of a line in words: its direction and how it is counted. */
 function projectLineNote(line) {
+  const count = line.kind === 'windows' ? line.windows.reduce((n, win) => n + windowQtyOf(win), 0) : 0;
   const direction = primaryServiceInfo(line.direction)?.title || '';
   const how = line.kind === 'windows'
-    ? `${line.windows.length} ${projectWindowsWord(line.windows.length)}`
+    ? `${count} ${projectWindowsWord(count)}`
     : line.kind === 'included'
       ? `входит в «${serviceOffering(line.includedBy)?.name || 'услугу'}»`
       : PROJECT_LINE_KIND_LABELS[line.kind] || '';
@@ -41190,6 +41260,7 @@ function updateWin(oid, rid, wid, field, val) {
   const r = o.measurements.rooms.find(x=>x.id===rid);
   const w = r.windows.find(x=>x.id===wid);
   if (field === 'winType') {
+    if (w.winType !== val) delete w.panelCount;
     w[field] = normalizeMeasureWindowTypeForScope(w.measureScope || orderMeasureScope(o), val);
     syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o));
   } else {
@@ -41695,8 +41766,10 @@ function managerWindowDefaults(o, room, opts = {}) {
   syncWindowPanelsForType(win, scopeKey);
   return syncSmartWindowPlan(win, room?.name || '');
 }
-function syncWindowPanelsForType(win, scopeKey = '') {
+function syncWindowPanelsForType(win, scopeKey = '', replaceLayout = false) {
   if (!win) return win;
+  // A material or dimension refresh cannot replace glass measured individually.
+  if (!replaceLayout && win.panels?.length && win.panelsAuto !== true) return win;
   const scope = scopeKey || win.measureScope || '';
   win.winType = normalizeMeasureWindowTypeForScope(scope, win.winType);
   if (!managerKindHasType(win.objectKind, win.winType)) {
@@ -41713,10 +41786,8 @@ function syncWindowPanelsForType(win, scopeKey = '') {
     delete win.frenchRows;
     if (info.panelMode === 'sash' || info.panelMode === 'hung' || info.panelMode === 'transom') {
       win.panelCount = info.defaultPanels || 1;
-    } else if (info.panelMode === 'sliding') {
-      win.panelCount = Math.max(2, Math.min(6, parseInt(win.panelCount) || info.defaultPanels || 2));
-    } else if (info.panelMode === 'panoramic') {
-      win.panelCount = Math.max(1, Math.min(6, parseInt(win.panelCount) || info.defaultPanels || 1));
+    } else if (info.panelMode === 'sliding' || info.panelMode === 'panoramic') {
+      win.panelCount = measureDefaultPanelCount(win);
     } else {
       win.panelCount = info.defaultPanels || 1;
     }
@@ -41795,55 +41866,106 @@ function managerWindowTypeCompactHtml(oid, rid, w, scopeKey) {
     </div>
     ${managerWindowPanelSummaryHtml(w)}`;
 }
+// Edit a draft. Nothing reaches the order, quote or cut until Apply.
 function openManagerWindowTypeModal(oid, rid, wid) {
+  const { win } = measureWindowByIds(getOrder(oid),rid,wid);
+  if (!win) return;
+  const original = JSON.stringify(win);
+  state._mmLayout = { oid, rid, wid, original, win:JSON.parse(original) };
+  managerLayoutRender();
+}
+function managerLayoutPick(kind, key, count = null) {
+  const d = state._mmLayout;
+  if (!d) return;
+  const scope = d.win.measureScope || orderMeasureScope(getOrder(d.oid));
+  if (!managerAllowedTypesForKind(kind,scope).some(t => t.key === key)) return;
+  Object.assign(d.win,{objectKind:kind,winType:key,panelCount:count ?? winTypeInfo(key).defaultPanels ?? 1});
+  syncWindowPanelsForType(d.win,scope,true);
+  d.changed = true;
+  d.manual = false;
+  d.invalid = false;
+  managerLayoutRender();
+}
+function managerLayoutAxis(w) {
+  return ['hung','transom'].includes(winTypeInfo(w.winType).panelMode) ? 'height' : 'width';
+}
+// The last pane is always the remainder of the measured opening.
+function managerLayoutSplit(win, values) {
+  const axis = managerLayoutAxis(win);
+  const panels = measureWindowPanels(win);
+  if (panels.length < 2 || values.length !== panels.length-1 || winTypeInfo(win.winType).panelMode === 'french_grid') return null;
+  const parts = values.map(raw => measureParseSize(raw).ok ? measureInputToMm(raw) : NaN);
+  parts.push(Math.round((Number(win[axis])-parts.reduce((a,b) => a+b,0))*100)/100);
+  if (!parts.every(n => Number.isFinite(n) && n > 0)) return null;
+  return panels.map((p,i) => ({...p,[axis]:parts[i]}));
+}
+function managerLayoutResize() {
+  const d = state._mmLayout;
+  if (!d) return;
+  const panels = managerLayoutSplit(d.win, Array.from(document.querySelectorAll('[data-mm-part]'), el => el.value));
+  d.invalid = !panels;
+  document.getElementById('mm-layout-apply').disabled = !panels;
+  const remainder = document.getElementById('mm-layout-last');
+  if (!panels) {
+    remainder.textContent = 'Укажите положительные размеры. Оставьте место для последнего стекла.';
+    return;
+  }
+  d.win.panels = panels;
+  d.win.panelsAuto = false;
+  d.changed = d.manual = true;
+  remainder.textContent = managerPanelDimensionLabel(panels[panels.length-1]);
+  document.getElementById('mm-layout-image').innerHTML = windowSVG(d.win,{maxPx:156,showDims:false});
+}
+function managerLayoutClose(apply = false) {
+  const d = state._mmLayout;
+  if (!d || (apply && d.invalid)) return;
+  state._mmLayout = null;
+  const {oid,rid,wid,win:w} = d;
+  if (!apply || !d.changed) return refreshManagerMeasureModal(oid);
+  if (JSON.stringify(measureWindowByIds(getOrder(oid),rid,wid).win) !== d.original) {
+    alert('Замер изменился. Проверьте актуальные размеры и выберите тип ещё раз.');
+    return refreshManagerMeasureModal(oid);
+  }
+  const count = ['panoramic','sliding'].includes(winTypeInfo(w.winType).panelMode) ? measureWindowPanels(w).length || w.panelCount : null;
+  managerSetExistingWindowType(oid,rid,wid,managerObjectKindForWindow(w),w.winType,count,d.manual ? w.panels : null);
+}
+function managerLayoutRender() {
+  const {oid,rid,win:w,changed} = state._mmLayout;
   const o = getOrder(oid);
-  const r = o?.measurements?.rooms?.find(x => x.id === rid);
-  const w = r?.windows?.find(x => x.id === wid);
-  if (!w) return;
-  const scopeKey = w.measureScope || orderMeasureScope(o);
-  const selected = normalizeMeasureWindowTypeForScope(scopeKey, w.winType);
-  state.modal = `
-    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-      <div class="modal-content workspace-modal p-6" style="max-width: 58rem;" onclick="event.stopPropagation()">
-        <div class="flex items-start justify-between gap-3 mb-4">
-          <div>
-            <div class="text-xs font-black text-blue-700">Window / Door type</div>
-            <h3 class="font-black text-xl">Сменить тип элемента</h3>
-            <div class="text-sm text-gray-500 mt-1">${academyEsc(r.name || '')} · ${academyEsc(w.name || '')}</div>
-          </div>
-          <button class="btn-ghost" onclick="refreshManagerMeasureModal('${oid}')">Назад</button>
-        </div>
-        <div class="space-y-4">
-          ${MANAGER_OBJECT_GROUPS.map(group => {
-            const types = managerAllowedTypesForKind(group.key, scopeKey);
-            if (!types.length) return '';
-            return `
-              <div class="rounded-lg border bg-white p-3">
-                <div class="font-black text-slate-800 mb-2">${group.icon} ${academyEsc(group.label)}</div>
-                <div class="manager-add-type-grid">
-                  ${types.map(t => {
-                    const preview = windowSVG({
-                      id: `change_${w.id}_${t.key}`,
-                      width: Number(w.width) || Math.round(inches_to_mm(40)),
-                      height: Number(w.height) || Math.round(inches_to_mm(group.key === 'skylight' ? 40 : 70)),
-                      winType: t.key,
-                      panelCount: t.defaultPanels || 1,
-                    }, { maxPx: 58, showDims: false });
-                    return `
-                      <button type="button"
-                        class="manager-window-type-btn ${selected === t.key && managerObjectKindForWindow(w) === group.key ? 'active' : ''}"
-                        title="${academyEsc(t.label)}"
-                        onclick="managerSetExistingWindowType('${oid}','${rid}','${wid}','${group.key}','${t.key}')">
-                        <span class="manager-window-type-thumb">${preview}</span>
-                        <span class="manager-window-type-label">${academyEsc(measureWindowTypeShortName(t))}</span>
-                      </button>`;
-                  }).join('')}
-                </div>
-              </div>`;
-          }).join('')}
+  const scope = w.measureScope || orderMeasureScope(o);
+  const type = winTypeInfo(w.winType);
+  const panels = measureWindowPanels(w);
+  const unit = db.settings.inputUnits === 'inches' ? 'in' : 'мм';
+  const axis = managerLayoutAxis(w);
+  const choices = managerObjectGroupsForOrder(o).map(group => {
+    const types = managerAllowedTypesForKind(group.key,scope);
+    if (!types.length) return '';
+    return `<b>${academyEsc(group.label)}</b><div class="mm-layout-choices">${types.map(t => {
+      const chosen = type.key === t.key && managerObjectKindForWindow(w) === group.key;
+      const thumb = { id:'layout_'+group.key+'_'+t.key, width:w.width || 1000, height:w.height || 1400, winType:t.key, panelCount:t.defaultPanels || 1 };
+      return `<button type="button" class="mm-layout-choice" aria-pressed="${chosen}" onclick="managerLayoutPick('${group.key}','${t.key}')">
+        ${windowSVG(thumb,{maxPx:46,showDims:false})}<span>${academyEsc(measureWindowTypeShortName(t))}</span></button>`;
+    }).join('')}</div>`;
+  }).join('');
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) managerLayoutClose()">
+    <div class="modal-content workspace-modal mm-layout" role="dialog" aria-label="Тип и деление окна" data-rp-keep-layout>
+      <h3>Тип и деление · ${academyEsc(measureWindowByIds(o,rid,w.id).room?.name || '')} · ${academyEsc(w.name || 'Окно')}</h3>
+      <div class="mm-layout-body"><div>${choices}</div>
+        <div class="mm-layout-preview">
+          <b>${academyEsc(measureWindowTypeShortName(type))} · ${windowSizeEntered(w) ? measureMmToInput(w.width)+' × '+measureMmToInput(w.height)+' '+unit : 'Без размеров'}</b>
+          <div id="mm-layout-image">${windowSVG(w,{maxPx:156,showDims:false})}</div>
+          ${managerSketchSectionsHtml(w)}
+          ${panels.length>1 && type.panelMode!=='french_grid' ? `
+            <div class="mm-layout-inputs">${panels.slice(0,-1).map((p,i) =>
+              `<label>${axis==='height'?'Высота':'Ширина'} ${i+1}, ${unit}<input data-mm-part type="text" inputmode="decimal" value="${measureMmToInput(p[axis])}" oninput="managerLayoutResize()"></label>`).join('')}</div>
+            <div>Последнее стекло · <b aria-live="polite" id="mm-layout-last">${managerPanelDimensionLabel(panels[panels.length-1])}</b></div>
+          ` : ''}
+          <small>${changed ? 'После применения проверьте замер и раскрой.' : 'Выберите конструкцию для одного проёма. Количество окон останется прежним.'}</small>
         </div>
       </div>
-    </div>`;
+      <div class="mm-layout-actions"><button type="button" class="btn-ghost" onclick="managerLayoutClose()">Отмена</button>
+        <button type="button" class="btn-primary" id="mm-layout-apply" onclick="managerLayoutClose(true)">Применить</button></div>
+    </div></div>`;
   render();
 }
 function renderManagerMaterialPlan(o) {
@@ -42722,6 +42844,7 @@ function managerMeasureSavedHtml(oid, room, win, guided = false) {
   const size = windowSizeEntered(currentWin) ? `${measureMmToField(currentWin.width || 0)} × ${measureMmToField(currentWin.height || 0)}` : 'без размера';
   return `<div class="mm-v2-saved" role="status"><b>${academyEsc(currentWin.name || 'Окно')} сохранено <i class="mm-v2-saved-ok">✓</i></b><span>${academyEsc(currentRoom?.name || '')} · ${academyEsc(size)} · ${windowQtyOf(currentWin) === 0 ? '0 окон' : `${windowQtyOf(currentWin)} шт`} · ${windowActualAreaSqft(currentWin).toFixed(2)} sqft</span>
     <div class="mm-v2-saved-actions"><button type="button" class="more" onclick="${nextAction}">${nextLabel}</button><button type="button" class="done" onclick="managerMeasureSaveAndExit('${oid}')">Готово</button></div>
+    <button type="button" class="mm-v2-same" onclick="openManagerWindowTypeModal('${oid}','${currentRoom.id}','${currentWin.id}')">Изменить эскиз</button>
     <button type="button" class="mm-v2-same" onclick="managerMeasureAddAnother('${oid}', true)">Такое же как предыдущее</button></div>`;
 }
 function managerMeasureContinue(oid, rid, scope, wid) {
@@ -43222,7 +43345,19 @@ function managerWindowRowHtml(oid, o, r, w, number, clientSizes = true) {
             <input id="mm-qty-${w.id}" aria-label="Количество окон" type="text" inputmode="numeric" value="${academyEsc(windowQtyFieldValue(w))}" oninput="managerQtyDraft(${ids},this.value)" onblur="managerCommitWinQty(${ids},this.value)">
             ${managerRowFilmHtml(oid, o, r, w)}
             <span class="mm-cs-row-actions"><button type="button" class="mm-link" aria-expanded="${sketch}" onclick="managerSketchToggle('${oid}','${w.id}')">Эскиз</button><button type="button" class="mm-link" aria-expanded="${open}" title="${gaps.length ? academyEsc(`Осталось: ${gaps.join(', ')}`) : clientSizes ? 'Услуга, стекло, фото, заметки' : 'Доступ, стекло, фото, старая плёнка, заметки'}" onclick="managerClientPanel('${oid}','window','${w.id}')">Ещё${gaps.length ? ` · ${gaps.length}` : ''}</button><button type="button" class="mm-cs-row-del" title="Удалить" aria-label="Удалить ${academyEsc(w.name || `окно ${number}`)}" onclick="managerDeleteWin(${ids})">✕</button></span>
-          </div>${sketch ? `<div class="mm-cs-sketch" id="mm-sketch-${w.id}">${windowSizeEntered(w) ? windowSVG({ ...w, id: `mini_${w.id}` }, { maxPx: 170, showDims: false }) : ''}<label>Конструкция<select aria-label="Изменить эскиз" onchange="managerRowSetType(${ids},this.value)">${managerRowTypeOptionsHtml(o, w)}</select></label><span>${academyEsc(w.name || `Окно ${number}`)} · ${windowSizeEntered(w) ? `${measureMmToInput(w.width)} × ${measureMmToInput(w.height)}${db.settings.inputUnits === 'inches' ? '″' : ' мм'}` : 'без размеров'}. ${w.panelsAuto && w.panels?.length > 1 ? 'Деление по типу окна. Проверьте размеры стёкол. ' : ''}Этот рисунок монтажник увидит в заказ-наряде.</span></div>` : ''}`;
+          </div>${sketch ? `<div class="mm-cs-sketch" id="mm-sketch-${w.id}">${windowSizeEntered(w) ? windowSVG({ ...w, id: `mini_${w.id}` }, { maxPx: 170, showDims: false }) : ''}<button type="button" class="btn-primary" onclick="openManagerWindowTypeModal(${ids})">Изменить эскиз</button><span>${academyEsc(w.name || `Окно ${number}`)} · ${windowSizeEntered(w) ? `${measureMmToInput(w.width)} × ${measureMmToInput(w.height)}${db.settings.inputUnits === 'inches' ? '″' : ' мм'}` : 'без размеров'}. ${w.panelsAuto && w.panels?.length > 1 ? `Стёкол в одном проёме — ${w.panels.length}. Проверьте деление до раскроя. ` : ''}Этот рисунок монтажник увидит в заказ-наряде.</span></div>` : ''}`;
+}
+function managerSketchSectionsHtml(w) {
+  const type = winTypeInfo(w.winType);
+  if (!['panoramic', 'sliding'].includes(type.panelMode)) return '';
+  const count = measureWindowPanels(w).length || measureDefaultPanelCount(w);
+  const min = type.panelMode === 'sliding' ? 2 : 1;
+  const options = Array.from({ length: 7 - min }, (_, i) => i + min).map(n =>
+    `<option value="${n}" ${count === n ? 'selected' : ''}>${n === 1 ? 'Цельное стекло' : n + (n < 5 ? ' секции' : ' секций') + ' по ширине'}</option>`);
+  if (count < min || count > 6 || (w.panels?.length && w.panelsAuto !== true)) {
+    options.unshift(`<option value="" disabled selected>Сохранённая схема · ${count}</option>`);
+  }
+  return `<label>Деление одного проёма<select aria-label="Деление одного проёма" onchange="managerLayoutPick('${managerObjectKindForWindow(w)}','${type.key}',Number(this.value))">${options.join('')}</select></label>`;
 }
 function managerSketchToggle(oid, wid) {
   state._mmSketch = state._mmSketch === wid ? '' : wid;
@@ -43367,6 +43502,7 @@ function managerQuickAddWindow(oid) {
     && (room.windows || []).includes(waiting) && managerObjectKindForWindow(waiting) === kind;
   const w = fills ? waiting : managerPushNewWindow(o, room);
   if (fills) {
+    delete w.panelCount;
     w.winType = managerRoomAddTypeValue(room.id, kind, w.measureScope || orderMeasureScope(o));
     if (state._mmFrameType) w.frameType = state._mmFrameType;
   }
@@ -44106,21 +44242,13 @@ function managerUpdateSmartRoom(oid, rid, field, val) {
   refreshManagerMeasureModal(oid);
 }
 function managerSetWindowType(oid, rid, wid, typeKey) {
-  const o = getOrder(oid);
-  const r = o?.measurements?.rooms?.find(x => x.id === rid);
-  const w = r?.windows?.find(x => x.id === wid);
+  const w = measureWindowByIds(getOrder(oid), rid, wid).win;
   if (!w) return;
-  const historicalPrice = (typeof historyGeometrySnapshot === 'function' ? historyGeometrySnapshot(o) : null);
-  w.winType = normalizeMeasureWindowTypeForScope(w.measureScope || orderMeasureScope(o), typeKey);
-  syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o));
-  syncSmartWindowPlan(w, r?.name || '');
-  if (windowRemovalRequired(w)) syncOrderWindowRemovalService(o, { preserveHistoricalPrice: !!historicalPrice });
-  if (historicalPrice && !historyRestoreGeometryTotal(o,historicalPrice)) { refreshManagerMeasureModal(oid); return; }
-  invalidateProjectEstimate(o, 'Изменён тип окна в замере');
-  save();
-  refreshManagerMeasureModal(oid);
+  const kind = managerObjectKindForWindow(w);
+  managerSetExistingWindowType(oid, rid, wid, managerKindHasType(kind, typeKey) ? kind : managerObjectKindForType(typeKey), typeKey);
 }
-function managerSetExistingWindowType(oid, rid, wid, objectKind, typeKey) {
+function managerSetExistingWindowType(oid, rid, wid, objectKind, typeKey, sectionCount = null, manualPanels = null) {
+  if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return;
   const o = getOrder(oid);
   const r = o?.measurements?.rooms?.find(x => x.id === rid);
   const w = r?.windows?.find(x => x.id === wid);
@@ -44128,7 +44256,19 @@ function managerSetExistingWindowType(oid, rid, wid, objectKind, typeKey) {
   const historicalPrice = (typeof historyGeometrySnapshot === 'function' ? historyGeometrySnapshot(o) : null);
   const kind = managerObjectKindInfo(objectKind).key;
   if (!managerAllowedTypesForKind(kind, w.measureScope || orderMeasureScope(o)).some(t => t.key === typeKey)) return;
-  if (w.winType === typeKey && w.objectKind === kind) return;
+  const sameType = w.winType === typeKey && managerObjectKindForWindow(w) === kind;
+  const mode = winTypeInfo(typeKey).panelMode;
+  if (sectionCount !== null && (!['panoramic','sliding'].includes(mode) ||
+    !Number.isInteger(sectionCount) || sectionCount < (mode === 'sliding' ? 2 : 1) || sectionCount > 6)) return;
+  if (!manualPanels && sameType && (sectionCount === null || (sectionCount === measureWindowPanels(w).length && w.panelsAuto === true))) {
+    refreshManagerMeasureModal(oid);
+    return;
+  }
+  if (w.actualPanels?.length) {
+    alert('Уже внесены фактические размеры стёкол. Измените их в замере перед сменой конструкции.');
+    refreshManagerMeasureModal(oid);
+    return;
+  }
   if (w.panelsAuto !== true && w.panels?.length && !confirm('Размеры отдельных стёкол могут быть внесены вручную. Заменить их схемой выбранного типа?')) {
     refreshManagerMeasureModal(oid);
     return;
@@ -44136,7 +44276,14 @@ function managerSetExistingWindowType(oid, rid, wid, objectKind, typeKey) {
   w.objectKind = kind;
   w.isSkylight = kind === 'skylight';
   w.winType = normalizeMeasureWindowTypeForScope(w.measureScope || orderMeasureScope(o), typeKey);
-  syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o));
+  // The previous construction's count (e.g. Double hung = 2) has no bearing on this one.
+  w.panelCount = sectionCount ?? winTypeInfo(w.winType).defaultPanels ?? 1;
+  syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o), true);
+  if (manualPanels) {
+    w.panels = manualPanels.map(p => ({...p}));
+    w.panelsAuto = false;
+  }
+  markWindowMeasurementUnverified(w);
   syncSmartWindowPlan(w, r?.name || '');
   if (windowRemovalRequired(w)) syncOrderWindowRemovalService(o, { preserveHistoricalPrice: !!historicalPrice });
   if (historicalPrice && !historyRestoreGeometryTotal(o,historicalPrice)) { refreshManagerMeasureModal(oid); return; }

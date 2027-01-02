@@ -41,9 +41,7 @@ export const DARK_BOXES = [
 
 /** Pale in both themes, but known here only: they are painted by a parent, an inline style or a script. */
 const MORE_LIGHT_BOXES = [
-  // The sheet of «Расчёт проекта» and of the other workspace windows is pale in both themes.
-  ".order-workspace-modal-body:not(.hist-page)",
-  ".rp-dirwin-body", ".rp-cashier-crumb:not(.current)", ".rp-kpwin-costs", ".install-travel", ".manager-room-tab", ".catalog-roll-widths label", ".rpe-measure",
+  ".rp-cashier-crumb:not(.current)", ".rp-kpwin-costs", ".install-travel", ".manager-room-tab", ".catalog-roll-widths label", ".rpe-measure",
   '.modal-content [style*="background:#EEF2F8" i]', '.modal-content [style*="background: #EEF2F8" i]',
 ];
 
@@ -82,6 +80,10 @@ ${EMERALD} :where(${DARK_BOXES.join(", ")})${NOT_DOCUMENT} {
   border-color: #8fd0b4 !important;
 }
 ${EMERALD} :where(.btn-ghost, .tag) { background: #145a4c !important; }
+/* Workspace sheets inherit their actual background from the CRM dialog theme. */
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] body #app :is(.order-workspace-modal-body:not(.hist-page),.rp-dirwin-body,.project-estimate-kpi,.project-estimate-quick-card,.estimate-pane .project-estimate-quick,.project-estimate-footer,.mm-layout,.ts-modal) {
+  ${LIGHT_INK} ${ALIASES}
+}
 /* One window or room opened beside the list of sizes: its light boxes stand on the panel's own dark ground. */
 ${EMERALD} .mm-cs-panel :is(.manager-window-card, .manager-window-card-head, .manager-window-service-bar, .manager-room-focus-head, .manager-measure-services, .manager-size-placeholder) { ${LIGHT_INK} ${ALIASES} }
 ${ANY} :where(${ALWAYS_DARK.join(", ")}) { ${LIGHT_INK} ${ALIASES} }

@@ -628,3 +628,27 @@ test("foreign actors and installation-only users cannot create measurement stamp
     assert.equal(result.orders[0].timeline.some((x: any) => x.key === "measure_visit_started"), false);
   }
 });
+
+test("the field workspace never includes the sales history copied into client and project notes", () => {
+  const privateNote = "Call log / quote $1,432.67 / advance $716.34";
+  for (const [role, id, status] of [
+    [ROLE_CODES.CONSULTANT, "measure", "measurement_scheduled"],
+    [ROLE_CODES.INSTALLER, "install", "installation_scheduled"],
+  ] as const) {
+    const order = { ...workspace.orders[0], status, notes: privateNote, manualProjectTotal: 1432.67,
+      projectEstimateFingerprint: privateNote, clientFlow: [{ text: privateNote }],
+      siteInfo: { notes: "Park at gate B" }, technicalNotes: "Safety glass",
+      timeline: [...workspace.orders[0].timeline, { key: "notes", note: privateNote }] };
+    const payload = { ...workspace, orders: [order], clients: [{...workspace.clients[0], notes:privateNote}] };
+    const field = createFieldWorkspace(payload, [role], [id]);
+    assert.doesNotMatch(JSON.stringify(field), /Call log|1432\.67|716\.34/);
+    assert.deepEqual(field.orders[0].siteInfo, order.siteInfo);
+    assert.equal(field.orders[0].technicalNotes, order.technicalNotes);
+    field.orders[0].notes = "stale client";
+    const merged = mergeFieldWorkspace(payload, field, [role], [id]);
+    const saved = (merged.orders as Record<string, unknown>[])[0];
+    assert.equal(saved.notes, privateNote);
+    assert.equal(saved.manualProjectTotal, 1432.67);
+    assert.equal((saved.timeline as {key:string}[]).filter(row => row.key === "notes").length,1);
+  }
+});

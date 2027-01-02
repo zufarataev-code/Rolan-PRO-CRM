@@ -7,6 +7,7 @@ type JsonObject = Record<string, unknown>;
 const FIELD_ROLE_NAMES = new Set(["measurer", "installer"]);
 const FINANCIAL_KEY = /(?:price|retail|wholesale|cost|margin|profit|revenue|lifetimevalue|paid|payment|deposit|debt|stillowed|invoice|commission|discount|tax|subtotal|saleamount|refund|overhead|targetprofit|payout|payroll|laborShare|ratepersqft|amount)/i;
 const FINANCIAL_TIMELINE_KEYS = new Set([
+  "premium_proposal_published",
   "deposit_received",
   "ai_gateway_historical_deposit",
   "payment_received",
@@ -40,7 +41,6 @@ const MUTABLE_ORDER_FIELDS = new Set([
   "photoUrls",
   "attachments",
   "files",
-  "notes",
   "technicalNotes",
   "measurerNotes",
   "installerNotes",
@@ -159,7 +159,7 @@ function redactFinancialData(value: unknown, parentKey = ""): unknown {
     const items = value.map((item) => redactFinancialData(item, parentKey));
     if (parentKey === "timeline") {
       return items.filter(
-        (item) => !isObject(item) || !FINANCIAL_TIMELINE_KEYS.has(String(item.key || "")),
+        (item) => !isObject(item) || (item.key !== "notes" && !FINANCIAL_TIMELINE_KEYS.has(String(item.key || ""))),
       );
     }
     return items;
@@ -398,6 +398,21 @@ export function isPrivilegedLegacyWorkspaceRole(roles: readonly string[]) {
   return roles.includes(ROLE_CODES.OWNER) || roles.includes(ROLE_CODES.MANAGER);
 }
 
+// Free text imported from leads and serialized quotes can contain sales terms
+// even when there are no price keys. Site instructions stay under siteInfo.
+// Only remove office fields at the record root, never task or measurement notes.
+function fieldRecord(record: JsonObject): JsonObject {
+  const safe = redactFinancialData(record) as JsonObject;
+  for (const key of [
+    "notes", "note", "staffNotes", "internalNotes", "leadNotes", "managerNotes", "clientNotes",
+    "manualProjectTotal", "manualProjectTotalBase", "projectTotal", "total", "grandTotal",
+    "kpOnline", "stripe", "clientFlow", "projectEstimateSnapshot", "projectEstimateLastSnapshot",
+    "projectEstimateFingerprint", "proposals", "proposal", "kpVersions", "marketing",
+    "extraExpenses", "callHistory", "tintwizAppointmentHistory", "historicalWorkVisits",
+  ]) delete safe[key];
+  return safe;
+}
+
 export function createFieldWorkspace(
   payload: JsonObject,
   roles: readonly string[],
@@ -439,7 +454,7 @@ export function createFieldWorkspace(
   const clients = (Array.isArray(payload.clients) ? payload.clients : [])
     .filter(isObject)
     .filter((client) => clientIds.has(String(client.id || "")))
-    .map((client) => redactFinancialData(clone(client)));
+    .map(fieldRecord);
   const settings = isObject(payload.settings) ? safeSettings(payload.settings, roles) : {};
 
   return {
@@ -447,10 +462,7 @@ export function createFieldWorkspace(
     users,
     clients,
     orders: assignedOrders.map((order) => {
-      const safe = redactFinancialData(clone(order)) as JsonObject;
-      // Historical source appointments are an office-only review, never field assignments.
-      delete safe.tintwizAppointmentHistory;
-      delete safe.historicalWorkVisits;
+      const safe = fieldRecord(order);
       // The installer sees their own extra payment. Other people's amounts stay hidden,
       // and a field save cannot change these rows.
       if (roles.includes(ROLE_CODES.INSTALLER)) {

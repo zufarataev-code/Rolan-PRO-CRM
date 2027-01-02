@@ -10,8 +10,7 @@ function staffNotesCanWrite() {
 }
 
 function staffNotesCanRead() {
-  const role = currentUser()?.role;
-  return role === 'owner' || role === 'manager' || role === 'measurer' || role === 'installer';
+  return staffNotesCanWrite(); // General notes may contain commercial terms imported from the lead.
 }
 
 function staffNotesEnsureCss() {

@@ -47,6 +47,7 @@ function load() {
     getCatalogItem: (id: string) => db.settings.catalog.find((item: Row) => item.id === id),
     catalogLabel: (item: Row) => [item?.brand, item?.model].filter(Boolean).join(' '),
     windowCatalog: (win: Row) => db.settings.catalog.find((item: Row) => item.id === win.catalogId),
+    windowQtyOf: (win: Row) => Number(win.qty ?? 1),
     windowActualAreaSqft: (win: Row) => Number(win.sqft) || 0,
     warehouseCatalogCostPerSqft: () => 2,
     quickFilmAllowanceFactor: () => 1.25,

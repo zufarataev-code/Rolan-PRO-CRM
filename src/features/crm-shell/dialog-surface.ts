@@ -26,6 +26,9 @@ html[data-rp-crm-theme="emerald"] {
   --rp-error: #ffb4c0;
   --rp-scheme: dark;
 }
+html[data-rp-crm-theme] body #app .order-workspace-modal-body.rp-dirwin-body :is(.rp-dirwin-sub,.rp-dirwin-hint,.rp-dirwin-empty,.rp-dirwin-toggle,.rp-dirwin-move > summary) {
+  color:var(--rp-hint) !important;
+}
 `;
 
 export function crmPortalHost() {

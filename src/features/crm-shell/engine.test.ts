@@ -815,3 +815,88 @@ test("project editor, calendar, sketches and estimate agree on a live visit and 
   assert.deepEqual(result.cut, Array(10).fill('w'));
   assert.equal((result.estimate.match(/data-estimate-pane=/g) || []).length, 6);
 });
+
+test("panoramic 33 × 44 has one glass after changing a two-pane type, including the cut and proposal", () => {
+  const sample = new vm.Script(`${source}
+    crmShellRun = function () {
+      seedDemo(); migrateSchema(); state.currentUserId = 'u_o1';
+      db.settings.inputUnits = 'inches';
+      const order = db.orders[0], room = {id:'r', name:'Facade', windows:[]};
+      const w = {id:'w', objectKind:'window', winType:'double_hung', panelCount:2, width:838.2, height:1117.6, qty:1, measureScope:'solar_film'};
+      syncWindowPanelsForType(w);
+      room.windows.push(w);
+      order.measurements = {rooms:[room]};
+      save = refreshManagerMeasureModal = invalidateProjectEstimate = function () {};
+      const picture = () => ({ count:w.panelCount, sketch:windowSVG(w), quote:premiumWindowDrawingData(w),
+        cuts:measurementCutPiecesForWindow(w).map(p => [p.width,p.height]) });
+      const set = (type,n) => managerSetExistingWindowType(order.id,room.id,w.id,'window',type,n);
+      set('panoramic');
+      const one = picture();
+      set('panoramic',2);
+      const pair = picture();
+      const selector = managerSketchSectionsHtml(w);
+      render = function () {};
+      openManagerWindowTypeModal(order.id,room.id,w.id);
+      const layout = state.modal;
+      managerLayoutPick('window','picture');
+      const untouched = picture();
+      managerLayoutClose();
+      openManagerWindowTypeModal(order.id,room.id,w.id);
+      managerLayoutPick('window','panoramic',2);
+      const draft = state._mmLayout;
+      const invalid = ['0','34','33','x',''].map(size => managerLayoutSplit(draft.win,[size]));
+      draft.win.panels = managerLayoutSplit(draft.win,['12']);
+      draft.manual = true;
+      managerLayoutClose(true);
+      const resized = picture();
+      w.panelsAuto = true;
+      set('panoramic',1);
+      const corrected = picture();
+      w.panelsAuto = false;
+      w.panels = [{width:310,height:1117.6},{width:528.2,height:1117.6}];
+      syncWindowPanelsForType(w);
+      set('panoramic',1); // confirm returns false
+      return JSON.stringify({one,pair,selector,corrected,layout,untouched,invalid,resized,manual:w.panels});
+    };`);
+  const {one,pair,selector,corrected,layout,untouched,invalid,resized,manual} = runCrmEngine<any>(null,owner,{model:"overview"},sample);
+  for (const row of [one,corrected]) {
+    assert.equal(row.count,1);
+    assert.match(row.sketch,/33\.0×44\.0/);
+    assert.deepEqual(row.cuts,[[838.2,1117.6]]);
+    assert.deepEqual(row.quote.panels,[{width_in:33,height_in:44}]);
+  }
+  assert.match(layout,/Две створки рядом/);
+  assert.match(layout,/Применить/);
+  assert.deepEqual(untouched.cuts,pair.cuts);
+  assert.deepEqual(invalid,[null,null,null,null,null]);
+  assert.deepEqual(resized.cuts,[[304.8,1117.6],[533.4,1117.6]]);
+  assert.deepEqual(resized.quote.panels,[{width_in:12,height_in:44},{width_in:21,height_in:44}]);
+  assert.match(selector,/Цельное стекло/);
+  assert.equal(pair.count,2);
+  assert.deepEqual(pair.cuts,[[419.1,1117.6],[419.1,1117.6]]);
+  assert.deepEqual(manual.map((p:any) => p.width),[310,528.2]);
+});
+
+test("crew documents never print the project log and count repeated windows once per unit", () => {
+  const sample = new vm.Script(`${source}
+    crmShellRun = function () {
+      seedDemo(); migrateSchema(); state.currentUserId = 'u_o1';
+      const order = db.orders[0];
+      order.notes = 'Private lead log $1,432.67 advance $716.34';
+      order.siteInfo = {parkingInstructions:'Parking B'};
+      order.measurements = {rooms:[{id:'r',name:'Facade',windows:[1,1,1,2].map((qty,i) =>
+        ({id:'w'+i,name:'Window '+i,qty,width:838.2,height:1117.6,winType:'panoramic',measureScope:'solar_film'}))}]};
+      const note = projectLineNote({kind:'windows',windows:order.measurements.rooms[0].windows,direction:'solar_film'});
+      return JSON.stringify({note, docs:[renderWorkOrderHtml(order),workOrderDocumentHtml(order),renderTechnicalSheetHtml(order),renderTechnicalSheetHtml(order,true)]});
+    };`);
+  const {note,docs} = runCrmEngine<any>(null,owner,{model:"overview"},sample);
+  assert.match(note,/5 окон/);
+  for (const doc of docs) {
+    assert.doesNotMatch(doc,/Private lead log|1,432\.67|716\.34|Особенности объекта/);
+    assert.match(doc,/Window 3/);
+  }
+  for (const doc of docs.slice(0,2)) {
+    assert.match(doc,/Parking B/);
+    assert.match(doc,/Итого: 5 окон/);
+  }
+});

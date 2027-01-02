@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Decision Log
 
+## 2027-01-01 — Единые рабочие экраны и доступ к данным
+
+- Роль определяет доступ к данным и действиям внутри общего экрана. Старые ссылки открывают действующую карточку. Разделение доступа выполняется и на сервере.
+- План визита и факт работы хранят разный смысл. Количество изделий учитывает повторы. Тип конструкции задаёт начальную схему одного проёма. Внесённые вручную размеры сохраняются при смене материала.
+- Заказ-наряд и ТЗ содержат данные для работ. Общие заметки клиента и проекта могут включать цены и историю звонков, поэтому остаются в офисе. Указания для выезда заполняют в выделенных полях объекта.
+- Альтернативы внутри КП и самостоятельные предложения по отдельным помещениям имеют разную область принятия. Скидка по площади включается явно. Принятый состав ограничивает работы и не удаляет исходный замер.
+
 ## 2026-12-31 — Measurement keypad in the existing measurer card (draft)
 
 - Owner asked for the measuring panel to work with a physical keyboard-compatible distance meter as well as manual numeric entry. Use the existing assigned measurer's mobile measurement editor, not a second project or measurement store. Width → height → quantity → explicit row save; next existing pane stays the same row. Inch fractions are represented up to 1/16 without losing a stored value. Physical accuracy is a separate matter.

@@ -1024,9 +1024,9 @@ html:has(.rp-crm-working-section.is-shown) body {
   color: #e7f6ef;
 }
 .rp-crm .crm-cal-row-kind {
-  flex: 1 1 auto;
+  flex: 1 1 7rem;
   min-width: 0;
-  overflow-wrap: break-word;
+  overflow-wrap: normal;
   line-height: 1.15;
   font-size: 11px;
   font-weight: 700;
@@ -1039,10 +1039,12 @@ html:has(.rp-crm-working-section.is-shown) body {
   gap: 1px;
 }
 /* In a narrow day column the service name takes its own line under the time, so a word is not torn apart. */
-@container (max-width: 150px) {
-  .rp-crm .crm-cal-row { flex-wrap: wrap; row-gap: 0.1rem; }
-  .rp-crm .crm-cal-row-kind { order: 1; flex-basis: 100%; }
-  .rp-crm .crm-cal-row-crew { margin-left: auto; }
+.rp-crm .crm-cal-row { flex-wrap:wrap; row-gap:3px; }
+.rp-crm .crm-cal-row-crew { margin-left:auto; flex-wrap:wrap; max-width:100%; }
+.rp-crm .crm-cal-row > .crm-semantic-chips { flex:0 1 auto; }
+@container (max-width: 270px) {
+  .rp-crm .crm-cal-row-kind { order:1; flex-basis:100%; }
+  html body .rp-crm .crm-cal-row > .crm-semantic-chips { flex:1 0 min-content; margin-block:0; }
 }
 .rp-crm .crm-cal-legend {
   display: flex;
@@ -2389,14 +2391,16 @@ html body .rp-crm .crm-semantic-chips {
 html body .rp-crm .crm-semantic-chips .crm-semantic-chip {
   display:inline-block; border:1px solid var(--semantic); border-inline-start-width:4px;
   border-radius:4px; padding:2px 5px; max-width:100%; font-size:11px; font-weight:800;
-  line-height:1.2; overflow-wrap:anywhere; background:var(--semantic-bg) !important;
+  line-height:1.2; flex:none; width:max-content; white-space:nowrap; word-break:normal;
+  overflow-wrap:normal; overflow:hidden; text-overflow:ellipsis; box-sizing:border-box;
+  background:var(--semantic-bg) !important;
   color:var(--semantic-ink) !important; -webkit-text-fill-color:var(--semantic-ink) !important;
 }
 html body .rp-crm .crm-semantic-chips[data-compact] .crm-semantic-chip {
   font-size:9px; padding:1px 3px; border-inline-start-width:3px;
 }
 html body .rp-crm .crm-wk-card .crm-semantic-chips .crm-semantic-chip {
-  font-size:8px; padding:1px; width:100%;
+  font-size:10px; padding:1px 3px;
 }
 
 /* The project direction badge is a separate painted tile, never inherits card or theme ink. */

@@ -5609,7 +5609,7 @@ function projectFeedHtml(o, c, u, ctx) {
       ${money ? projectFeedBtn('Invoice', `openProjectInvoice('${o.id}')`) : ''}
       ${money && proposal?.canonicalProposalId && proposal.status !== 'Draft' ? projectFeedBtn('Забрать выбор клиента', `premiumApplyClientOptions('${o.id}')`) : ''}
       ${projectFeedBtn('Заказ-наряд', `openWorkOrder('${o.id}')`)}
-      ${projectFeedBtn('ТЗ-лист', `printTechnicalSheet('${o.id}')`)}
+      ${projectFeedBtn('ТЗ-лист', `openTechnicalSheet('${o.id}')`)}
       ${canManage && typeof openContractorJob === 'function' ? projectFeedBtn('Задание подрядчику', `openContractorJob('${o.id}')`) : ''}
       ${o.actSignature ? projectFeedBtn('Акт ✓', `openSignedActDocument('${o.id}')`) : '<span class="project-feed-doc muted">Акт — после монтажа</span>'}
     </div>`;
@@ -5726,7 +5726,7 @@ function renderHistoricalProjectOverview(o, c, u) {
     ['Invoice',invoices.length ? `${invoices.length} сохранено` : 'Счёт не найден','#377cf4','',null],
     ['Размеры',windows.length || inlineCount ? `${windows.length + inlineCount} · открыть` : 'Размеры не внесены','#f7bb37',windows.length ? `openProjectSizes('${o.id}')` : inlineCount && canEditHistory ? `projectEditStart('${o.id}')` : '',null],
     ['Заказ-наряд',lines.length ? 'Открыть документ' : 'Нет состава','#22c55e',lines.length ? `openWorkOrder('${o.id}')` : '',null],
-    ['ТЗ-лист',lines.length ? 'Рабочий документ' : 'Нет состава','#22c55e',lines.length ? `printTechnicalSheet('${o.id}')` : '',null],
+    ['ТЗ-лист',lines.length ? 'Рабочий документ' : 'Нет состава','#22c55e',lines.length ? `openTechnicalSheet('${o.id}')` : '',null],
     ['Акт',o.actSignature ? 'Подписан клиентом' : 'Акт не найден','#94a3b8',o.actSignature ? `openSignedActDocument('${o.id}')` : '',null],
   ];
   const docHtml = historicalDocs.map(([label,hint,hue,action])=>`<div class="project-ref-doc" style="--ref-doc:${hue}"><span class="project-ref-doc-icon">▤</span><span><b>${academyEsc(label)}</b><small>${academyEsc(hint)}</small>${action && label !== 'КП' ? `<button type="button" class="btn-ghost text-xs" onclick="${action}">Открыть →</button>` : ''}</span></div>`);
@@ -5804,7 +5804,7 @@ function projectReferenceDocs(o, proposal, invoices, windows) {
     ['Invoice',invoices.length ? `${invoices.length} счёт(а)` : 'Счёт пока не создан','#377cf4',`openProjectInvoice('${o.id}')`,true],
     ['Выбор клиента',selection ? `${selection} выбранных опций` : 'После отправки КП','#18bdf3',`premiumApplyClientOptions('${o.id}')`,Boolean(proposal?.canonicalProposalId && proposal.status !== 'Draft')],
     ['Заказ-наряд',quantity ? `${quantity} ${projectWindowsWord(quantity)}` : 'Размеров нет','#22c55e',`openWorkOrder('${o.id}')`,true],
-    ['ТЗ-лист','Рабочий документ','#22c55e',`printTechnicalSheet('${o.id}')`,true],
+    ['ТЗ-лист','Рабочий документ','#22c55e',`openTechnicalSheet('${o.id}')`,true],
     ['Размеры',quantity ? `${quantity} ${projectWindowsWord(quantity)} · открыть` : 'Размеры не внесены','#ffb52e',`openProjectSizes('${o.id}')`,quantity>0],
     ['Задание подрядчику','Отдельное задание','#a855f7',`openContractorJob('${o.id}')`,typeof openContractorJob === 'function'],
     ['Акт',o.actSignature ? 'Подписан клиентом' : 'После монтажа','#94a3b8',`openSignedActDocument('${o.id}')`,Boolean(o.actSignature)],
