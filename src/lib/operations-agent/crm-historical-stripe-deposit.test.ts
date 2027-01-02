@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { planHistoricalStripeDeposit,verifyStripeDepositCharge } from "./crm-historical-stripe-deposit";
+import { planHistoricalStripeDeposit,verifyStripeDepositCharge,verifyCheckoutDepositProposal } from "./crm-historical-stripe-deposit";
 
 const now = new Date("2027-01-01T19:00:00Z");
 const owner = {actorUserId:"synthetic-service-owner",scope:null,source:"chatgpt",roles:["AI_SERVICE"]};
@@ -140,4 +140,39 @@ test("already-paid partial with exact existing paid date is split into a verifie
   const a={...args,reconcile_existing:true,expected_existing_paid:1000};
   const r=apply(s,a);assert.ok(r.ok&&r.changed&&r.payload);
   assert.equal((r.payload as any).orders[0].paid,1000);assert.equal((r.payload as any).orders[0].payments.length,1);
+});
+
+
+test("live paid Checkout identifies one exact source proposal and gross, not a guessed amount",()=>{
+  const id="cs_live_synthetic123", intent={id:receipt.intent,livemode:true,status:"succeeded",currency:"usd",amount_received:receipt.amount,payment_details:{order_reference:id}};
+  const session={id,livemode:true,mode:"payment",status:"complete",payment_status:"paid",payment_intent:receipt.intent,currency:"usd",amount_total:receipt.amount,
+    line_items:{has_more:false,data:[{description:"Rolan PRO - Deposit for Proposal 123458",quantity:1,amount_total:receipt.amount,currency:"usd"}]}};
+  assert.equal(verifyCheckoutDepositProposal(intent,session,receipt),"123458");
+  for(const wrong of [{...session,id:"cs_live_wrong"},{...session,payment_intent:"pi_wrong"},{...session,payment_status:"unpaid"},{...session,livemode:false},{...session,amount_total:99999},
+    {...session,line_items:{...session.line_items,has_more:true}},{...session,line_items:{...session.line_items,data:[{...session.line_items.data[0],description:"Deposit for another project"}]}},
+    {...session,line_items:{...session.line_items,data:[{...session.line_items.data[0],amount_total:99999}]}}])assert.equal(verifyCheckoutDepositProposal(intent,wrong,receipt),null);
+  assert.equal(verifyCheckoutDepositProposal({...intent,amount_received:1},session,receipt),null);
+});
+
+test("owner-reviewed source binding is isolated to already paid, exact archive phone and site, verified Checkout proposal; no contact overwrite or duplicate cash",()=>{
+  const s=state(), o=s.orders[0];o.paid=1000;o.paidAt=receipt.capturedAt;o.address="100 Synthetic Avenue, Test City, CA 90000";s.clients[0].email="no@no.com";
+  const spec={...args,reconcile_existing:true,expected_existing_paid:1000,review_archived_source:true,source_contact_code:"123459",source_archive_ref:"archive:synthetic-row-1",source_contact_phone:"+10005550100",source_site_address:o.address,source_contact_email_absent:true,source_payer_email:"test-customer@example.test"};
+  const verified={...receipt,checkoutProposalId:args.tintwiz_proposal_id};const run=(a:any=spec,st:any=s,provider:typeof receipt=verified,rev=12)=>planHistoricalStripeDeposit(st,rev,a,owner,provider,now);
+  const before=structuredClone(s),p=run();assert.ok(p.ok,p.ok?"":p.message);assert.deepEqual(s,before);
+  assert.equal((p.external_evidence.reviewedArchivedSource as any).providerCheckoutProposalId,args.tintwiz_proposal_id);
+  const a={...spec,mode:"apply",confirm:true,review_token:p.review_token};const x=run(a);assert.ok(x.ok&&x.changed&&x.payload);const next=x.payload as any;
+  assert.deepEqual(next.clients,before.clients);assert.equal(next.orders[0].paid,1000);assert.equal(next.orders[0].payments.length,1);assert.equal(financeRows(next).reduce((acc:number,r:any)=>acc+r.amount,0),1000);
+  for(const k of ["status","depositReceived","installationAt","kpOnline","extraExpenses","projectEstimateSnapshot"])assert.deepEqual(next.orders[0][k],before.orders[0][k]);
+  for(const k of ["finance","inventory","payrollPayments"])assert.deepEqual(next[k],before[k]);
+  const repeat=run(a,next,verified,13);assert.ok(repeat.ok&&repeat.duplicate&&!repeat.changed);
+  for(const bad of [{...spec,source_contact_code:""},{...spec,source_contact_phone:"0005550102"},{...spec,source_site_address:"101 Synthetic Avenue"},{...spec,source_contact_email_absent:false},{...spec,source_payer_email:"different@example.test"},{...spec,source_archive_ref:""},{...spec,tintwiz_proposal_id:"999999"},{...a,review_token:"stale"}])assert.equal(run(bad).ok,false);
+  assert.equal(run(spec,s,{...verified,checkoutProposalId:undefined}).ok,false);
+  assert.equal(run(spec,s,{...verified,payerEmails:["test-customer@example.test","other@example.test"]}).ok,false);
+  const conflicting=structuredClone(s);conflicting.clients[0].email="real-address@example.test";assert.equal(run(spec,conflicting).ok,false);
+  conflicting.clients[0].email="";assert.equal(run(spec,conflicting).ok,true);
+  conflicting.orders.push({id:"competing",clientId:o.clientId,address:o.address,paid:1000});assert.equal(run(spec,conflicting).ok,false);
+  conflicting.orders.pop();conflicting.orders.push({id:"other",clientId:"c-other",_wizCode:args.tintwiz_share_id,paid:0});assert.equal(run(spec,conflicting).ok,false);
+  assert.equal(run({...spec,review_archived_source:false}).ok,false);
+  assert.equal(run({...spec,reconcile_existing:false}).ok,false);
+  conflicting.orders.pop();conflicting.orders.push({id:"competing-proposal",clientId:"c-other",payments:[{tintwizProposalId:args.tintwiz_proposal_id}]});assert.equal(run(spec,conflicting).ok,false);
 });
