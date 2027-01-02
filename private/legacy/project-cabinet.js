@@ -95,7 +95,7 @@ function projectCabinetModel(o, c, u, opts = {}) {
   const stageDone = countedStages.filter(state => /\bdone\b/.test(state)).length;
   let primary = null;
   try { primary = orderPrimaryNextAction(o); } catch (error) { primary = null; }
-  const photos = (o.photos || []).filter(photo => photo && photo.dataUrl && photo.kind !== 'video');
+  const photos = (o.photos || []).filter(photo => photo && photo.dataUrl && photo.kind !== 'video' && photo.kind !== 'document' && photo.mime !== 'application/pdf');
   return {
     lines, doneLines, workPct, windows, windowCount, sizedCount, sqft, revenue, paid, stageHtml, stageTotal, stageDone, primary, photos, canSeeMoney,
     stagePct: stageTotal ? Math.round(100 * stageDone / stageTotal) : 0,

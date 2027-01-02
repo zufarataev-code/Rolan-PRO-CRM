@@ -35,6 +35,7 @@ import { addStockReceipt } from "@/lib/operations-agent/stock-receipts";
 import { reconcileCrmHistoricalStripeDeposit } from "@/lib/operations-agent/crm-historical-stripe-deposit";
 import { reconcileCrmHistoricalStripeReceipt } from "@/lib/operations-agent/crm-historical-stripe-receipt";
 import { recordCrmProjectActualCost, correctCrmProjectActualCost } from "@/lib/operations-agent/crm-project-actual-cost";
+import { editCrmProjectFile, listCrmProjectFiles, uploadCrmProjectFile } from "@/lib/operations-agent/crm-project-media";
 import { draftCrmMeasurements } from "@/lib/operations-agent/measurement-draft";
 
 const RECEIPT_ACTION_KEY = "operations_agent.request";
@@ -147,7 +148,7 @@ function safeValue(value: unknown, depth = 0): unknown {
 
   const result: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-    if (/(secret|token|password|authorization|cookie|api.?key)/i.test(key)) {
+    if (/(secret|token|password|authorization|cookie|api.?key|file_base64)/i.test(key)) {
       result[key] = "[redacted]";
     } else {
       result[key] = safeValue(item, depth + 1);
@@ -638,6 +639,12 @@ async function executeRead(
     return { ok: true, action, summary: "Found " + total + " CRM project(s); showing " + items.length + ".", total, items };
   }
 
+  if (action === "list_crm_project_files") {
+    const result = await listCrmProjectFiles(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: "crm-agent", roles: actor.roles });
+    if (!result.ok) return invalidResult(action, result.message, result.code);
+    return { ok: true, action, summary: "Verified project file records: " + result.count, entity_type: "crm_project", entity_id: result.projectId, total: result.count, items: result.items };
+  }
+
   if (action === "get_crm_project") {
     const found = await getLegacyProject(args, actor.cold_scope ?? null);
     if (!found.ok) return invalidResult(action, found.message, found.code);
@@ -819,6 +826,17 @@ async function executeWrite(
   actor: AgentActor,
   initiator = "owner-via-chatgpt",
 ): Promise<OperationsAgentResult> {
+  if (action === "edit_crm_project_file") {
+    const result = await editCrmProjectFile(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator), roles: actor.roles });
+    if (!result.ok) return invalidResult(action, result.message, result.code);
+    return { ok: true, action, summary: result.changed ? "File change saved and read back." : "Preview only; owner confirmation required.", entity_type: "crm_project", entity_id: result.projectId, updated: result.changed ? 1 : 0, total: result.count, receipt: { file: result.file, after: result.after, review_token: result.token } };
+  }
+  if (action === "upload_crm_project_file") {
+    const result = await uploadCrmProjectFile(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator), roles: actor.roles });
+    if (!result.ok) return invalidResult(action, result.message, result.code);
+    return { ok: true, action, summary: result.complete ? "Original stored and verified in the existing project." : "Chunk received; the original is not attached until all chunks are verified.", entity_type: "crm_project", entity_id: result.projectId, total: result.count, updated: result.changed ? 1 : 0, receipt: result };
+  }
+
   if (action === "upsert_cold_prospects") {
     const outcome = await upsertColdProspects(args, {
       actorUserId: actor.user_id,
