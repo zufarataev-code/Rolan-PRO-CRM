@@ -623,6 +623,11 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name:"correct_stock_receipt_catalog",action:"correct_stock_receipt_catalog",write:true,
+    description:"Correct model on exactly one unused existing gateway roll and its receipt/movement labels. Owner only. Preserves quantity, cost and all IDs. Preview first, then pass review_token and dry_run=false. Never creates another receipt.",
+    inputSchema:{type:"object",properties:{roll_id:{type:"string"},invoice_number:{type:"string"},expected_catalog_id:{type:"string"},target_catalog_id:{type:"string"},expected_total:{type:"number"},dry_run:{type:"boolean"},review_token:{type:"string"}},required:["roll_id","invoice_number","expected_catalog_id","target_catalog_id","expected_total"]},
+  },
+  {
     name: "add_stock_receipt",
     action: "add_stock_receipt",
     write: true,

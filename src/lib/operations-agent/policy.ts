@@ -49,6 +49,7 @@ export const OPERATIONS_AGENT_WRITE_ACTIONS = [
   "update_crm_proposal",
   "publish_crm_proposal",
   "add_stock_receipt",
+  "correct_stock_receipt_catalog",
   "draft_crm_measurements",
 ] as const;
 
