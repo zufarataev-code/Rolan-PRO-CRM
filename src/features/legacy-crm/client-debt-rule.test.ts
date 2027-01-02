@@ -117,7 +117,8 @@ test('an old TintWiz order is not a debt, and nothing about its money is written
   assert.match(history, /beforeCrm = orderPaidBeforeCrm\(o\)/);
   assert.match(history, /beforeCrm \? 'Оплачено до CRM'/);
   assert.doesNotMatch(history, /(?:save|addPayment|syncOrderPaid)\(|o\.(?:paid|payments|paidAt)\s*=/);
-  assert.equal(users, 20, 'a new use of the rule needs a look: it may only touch debts or show the historical marker read-only');
+  assert.match(fn(models, 'crmShellMoneyDebt'), /paid > sum && !orderPaidBeforeCrm\(order\)/);
+  assert.equal(users, 21, 'a new use of the rule needs a look: it may only touch debts or show the historical marker read-only');
 });
 
 test('the owner returns an old order to the debts and takes the mark off; others cannot', () => {
@@ -162,6 +163,6 @@ test('a payment may still be taken before the client agrees, and the project is 
 test('the shell card, the home list and «Деньги» use the same rule', () => {
   assert.match(models, /debt: orderClientOwes\(o\) && !orderPaidBeforeCrm\(o\) \? Math\.max\(0, revenue - paid\) : 0/);
   // «Деньги» and «Главная» take the debt from this one function (owner, 2026-12-25).
-  assert.match(fn(models, 'crmShellMoneyDebt'), /financialOrders\(crmShellOrders\(user\)\)[\s\S]*row\.card\.debt > 0\.01/);
+  assert.match(fn(models, 'crmShellMoneyDebt'), /financialOrders\(crmShellOrders\(user\)\)[\s\S]*card\.debt\);[\s\S]*if \(!\(debt > 0\)\) continue/);
   assert.match(fn(html, 'orderCommunicationVars'), /orderClientOwes\(o\)/);
 });

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { ServiceProfit } from "./dashboard-charts";
 import { DirectionProfit } from "./direction-profit";
 import { OwnerSaleIndicators } from "./owner-sale-indicators";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
@@ -56,7 +57,7 @@ type OwnerHomePayload = {
   marginQueue: { id: string; client: string; number: string; marginPct: number | null; sum: number }[];
   claims: { id: string; projectId: string; client: string; number: string; hoursLeft: number | null; overdue: boolean }[];
   claimSlaHours: number;
-  cashflow: { owed: number | null; payroll: number | null; materials: number | null; net: number | null } | null;
+  cashflow: { afterKnown?: number | null; owed: number | null; payroll: number | null; materials: number | null; net: number | null } | null;
   calendar: CrmCalendar;
   districts: CrmDistricts;
 };
@@ -146,17 +147,17 @@ export function OwnerHome() {
               <MoneyTile title="Реклама · Google Ads" value={data.periodCosts.googleDelivery == null ? "нет данных" : moneyExact(data.periodCosts.googleDelivery)} note="По дате показа рекламы; остальные каналы не подтверждены" />
               <MoneyTile title="Реклама · банк" value={data.periodCosts.bankPosted == null ? "нет данных" : moneyExact(data.periodCosts.bankPosted)} note="По дате фактического списания; данные могут быть неполными" />
               <MoneyTile title="Реклама · журнал CRM" value={data.periodCosts.crmRecorded == null ? "нет данных" : moneyExact(data.periodCosts.crmRecorded)} note="Введённые расходы, могут совпадать с банком; не суммируем" />
-              <MoneyTile title="Реклама · в расчёте прибыли" value={moneyExact(data.periodCosts.allocation)} note="Расчётный бюджет проектов, не фактические списания" />
+              <MoneyTile title="Реклама · план" value={moneyExact(data.periodCosts.allocation)} note="Расчётный бюджет проектов, не фактические списания" />
               <MoneyTile title="Постоянные расходы" value={data.periodCosts.fixedCosts == null ? "нет данных" : moneyExact(data.periodCosts.fixedCosts)} note="По календарным дням из текущих настроек" />
             </div>
-            <p className="crm-m-note"><strong>Результат по учтённой фактической рекламе (предварительный)</strong></p>
+            <p className="crm-m-note"><strong>Предварительный результат за период</strong></p>
             {data.periodCosts.recordedProfit ? <div className="crm-m-tiles" data-owner-recorded-profit>
               <MoneyTile title="Учтённая реклама" value={moneyExact(data.periodCosts.recordedAdvertising!)} note={data.periodCosts.adSource === "bank" ? "Только проведённые банковские списания" : data.periodCosts.adSource === "crm" ? "Только записи журнала CRM" : "Только Google Ads по дате показа"} />
               <MoneyTile title="Прибыль до резерва" value={moneyExact(data.periodCosts.recordedProfit.beforeTax)} note="Валовая прибыль минус учтённая реклама и постоянные расходы" />
               <MoneyTile title="Налоговый резерв" value={moneyExact(data.periodCosts.recordedProfit.tax)} note={`${data.profit?.taxPercent ?? 25}% от положительного результата`} />
               <MoneyTile title="Чистый результат (предварительный)" value={moneyExact(data.periodCosts.recordedProfit.net)} tone={data.periodCosts.recordedProfit.net < 0 ? "bad" : undefined} />
             </div> : <p className="crm-m-note">Нет подтверждённых данных по рекламе или постоянным расходам: фактический результат пока не определён.</p>}
-            <p className="crm-m-note">Все каналы рекламы и полнота расходов ещё не сверены. Не складываем пересекающиеся источники и не вычитаем бюджет рекламы повторно.</p>
+            <p className="crm-m-note">Google Ads · данные за {data.periodCosts.coverageDays} из {data.periodCosts.calendarDays} дн. {data.periodCosts.adSource !== "google" ? "Нет данных показов, используется оценка." : "Банковские списания показаны отдельно."} <Link href="/crm/advertising">Открыть рекламу и источники →</Link></p>
             </> : null}
             {data.profit ? (
               <div className="crm-home-breakeven" data-break-even>
@@ -191,14 +192,28 @@ export function OwnerHome() {
           <MoneyCard className="is-wide is-ok-card" label="Маржинальность направлений" title="Валовая прибыль по направлениям">
             <DirectionProfit rows={pulse?.directionMargins} />
           </MoneyCard>
+          <ServiceProfit jobs={pulse?.serviceJobs} />
           <MoneyCard className="is-wide is-ok-card" label="Текущее состояние" title="Текущее состояние · на сейчас">
             <p className="crm-m-note">Остатки и открытые обязательства не меняются при выборе прошлого периода. Исторический баланс показываем только по подтверждённым банковским данным.</p>
             <div className="crm-m-tiles is-owner" data-owner-current-metrics>
-              <MoneyTile title="На счетах · последний снимок" value={bank ? moneyExact(bank.cash) : "нет данных"} chip={bank ? <MoneyChip tone={bank.test || bank.needsLogin ? "warn" : "good"}>{bank.test ? "тестовый банк" : bank.needsLogin ? "неполное обновление" : "из банка"}</MoneyChip> : undefined} note={bank ? ownerBankSnapshotNote(bank) : "Банк не подключён"} href="/crm/money" />
-              <MoneyTile title="Клиенты должны" value={money(overview.owedTotal ?? 0)} note={`${overview.owedCount ?? 0} ${plural(overview.owedCount ?? 0, "проект", "проекта", "проектов")}`} href="/crm/money" />
-              <MoneyTile title="Зарплата к выплате" value={overview.payrollDue == null ? "нет данных" : money(overview.payrollDue)} note="текущий остаток, включая прошлые недели" href="/crm/section/payroll" />
-              <MoneyTile title="В работе" value={money(overview.activeRevenue)} note={`${overview.activeCount} ${plural(overview.activeCount, "проект", "проекта", "проектов")}`} href="/crm/projects" />
+              <MoneyTile title="На счетах · доступно" value={bank?.availableCash == null ? "нет данных" : moneyExact(bank.availableCash)}
+                tone={(bank?.availableCash ?? 0) < 0 ? "bad" : undefined}
+                chip={bank ? <MoneyChip tone={bank.test || bank.needsLogin || bank.availableCash == null ? "warn" : "good"}>{bank.test ? "тестовый банк" : bank.needsLogin || bank.availableCash == null ? "неполные данные" : "из банка"}</MoneyChip> : undefined}
+                note={bank ? `По проводкам ${moneyExact(bank.cash)} · ${ownerBankSnapshotNote(bank)}` : "Банк не подключён"} href="/crm/money" />
+              <MoneyTile title="Клиенты должны · работы завершены" value={overview.balances ? moneyExact(overview.balances.finished.total) : "нет данных"}
+                note={overview.balances ? `По записям CRM · ${overview.balances.finished.count} ${plural(overview.balances.finished.count, "проект", "проекта", "проектов")}${overview.balances.review.length ? " · есть расхождения" : ""}` : undefined} href="/crm/money" />
+              <MoneyTile title="Зарплата к выплате · расчёт CRM" value={overview.payrollDue == null ? "нет данных" : moneyExact(overview.payrollDue)}
+                note="С учётом прошлых недель. Сверьте выплаты с банком" href="/crm/section/payroll" />
+              <MoneyTile title="Будущие доплаты" value={overview.balances ? moneyExact(overview.balances.future.total) : "нет данных"}
+                note={overview.balances ? `Работы не завершены · ${overview.balances.future.count} ${plural(overview.balances.future.count, "проект", "проекта", "проектов")} · получено ${moneyExact(overview.balances.future.received)}` : undefined} href="/crm/money" />
             </div>
+            {overview.balances?.review.length ? <details className="crm-m-note"><summary>Проверить поступления и договоры · {overview.balances.review.length}</summary>
+              <ul className="crm-m-rows">{overview.balances.review.map(item => <li key={item.id}><Link className="crm-m-row" href={projectLink(item.id, HOME)}>{item.client} · {item.number} — {item.reason}</Link></li>)}</ul>
+            </details> : null}
+            {overview.payrollBreakdown && <details className="crm-m-note"><summary>Из чего сложилась зарплата · {overview.payrollBreakdown.start} — {overview.payrollBreakdown.end}</summary>
+              <ul className="crm-m-rows">{overview.payrollBreakdown.people.map(person => <li className="crm-m-row" key={person.id}><span>{person.name}<small>С прошлых недель {moneyExact(person.carry)} · начислено {moneyExact(person.accrued)} · выплачено {moneyExact(person.paid)}</small></span><b>{moneyExact(person.due)}</b></li>)}</ul>
+            </details>}
+            <p className="crm-m-note"><Link href="/crm/projects">Вся воронка · {overview.activeCount} карточек на {moneyExact(overview.activeRevenue)}</Link> · включая заявки и неподписанные КП</p>
           </MoneyCard>
 
           <p className="crm-owner-section">Воронка и лиды</p>
@@ -219,7 +234,7 @@ export function OwnerHome() {
                 ))}
               </ul>
             ) : <p className="crm-m-note">За этот период заявок нет.</p>}
-            <p className="crm-m-note">{data.sources.spend == null ? "Расход Google Ads не записан, CPL не считается." : `Google Ads ${money(data.sources.spend)} · CPL по всем лидам ${data.sources.cpl == null ? "нет данных" : money(data.sources.cpl)}`}</p>
+            <p className="crm-m-note">{data.sources.spend == null ? "Расход Google Ads не записан, CPL не считается." : `Google Ads ${money(data.sources.spend)} · Цена лида Google Ads ${data.sources.cpl == null ? "нет данных" : money(data.sources.cpl)}`}</p>
           </MoneyCard>
 
           <p className="crm-owner-section">Контроль и упущения</p>
@@ -275,13 +290,16 @@ export function OwnerHome() {
               </ul>
             ) : <p className="crm-m-note">Открытых рекламаций нет.</p>}
           </MoneyCard>
-          <MoneyCard className="is-wide is-ok-card" title="Деньги на 14 дней" label="Деньги на 14 дней">
+          <MoneyCard className="is-wide is-ok-card" title="Хватит ли денег до поступлений" label="Запас денег">
+            <p className="crm-m-note">Предварительная оценка. Аренду и прочие счета проверьте отдельно. Ожидающие переводы могут уже уменьшать доступную сумму, пока зарплата ещё числится к выплате.</p>
             {data.cashflow ? (
               <div className="crm-m-tiles">
-                <MoneyTile title="Клиенты должны" value={data.cashflow.owed == null ? "нет данных" : money(data.cashflow.owed)} />
-                <MoneyTile title="Зарплата" value={data.cashflow.payroll == null ? "нет данных" : money(data.cashflow.payroll)} />
+                <MoneyTile title="Долг за выполненные работы" value={data.cashflow.owed == null ? "нет данных" : money(data.cashflow.owed)} />
+                <MoneyTile title="Зарплата по расчёту CRM" value={data.cashflow.payroll == null ? "нет данных" : money(data.cashflow.payroll)} />
                 <MoneyTile title="Материалы" value={data.cashflow.materials == null ? "нет данных" : money(data.cashflow.materials)} />
-                <MoneyTile title="Ожидаемый остаток" value={data.cashflow.net == null ? "нет данных" : money(data.cashflow.net)} />
+                <MoneyTile title="После известных выплат" value={data.cashflow.afterKnown == null ? "нет данных" : moneyExact(data.cashflow.afterKnown)}
+                  tone={(data.cashflow.afterKnown ?? 0) < 0 ? "bad" : undefined}
+                  note="Доступно в банке минус расчёт зарплаты и отмеченные неоплаченные материалы. Без будущих поступлений." />
               </div>
             ) : <p className="crm-m-note">нет данных</p>}
           </MoneyCard>

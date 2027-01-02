@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import { FIELD_GROUPS, FIELD_SECTIONS, fieldFrame, isFieldRole, type FieldRole } from "./field-sections";
 import {
   BanknoteIcon,
+  MegaphoneIcon,
   BarChart3Icon,
   BoxesIcon,
   CalendarDaysIcon,
@@ -57,7 +58,7 @@ const NAV_IMAGES: Record<string, string> = {
   "Главная": "home", "Проекты": "projects", "Звонки команды": "calls", "Новые лиды": "leads", "Холодные звонки": "coldcalls",
   "КП": "proposals", "Клиенты": "clients", "Почта": "mail", "Выполненные проекты": "done", "Календарь": "calendar", "Задачи": "tasks",
   "Монтажники сейчас": "installers", "Склад": "inventory", "Подрядчики": "contractors", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
-  "Ожидают оплаты": "due", "Деньги": "money", "Зарплата": "payroll", "Отчёты": "reports", "Аналитика": "reports", "Команда": "team",
+  "Ожидают оплаты": "due", "Деньги": "money", "Зарплата": "payroll", "Отчёты": "reports", "Аналитика": "reports", "Реклама и лиды": "dynamics", "Команда": "team",
   "Академия": "academy", "Рефералы": "referrals", "Отзывы": "reviews", "Настройки": "settings", "Центр управления": "control",
 };
 
@@ -118,6 +119,7 @@ export const CRM_NAV: CrmNavGroup[] = [
       // operations are tabs of «Деньги»; the profit, the managers and the lead sources are «Аналитика».
       { title: "Деньги", href: "/crm/money", icon: CircleDollarSignIcon, ownerOnly: true },
       { title: "Аналитика", href: "/crm/analytics", icon: BarChart3Icon, ownerOnly: true },
+      { title: "Реклама и лиды", href: "/crm/advertising", icon: MegaphoneIcon, ownerOnly: true },
       { ...section("Отчёты", "reports", BarChart3Icon), managerOnly: true },
       section("Зарплата", "payroll", BanknoteIcon),
       section("Ожидают оплаты", "paymentsdue", HandCoinsIcon, true),

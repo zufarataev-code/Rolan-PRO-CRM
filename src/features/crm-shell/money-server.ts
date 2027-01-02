@@ -1,3 +1,6 @@
+import { businessRules } from "./contact-field-rules";
+import { ownerPeriodCosts } from "./owner-home";
+import type { CrmOverview } from "./types";
 import { bankMoney } from "@/features/bank/service";
 import { sourceView } from "@/features/leads/source-tag";
 import { periodProfit, type ProjectCosts } from "@/features/crm-shell/profit";
@@ -81,7 +84,7 @@ async function safeBank(from?: string, to?: string) {
 /** Same owner-facing summary for a full home load and a period-only refresh. */
 export async function readOverviewBank(period?: { start: string; end: string }) {
   const bank = await safeBank(period?.start, period?.end);
-  return bank ? { connected: bank.connected, test: bank.test, cash: bank.cash, syncedAt: bank.syncedAt, needsLogin: bank.accounts.some((account) => account.needsLogin), balanceDates: bank.accounts.map(account => ({ institution: account.institution, mask: account.mask, updatedAt: account.balanceUpdatedAt, needsLogin: account.needsLogin })), advertisingByDay: bank.advertisingByDay } : null;
+  return bank ? { connected: bank.connected, test: bank.test, cash: bank.cash, availableCash: bank.availableCash, syncedAt: bank.syncedAt, needsLogin: bank.accounts.some((account) => account.needsLogin), balanceDates: bank.accounts.map(account => ({ institution: account.institution, mask: account.mask, updatedAt: account.balanceUpdatedAt, needsLogin: account.needsLogin })), advertisingByDay: bank.advertisingByDay } : null;
 }
 
 const FRESH_DAYS = 14;
@@ -138,10 +141,11 @@ export async function withBankMoney(result: Record<string, unknown>) {
   return { ...result, bank: await safeBank(period.start, period.end) };
 }
 
-export async function withAnalyticsMoney(result: Record<string, unknown>) {
+export async function withAnalyticsMoney(result: Record<string, unknown>, payload: Record<string,unknown> = {}) {
   const { costs, spentInCrm, leadLinks, ...rest } = result as { costs: ProjectCosts; spentInCrm: CrmMoneyGroup[]; leadLinks: Record<string, CrmLeadLink>; revenue: number; period: CrmPeriodView };
-  const { start, end } = rest.period;
-  const [bank, leads] = await Promise.all([
+  const period = rest.period;
+  const { start, end } = period;
+  const [bank, leads, ads] = await Promise.all([
     safeBank(start, end),
     prisma.lead
       .findMany({ where: { created_at: { gte: losAngelesMidnight(start), lt: losAngelesMidnight(end) } }, select: { lead_id: true, source_tag: true, source_tag_detail: true } })
@@ -149,9 +153,21 @@ export async function withAnalyticsMoney(result: Record<string, unknown>) {
         console.error("[crm-shell] lead sources", error);
         return null;
       }),
+    prisma.googleAdsDailyCost.findMany({where:{currency:"USD",segments_date:{gte:new Date(period.start),lt:new Date(period.end)}},select:{segments_date:true,cost_amount:true}}).catch(()=>null),
   ]);
+  const googleByDay: Record<string,number> = {};
+  for (const row of ads ?? []) {
+    const key=row.segments_date.toISOString().slice(0,10);
+    googleByDay[key]=(googleByDay[key]??0)+Number(row.cost_amount);
+  }
+  const settings=(payload.settings??{}) as Record<string,unknown>;
+  const operating=ownerPeriodCosts({
+    pulse: {...rest, ...period} as unknown as NonNullable<CrmOverview["periodPulse"]>, range:period, opex:payload.opex,
+    taxPercent:businessRules(settings.businessRules??settings).taxPercent, googleByDay:ads?googleByDay:null,
+    bankByDay:bank?.connected&&!bank.test?bank.advertisingByDay:null,
+  });
   return {
-    ...rest,
+    ...rest, operating,
     profit: periodProfit({ revenue: rest.revenue, costs, bank, spentInCrm }),
     sources: leads ? leadSourceRows(leads.map((lead) => ({ id: lead.lead_id, code: lead.source_tag, detail: lead.source_tag_detail })), leadLinks) : null,
     bankSince: bank?.since ?? null,

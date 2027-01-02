@@ -68,7 +68,7 @@ function sandbox(user: any = { id: 'owner', role: 'owner' }) {
     constant(html, 'PROJECT_SCOPE_LINE_FIELDS', '];'),
     ...['orderMeasureScope', 'measureAllWindows', 'primaryServiceInfo', 'canonicalServiceDirection', 'serviceOfferingDirection',
       'projectPlural', 'projectWindowsWord', 'windowActualAreaSqft', 'windowCatalog', 'windowRetailPrice', 'windowFilmCost',
-      'windowServiceInstallerRate', 'serviceOfferingInstallerRate', 'orderFilmRevenue', 'orderExtraServicesRevenue', 'orderRevenue'].map(name => fn(html, name)),
+      'windowServiceInstallerRate', 'serviceOfferingInstallerRate', 'projectMeasuredRetailPrice', 'orderFilmRevenue', 'orderExtraServicesRevenue', 'orderRevenue'].map(name => fn(html, name)),
     ...['projectServiceScope', 'projectDirectionCanMove', 'projectDirectionMoveWindows', 'projectDirectionMoveApply', 'projectDirectionSkipNote', 'projectDirectionKeptNote', 'projectIsWizImport', 'projectMainDirectionKeys',
       'wizImportOrders', 'wizDirectionBulkMove'].map(name => fn(stages, name)),
   ].join('\n');

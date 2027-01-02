@@ -3312,6 +3312,8 @@
   .install-row.open { border-style:dashed;border-left-style:solid;border-color:#94A3B8;border-left-color:var(--work-color); }
   .install-row-top { display:flex;justify-content:space-between;align-items:center;gap:8px; }
   .install-row-top b { font-size:15px; }
+  html[data-rp-crm-theme="emerald"] body button.install-row.open[data-install-whole] { background:#103d38 !important; color:#f7fffb !important; }
+  html[data-rp-crm-theme="emerald"] body button.install-row.open[data-install-whole] :is(.install-row-top,b,.install-row-meta) { color:#f7fffb !important; background:transparent !important; }
   .install-state { font-size:11px;font-weight:800;border-radius:6px;padding:3px 8px;white-space:nowrap; }
   .install-row-meta { font-size:13px;color:#5A6577; }
   .install-row-when { font-size:13px;font-weight:600; }
@@ -23216,11 +23218,18 @@ function orderInstallerPayoutBreakdown(o) {
 }
 
 // Per-order aggregates
+// The import line already includes the unpriced glass. Preserve explicitly priced
+// windows, real services and costs, but do not add the $10 catalog fallback again.
+function projectMeasuredRetailPrice(o, win) {
+  if (o._importSource === 'wiz' && !o._wizPlaceholderCleared && !win.offeringId && !win.catalogId &&
+      !win.filmType && (win.pricePerSqft == null || win.pricePerSqft === '') &&
+      (o.priceOverridePerSqft == null || o.priceOverridePerSqft === '') &&
+      (o.extraServices || []).some(line => Number(line.price) > 0 && wizImportPlaceholderLine(line))) return 0;
+  return windowRetailPrice(win, o.complexity || 'standard', o.priceOverridePerSqft);
+}
 function orderFilmRevenue(o) {
-  const cx = o.complexity || 'standard';
-  const ov = o.priceOverridePerSqft;
   let s = 0;
-  (o.measurements?.rooms || []).forEach(r => (r.windows || []).forEach(w => { s += windowRetailPrice(w, cx, ov); }));
+  (o.measurements?.rooms || []).forEach(r => (r.windows || []).forEach(w => { s += projectMeasuredRetailPrice(o, w); }));
   return s;
 }
 function orderExtraServicesRevenue(o) {
@@ -28123,7 +28132,7 @@ function renderOwnerPanel() {
       const cat = windowCatalog(w);
       const key = cat?.category || 'other';
       if (!byCategory[key]) byCategory[key] = { revenue: 0, cost: 0, sqft: 0 };
-      const px = windowRetailPrice(w, o.complexity || 'standard', o.priceOverridePerSqft);
+      const px = projectMeasuredRetailPrice(o, w);
       byCategory[key].revenue += px;
       byCategory[key].cost += windowFilmCost(w) + windowInstallerPayout(w);
       byCategory[key].sqft += windowActualAreaSqft(w);
@@ -37921,7 +37930,7 @@ function projectLines(o) {
         unit: 'sqft',
         unitShort: 'sq ft',
         qty: projectAreaSqftTotal(group.windows.map(win => windowActualAreaSqft(win))),
-        price: sum(win => windowRetailPrice(win, complexity, o.priceOverridePerSqft)),
+        price: sum(win => projectMeasuredRetailPrice(o, win)),
         materialCost: sum(win => windowFilmCost(win)),
         installerPay: windowsTypedPay != null ? windowsTypedPay : sum(win => windowInstallerPayout(win) * (typeof installerWindowPayFactor === 'function' ? installerWindowPayFactor(o, win) : (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1))),
         installerPayTyped: windowsTypedPay != null,
@@ -40713,7 +40722,7 @@ function renderProjectEstimateWorkspace(o) {
       <td data-label="Услуга / материал">${projectWindowSolutionHtml(o, room, win)}<div class="text-xs mt-1">${academyEsc(cat ? `${cat.brand} ${cat.model}` : 'Плёнка не выбрана')}</div></td>
       <td data-label="Площадь, sqft" class="money">${area.toFixed(2)}</td>
       <td data-label="Цена / sqft"><input aria-label="Цена за sqft" type="number" min="0" step="0.5" value="${Number(defaultPrice || 0)}" onchange="projectEstimateUpdateWindowPrice('${o.id}','${room.id}','${win.id}',this.value)"></td>
-      <td data-label="Клиенту" class="money"><b>${fmtMoney(windowRetailPrice(win, o.complexity || 'standard', o.priceOverridePerSqft))}</b></td>
+      <td data-label="Клиенту" class="money"><b>${fmtMoney(projectMeasuredRetailPrice(o, win))}</b></td>
       ${canSeeInternalEconomics ? `<td data-label="Себестоимость" class="money">${fmtMoney(windowFilmCost(win))}</td>` : ''}
     </tr>`;
   })).join('');
@@ -57887,7 +57896,7 @@ function buildProductPnL() {
       const cat = windowCatalog(w);
       const id = cat?.id || 'unknown';
       if (!products[id]) products[id] = { catalog: cat, revenue: 0, cogs: 0, sqft: 0, orders: new Set() };
-      products[id].revenue += windowRetailPrice(w, o.complexity || 'standard', o.priceOverridePerSqft);
+      products[id].revenue += projectMeasuredRetailPrice(o, w);
       products[id].cogs += windowFilmCost(w) + windowInstallerPayout(w);
       products[id].sqft += windowActualAreaSqft(w);
       products[id].orders.add(o.id);

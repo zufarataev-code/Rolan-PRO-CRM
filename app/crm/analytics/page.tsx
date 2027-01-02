@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { ServiceProfit, Comparison } from "@/features/crm-shell/dashboard-charts";
 import { DirectionProfit } from "@/features/crm-shell/direction-profit";
 import { HistoricalAnalyticsPanel } from "@/features/client-history/analytics-panel";
 
-import { money, plural, wholeRows } from "@/features/crm-shell/format";
+import { moneyExact, money, plural, wholeRows } from "@/features/crm-shell/format";
 import { Bars, MoneyCard, dayText, periodWord } from "@/features/crm-shell/money-ui";
 import { PeriodBar } from "@/features/crm-shell/period-bar";
 import { useCrmPeriod } from "@/features/crm-shell/period-filter";
@@ -19,35 +20,31 @@ const NO_ROWS: never[] = [];
 const area = (value: number) => `${new Intl.NumberFormat("ru-RU").format(Math.round(value))} кв. фт`;
 
 function Profit({ data }: { data: CrmAnalytics }) {
-  const { profit, period } = data;
-  const shown = wholeRows(profit.lines.map((line) => line.amount), Math.round(profit.revenue) - Math.round(profit.left));
-  const bankLate = profit.source === "bank" && data.bankSince && data.bankSince > period.start;
-  return (
-    <MoneyCard title="Прибыль · рабочая CRM" label="Прибыль">
-      <table className="crm-m-table" data-profit-table>
-        <thead><tr><th>За {periodWord(period.period)}</th><th>Сумма</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">Сделано проектов: {data.projects}</th><td>{money(profit.revenue)}</td></tr>
-          {profit.lines.map((line, index) => (
-            <tr key={line.key} className="is-minus">
-              <th scope="row">{line.label}{line.note ? <small> {line.note}</small> : null}</th>
-              <td>{shown[index] ? `−${money(shown[index])}` : money(0)}</td>
-            </tr>
-          ))}
-          <tr className="is-total"><th scope="row">Осталось компании</th><td>{money(profit.left)}{profit.leftPct == null ? "" : ` · ${profit.leftPct}%`}</td></tr>
-        </tbody>
-      </table>
-      <p className="crm-m-note">
-        Считаем сделанную работу: монтаж закончен или акт подписан. До налога. Реклама и офис {profit.source === "bank" ? "из банка" : "из расходов CRM"}.
-        {bankLate ? ` Банк отдаёт операции только с ${dayText(data.bankSince!)}.` : ""}
-      </p>
-      {data.noRoad ? (
-        <p className="crm-m-note">У {data.noRoad} {plural(data.noRoad, "проекта", "проектов", "проектов")} дорога ещё не посчитана, бензин по {data.noRoad === 1 ? "нему" : "ним"} сюда не вошёл.</p>
-      ) : null}
-      {profit.outside.unsorted > 0 ? <p className="crm-m-note">Не вошло: {money(profit.outside.unsorted)} из банка ещё без категории. Разбери их в «Деньги», вкладка «Счета и карты».</p> : null}
-      {profit.outside.owner > 0 ? <p className="crm-m-note">Личные траты владельца {money(profit.outside.owner)} сюда не входят.</p> : null}
-    </MoneyCard>
-  );
+  const costs = data.operating;
+  if (!costs) return <MoneyCard title="Прибыль">Расчёт недоступен</MoneyCard>;
+  const profit = costs.recordedProfit;
+  const out = [
+    {label: "Прямые расходы без комиссии", value: costs.directCosts - (costs.manager ?? 0)},
+    {label: "Комиссия менеджера", value: costs.manager},
+    {label: "Реклама · " + (costs.adSource === "google" ? "Google Ads" : costs.adSource === "bank" ? "оценка по банку" : "журнал CRM"), value: costs.recordedAdvertising},
+    {label: "Постоянные расходы", value: costs.fixedCosts},
+    {label: `Резерв ${costs.taxPercent}%`, value: profit?.tax ?? null},
+  ];
+  return <MoneyCard title="Прибыль" label="Прибыль">
+    <div className="rp-row"><span>После прямых расходов и комиссии</span><b>{moneyExact(costs.grossBeforeAdvertising)}</b></div>
+    <Comparison rows={out.flatMap(row => row.value == null ? [] : [{label:row.label, value:-row.value}])}/>
+    <table className="crm-m-table" data-profit-table>
+      <tbody>
+        <tr><th scope="row">Выручка · выполнено {data.projects}</th><td>{moneyExact(data.totals.revenue)}</td></tr>
+        {out.map(row => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.value == null ? "—" : moneyExact(row.value)}</td></tr>)}
+        <tr className="is-total"><th scope="row">После резерва · оценка</th><td>{profit ? moneyExact(profit.net) : "—"}</td></tr>
+      </tbody>
+    </table>
+    <p className="crm-m-note">Выполненные работы по дате завершения. Постоянные затраты распределены по календарным дням. Резерв рассчитан с положительной прибыли за выбранный период.</p>
+    <p className="crm-m-note">Google Ads · данные за {costs.coverageDays} из {costs.calendarDays} дн. {profit ? "Пропуски в расходах могут завысить результат." : "Для расчёта нужны данные по рекламе и постоянным расходам."}</p>
+    {data.noRoad > 0 && <p className="crm-m-note">Не учтена дорога по проектам · {data.noRoad}</p>}
+    <Link className="crm-m-more" href="/crm/advertising">Реклама и лиды →</Link>
+  </MoneyCard>;
 }
 
 function Managers({ rows }: { rows: CrmAnalytics["managers"] }) {
@@ -157,13 +154,13 @@ export default function CrmAnalyticsPage() {
           <PeriodBar value={choice} onChange={setChoice} />
           {data ? (
             <div className="crm-m-top-sum">
-              <span>Осталось по рабочей CRM за {periodWord(data.period.period)}</span>
-              <span className={data.profit.left < 0 ? "crm-m-sum is-bad" : "crm-m-sum"}>{money(data.profit.left)}</span>
+              <span>Оценка после резерва за {periodWord(data.period.period)}</span>
+              <span className={(data.operating?.recordedProfit?.net ?? 0) < 0 ? "crm-m-sum is-bad" : "crm-m-sum"}>{data.operating?.recordedProfit ? moneyExact(data.operating.recordedProfit.net) : "—"}</span>
             </div>
           ) : null}
         </div>
       </MoneyCard>
-      <HistoricalAnalyticsPanel />
+
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
@@ -175,6 +172,7 @@ export default function CrmAnalyticsPage() {
               {data.fixedPulse ? <BreakEven pulse={data.fixedPulse} /> : null}
             </div>
             <div className="crm-m-stack">
+              <ServiceProfit jobs={data.serviceJobs} />
               <Sources rows={data.sources} />
               <Selling data={data} />
             </div>
@@ -183,6 +181,7 @@ export default function CrmAnalyticsPage() {
             <DirectionProfit rows={data.directionMargins} />
           </MoneyCard>
           <ByDay data={data} />
+          <HistoricalAnalyticsPanel />
           <MoneyCard title="По месяцам и за всю историю">
             <Link className="crm-m-more" href="/crm/analytics/dynamics">Приход, расходы и работа по месяцам, вместе с архивом TintWiz</Link>
           </MoneyCard>

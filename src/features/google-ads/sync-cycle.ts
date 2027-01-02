@@ -1,3 +1,4 @@
+import { importGoogleAdsDailyCosts } from "./cost-feed";
 import { reconcileLegacyGoogleAdsOutcomes } from "./legacy-outcomes";
 import { prisma } from "@/lib/db";
 
@@ -68,12 +69,36 @@ export async function runGoogleAdsSyncCycle({ limit = 25 } = {}) {
 
 const TEN_MINUTES = 10 * 60 * 1000;
 
+// Read-only at Google. Import recent days again to pick up corrections, without
+// queueing conversions, changing any campaign or depending on upload_enabled.
+let lastCostCheck = 0;
+let readingCosts = false;
+async function refreshCampaignCosts() {
+  if (readingCosts || process.env.NODE_ENV !== "production" || process.env.GOOGLE_ADS_COST_SYNC === "off"
+      || Date.now() - lastCostCheck < 60 * 60 * 1000) return;
+  readingCosts = true;
+  try {
+    if (!(await hasAnyGoogleCredentials())) return;
+    const config = await prisma.googleAdsIntegrationSetting.findUnique({
+      where: {setting_key: GOOGLE_ADS_DEFAULT_SETTING_KEY}, select: {conversion_owner_customer_id:true},
+    });
+    if (!config?.conversion_owner_customer_id) return;
+    const end = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    const start = new Date(Date.parse(end) - 7 * 86_400_000).toISOString().slice(0,10);
+    await importGoogleAdsDailyCosts(start, end);
+    lastCostCheck = Date.now();
+  } finally {
+    readingCosts = false;
+  }
+}
+
 /** Started once per server process from instrumentation.ts. */
 export function startGoogleAdsSyncScheduler() {
   const globalKey = "__rolanproGoogleAdsSync";
   const holder = globalThis as unknown as Record<string, unknown>;
   if (holder[globalKey] || process.env.GOOGLE_ADS_AUTO_SYNC === "off") return;
   holder[globalKey] = setInterval(() => {
+    refreshCampaignCosts().catch(() => console.error("[google-ads] campaign spend refresh failed"));
     runGoogleAdsSyncCycle().catch((error) => console.error("[google-ads] sync cycle failed", error instanceof Error ? error.message : error));
   }, TEN_MINUTES);
 }

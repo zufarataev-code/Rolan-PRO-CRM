@@ -1,3 +1,4 @@
+import { availableDeposits } from "./available-deposits";
 import { prisma } from "@/lib/db";
 
 import {
@@ -326,6 +327,7 @@ export async function bankMoney(from?: string | null, to?: string | null) {
     mask: account.mask,
     type: account.type,
     current: account.current_balance === null ? null : Number(account.current_balance),
+    available: account.available_balance == null ? null : Number(account.available_balance),
     needsLogin: connection.status === "login_required",
     balanceUpdatedAt: account.balance_updated_at?.toISOString() ?? null,
   })));
@@ -345,7 +347,7 @@ export async function bankMoney(from?: string | null, to?: string | null) {
   const advertisingByDay: Record<string, number> = {};
   for (const row of moved) {
     const category = BANK_CATEGORIES.find((item) => item.code === row.category_code) ?? null;
-    if (category?.kind === "transfer") continue;
+    if (row.pending || category?.kind === "transfer") continue;
     const code = category?.code ?? "UNSORTED";
     const group = groups.get(code) ?? { code, label: category?.label ?? "Не разобрано", total: 0, count: 0 };
     group.total = cents(group.total + Number(row.amount));
@@ -361,6 +363,7 @@ export async function bankMoney(from?: string | null, to?: string | null) {
     connected: accounts.length > 0,
     test: settings.environment === "sandbox",
     ...accountTotals(accounts),
+    availableCash: availableDeposits(accounts),
     accounts,
     syncedAt: synced.length ? new Date(Math.max(...synced)).toISOString() : null,
     since: first ? first.date.toISOString().slice(0, 10) : null,

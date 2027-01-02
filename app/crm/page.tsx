@@ -120,8 +120,8 @@ function FigureCard({ children }: { children: ReactNode }) {
 /** The owner sees the four figures of the company; a manager sees the clients' debts and the work, not the company's money. */
 function Figures({ data }: { data: CrmOverview }) {
   const owner = data.user.role === "owner";
-  const count = data.owedCount ?? 0;
-  const owed = <MoneyTile title="Клиенты должны" value={money(data.owedTotal ?? 0)} note={`${count} ${plural(count, "проект", "проекта", "проектов")}`} href={owner ? "/crm/money" : "/crm/projects"} />;
+  const count = data.balances?.finished.count ?? 0;
+  const owed = <MoneyTile title="Клиенты должны · работы завершены" value={data.balances ? moneyExact(data.balances.finished.total) : "нет данных"} note={`${count} ${plural(count, "проект", "проекта", "проектов")}`} href={owner ? "/crm/money" : "/crm/projects"} />;
   if (!owner) {
     return (
       <FigureCard>
@@ -139,8 +139,8 @@ function Figures({ data }: { data: CrmOverview }) {
     <FigureCard>
       <div className="crm-m-tiles">
         <MoneyTile
-          title="На счетах"
-          value={bank ? moneyExact(bank.cash) : "нет данных"}
+          title="На счетах · доступно"
+          value={bank?.availableCash == null ? "нет данных" : moneyExact(bank.availableCash)}
           chip={bank ? <MoneyChip tone={bank.test ? "warn" : "good"}>{bank.test ? "тестовый банк" : "из банка"}</MoneyChip> : undefined}
           note={!bank ? "Банк не подключён" : bank.needsLogin ? "Нужно снова войти в банк" : synced ? `обновлено ${synced}` : undefined}
           href={bank && !bank.needsLogin ? "/crm/money" : "/crm/money?tab=accounts"}

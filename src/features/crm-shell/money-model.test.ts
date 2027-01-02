@@ -205,3 +205,37 @@ test("the monthly dynamics shows the same money in as «Деньги»", () => {
   assert.ok(money.income.total > 0);
   assert.ok(Math.abs(rows.reduce((sum, row) => sum + row.journalIn, 0) - money.income.total) < 0.05);
 });
+
+test("paid-in-full manual duplicates require review, deposits and completed balances stay separate", () => {
+  const data = workspace();
+  const [done,scheduled,repeated] = data.orders;
+  Object.assign(scheduled,structuredClone(done),{id:"upcoming",number:"QA-UPCOMING",status:"installation_scheduled",paid:300,installationAt:dayAgo(-1),installationDoneAt:"",actSignedAt:"",paidAt:"",payments:[{id:"a",amount:300,method:"card",date:dayAgo(1)}]});
+  Object.assign(repeated,{price:5000,paid:5000,status:"installation_done",installationDoneAt:dayAgo(1),
+    payments:[1,2].map(i=>({id:"q"+i,recordedBy:owner.legacyUserIds[0],amount:2500,method:"card",date:dayAgo(i)}))});
+  data.orders = [done,scheduled,repeated];
+  const debt = run<CrmMoney>(data,{model:"money",period:"week",shift:0}).debt;
+  assert.equal(debt.balances.finished.count,1);
+  assert.equal(debt.balances.future.count,1);
+  assert.equal(debt.balances.future.received,300);
+  assert.equal(debt.balances.review.some(r=>r.id===repeated.id),true);
+  assert.equal(debt.balances.finished.total+debt.balances.future.total,debt.total);
+  assert.deepEqual(run<CrmOverview>(data,{model:"overview",period:"week",shift:0}).balances,debt.balances);
+});
+
+test("unpriced imported glass does not add the default retail rate to an accepted Wiz offer", () => {
+  const data = workspace();
+  const ref = {providerChargeId:"ch_example",tintwizProposalId:"tw-example"};
+  const order = data.orders[0];
+  Object.assign(order,{_importSource:"wiz",_wizPrice:1400,status:"measurement_done",price:1400,paid:700,
+    installationDoneAt:"",proposalAcceptedAt:"",kpOnline:null,priceOverridePerSqft:null,
+    measurements:{rooms:[{name:"Room 1",windows:[{name:"Window",qty:3,width:584.2,height:1320.8,filmType:"",winType:"picture"}]}]},
+    extraServices:[{type:"custom",label:"Услуга по проекту (импорт Wiz)",price:1400}],
+    payments:[{id:"deposit",amount:700,kind:"deposit",date:dayAgo(1),confirmed:true,...ref}],
+    historicalExternalDepositEvidence:{source:"tintwiz",kind:"approved_external_proposal",status:"approved",operationalHold:true,
+      approvedTotal:1400,depositAmount:700,...ref}});
+  data.orders=[order];
+  const debt=run<CrmMoney>(data,{model:"money",period:"week",shift:0}).debt;
+  assert.equal(debt.balances.future.total,700);
+  assert.equal(debt.rows[0].source,"Tint Wiz");
+  assert.equal(debt.balances.review.length,0);
+});

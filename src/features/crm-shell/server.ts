@@ -103,7 +103,7 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
   if (model.model === "tasks") result = await withLeadPhones(result);
   if (model.model === "overview") result = await withOverviewMoney(result, { owner: auth.session.roles.includes(ROLE_CODES.OWNER), userId: auth.session.user.user_id });
   if (model.model === "money") result = await withBankMoney(result);
-  if (model.model === "analytics") result = await withAnalyticsMoney(result);
+  if (model.model === "analytics") result = await withAnalyticsMoney(result, payload);
   return apiSuccess(result);
 }
 
