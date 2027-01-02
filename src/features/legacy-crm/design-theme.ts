@@ -358,6 +358,32 @@ html body .rp-create-sheet[data-rolanpro-mobile-action-row] { grid-template-colu
 .rp-create-tile-icon { width: 34px; height: 34px; border-radius: 6px; background: rgba(255,255,255,.2); display: inline-flex; align-items: center; justify-content: center; }
 .rp-create-tile b { display: block; font-size: 15px; font-weight: 800; }
 .rp-create-tile small { display: block; font-size: 11.5px; font-weight: 700; opacity: .9; }
+
+/* Compact composition overview. The detailed services/measurement editor opens on
+   demand while documents are downloaded from the separate Documents tab. */
+html body .project-ref-ledger.project-composition-card { overflow:visible; padding:0 !important; }
+html body .project-composition-disclosure { display:block; min-width:0; }
+html body .project-composition-summary { cursor:pointer; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 14px; align-items:center; list-style:none; padding:0 12px 12px; color:#10253f; }
+html body .project-composition-summary::-webkit-details-marker { display:none; }
+html body .project-composition-title { grid-column:1 / -1; display:flex; align-items:center; min-height:34px; margin:0 -12px; padding:5px 12px; border-radius:8px 8px 0 0; }
+html body .project-composition-title b { font-size:14px; font-weight:800; }
+html body .project-composition-facts { display:flex; gap:7px 14px; flex-wrap:wrap; min-width:0; align-items:center; font-size:13px; }
+html body .project-composition-facts b { font-size:14px; }
+html body .project-composition-facts strong { font-size:14px; font-variant-numeric:tabular-nums; }
+html body .project-composition-open { white-space:nowrap; font-size:12px; font-weight:700; color:#11618b; }
+html body .project-composition-summary:focus-visible { outline:2px solid #29a7e1; outline-offset:2px; }
+html body .project-composition-disclosure[open] .project-composition-open span { display:inline-block; transform:rotate(180deg); }
+html body .project-composition-detail { border-top:1px solid #d9e7e2; padding:6px 12px 12px; }
+html[data-rp-crm-theme="emerald"] body .project-composition-summary,
+html[data-rp-crm-theme="emerald"] body .project-composition-summary :is(b,strong,span) { color:#eafbf2; }
+html[data-rp-crm-theme="emerald"] body .project-composition-open { color:#a0ecd0 !important; }
+html[data-rp-crm-theme="emerald"] body .project-composition-detail { border-color:#477b69; }
+@media(max-width:700px) {
+ html body .project-composition-summary { grid-template-columns:1fr; gap:6px; padding:0 10px 10px; }
+ html body .project-composition-title { margin:0 -10px; }
+ html body .project-composition-open { justify-self:start; }
+}
+
 `;
 
 export const DESIGN_THEME_HTML = `${FONTS}<style id="rolanpro-design-theme">${DESIGN_THEME_CSS}</style>`;

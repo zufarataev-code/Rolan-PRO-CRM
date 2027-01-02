@@ -5741,11 +5741,12 @@ function projectReferenceDocs(o, proposal, invoices, windows) {
     ['Заказ-наряд',quantity ? `${quantity} ${projectWindowsWord(quantity)}` : 'Размеров нет','#22c55e',`openWorkOrder('${o.id}')`,true],
     ['ТЗ-лист','Рабочий документ','#22c55e',`printTechnicalSheet('${o.id}')`,true],
     ['Размеры',quantity ? `${quantity} ${projectWindowsWord(quantity)} · открыть` : 'Размеры не внесены','#ffb52e',`openProjectSizes('${o.id}')`,quantity>0],
+    ['Скачать размеры',quantity ? 'Экспорт замеров' : 'Размеры не внесены','#ffb52e',`downloadProjectSizes('${o.id}')`,quantity>0],
     ['Задание подрядчику','Отдельное задание','#a855f7',`openContractorJob('${o.id}')`,typeof openContractorJob === 'function'],
     ['Акт',o.actSignature ? 'Подписан клиентом' : 'После монтажа','#94a3b8',`openSignedActDocument('${o.id}')`,Boolean(o.actSignature)],
   ];
   const rendered = entries.map(([title, hint, hue, action, enabled])=>`<button type="button" class="project-ref-doc" style="--ref-doc:${hue}" ${enabled ? `onclick="${action}"` : 'disabled'}><span class="project-ref-doc-icon" aria-hidden="true">▤</span><span><b>${academyEsc(title)}</b><small>${academyEsc(hint)}</small></span></button>`);
-  const html = projectReferenceDocGroups(rendered,[['Клиенту',3],['Команде',4],['После монтажа',1]]);
+  const html = projectReferenceDocGroups(rendered,[['Клиенту',3],['Команде',5],['После монтажа',1]]);
   return {html,count:entries.filter(entry=>entry[4]).length};
 }
 function projectReferenceFeedHtml(o,c,u,ctx,{lines,windows,proposal,invoices,totalView,showServices}) {
@@ -5762,9 +5763,23 @@ function projectReferenceFeedHtml(o,c,u,ctx,{lines,windows,proposal,invoices,tot
     : tab === 'notes' ? (typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : '')
     : tab === 'calls' ? (typeof projectTouchTrackerHtml === 'function' ? projectTouchTrackerHtml(o,c,u,money,{showPulse:false}) : '')
     : `<div class="project-ref-history-files">${projectFeedBtn('Фото и файлы', "projectCardOpenWorkspace('history')")}</div>${projectFeedHistoryHtml(o,u)}${projectReferenceLinkedTasksHtml(o,u)}`;
-  const serviceSection = showServices ? `<div class="project-feed-services project-ref-ledger" data-project-feed="services">
-    <div class="project-feed-head project-ref-band" style="--ref-band:#22c55e"><h3>Состав проекта</h3>${projectSizesBarHtml(o,windows)}${money ? totalView.noteHtml : ''}</div>
-    ${renderProjectCardServices(o,{money,economics:ctx.canSeeInternalEconomics,manage:canManage,referenceCompact:true})}</div>` : projectSizesBarHtml(o,windows);
+  // The overview shows a small navigation card, not the full measurement/services
+  // editor. The original controls remain available in the expanded details.
+  // Download actions live under the project's Documents tab only.
+  const paneCount = windows.reduce((count, entry) => count + (typeof windowQtyOf === 'function' ? windowQtyOf(entry.win || entry) : (Number((entry.win || entry).qty) || 1)), 0);
+  const serviceCount = lines.length;
+  const projectArea = typeof orderActualAreaSqft === 'function' ? Number(orderActualAreaSqft(o)) || 0 : 0;
+  const serviceSection = showServices ? `<div class="project-feed-services project-ref-ledger project-composition-card" data-project-feed="services">
+    <details class="project-composition-disclosure">
+      <summary class="project-composition-summary" aria-label="Открыть состав проекта и редактирование услуг">
+        <span class="project-ref-band project-composition-title" style="--ref-band:#22c55e"><b>Состав проекта</b></span>
+        <span class="project-composition-facts"><b>${serviceCount} ${serviceCount === 1 ? 'услуга' : 'услуг'}</b><span>${paneCount} ${projectWindowsWord(paneCount)}</span><span>${projectArea.toFixed(2)} sqft</span>${money ? `<strong>${fmtMoneyCents(totalView.amount)}</strong>` : ''}</span>
+        <span class="project-composition-open">Открыть состав <span aria-hidden="true">▾</span></span>
+      </summary>
+      <div class="project-composition-detail">${money ? totalView.noteHtml : ''}${renderProjectCardServices(o,{money,economics:ctx.canSeeInternalEconomics,manage:canManage,referenceCompact:true})}</div>
+    </details>
+  </div>` : '';
+
   return `<div class="project-feed project-ref-feed">
     <div class="project-ref-ledger-col">
       ${serviceSection}
