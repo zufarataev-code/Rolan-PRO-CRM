@@ -450,6 +450,7 @@ export function createFieldWorkspace(
       const safe = redactFinancialData(clone(order)) as JsonObject;
       // Historical source appointments are an office-only review, never field assignments.
       delete safe.tintwizAppointmentHistory;
+      delete safe.historicalWorkVisits;
       // The installer sees their own extra payment. Other people's amounts stay hidden,
       // and a field save cannot change these rows.
       if (roles.includes(ROLE_CODES.INSTALLER)) {
