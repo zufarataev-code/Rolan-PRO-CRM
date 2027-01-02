@@ -9,7 +9,7 @@ import { verifyStripeCharge, type VerifiedStripeReceipt } from "./crm-historical
 
 type Row = Record<string, unknown>;
 type Input = { actorUserId: string; scope: string[] | null; source: string; roles: readonly string[] };
-type VerifiedDeposit = VerifiedStripeReceipt & { payerEmails: string[] };
+type VerifiedDeposit = VerifiedStripeReceipt & { payerEmails: string[]; checkoutProposalId?: string };
 const rows = (x: unknown): Row[] => Array.isArray(x) ? x.filter((v): v is Row => !!v && typeof v === "object" && !Array.isArray(v)) : [];
 const isRow = (x: unknown): x is Row => !!x && typeof x === "object" && !Array.isArray(x);
 const obj = (x: unknown): Row => isRow(x) ? x : {};
@@ -41,12 +41,51 @@ export function verifyStripeDepositCharge(charge: Row): VerifiedDeposit | null {
   return { ...verified, payerEmails };
 }
 
+/** A provider Checkout session is independently retrieved via the captured PaymentIntent.
+ * Its paid line item must identify the exact external proposal and exact captured gross.
+ * This is never inferred from a customer name, description supplied by the caller, or a 50% amount. */
+export function verifyCheckoutDepositProposal(intent:Row, session:Row, receipt:VerifiedDeposit):string|null {
+  const reference=txt(obj(intent.payment_details).order_reference), items=obj(session.line_items), lines=rows(items.data);
+  if(intent.id!==receipt.intent || intent.livemode!==true || intent.status!=="succeeded" || intent.currency!=="usd" ||
+     intent.amount_received!==receipt.amount || !/^cs_live_[A-Za-z0-9]+$/.test(reference) || session.id!==reference ||
+     session.livemode!==true || session.mode!=="payment" || session.status!=="complete" || session.payment_status!=="paid" ||
+     session.payment_intent!==receipt.intent || session.currency!=="usd" || session.amount_total!==receipt.amount ||
+     items.has_more!==false || !Array.isArray(items.data) || items.data.length!==1 || lines.length!==1 ||
+     lines[0].currency!=="usd" || lines[0].quantity!==1 || lines[0].amount_total!==receipt.amount) return null;
+  return /^Rolan PRO - Deposit for Proposal (\d{4,20})$/.exec(txt(lines[0].description))?.[1]??null;
+}
+const normalizedPhone=(v:unknown)=>{const p=txt(v).replace(/\D/g,"");return p.length===11&&p[0]==="1"?p.slice(1):p;};
+const normalizedSite=(v:unknown)=>txt(v).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+
+/** Explicit owner review of an original archived contact row, solely for an already-paid
+ * single deposit. Provider-to-proposal plus exact canonical phone/site and one matching
+ * aggregate are required. A real nonmatching client email is NEVER overridden. */
+function reviewedArchiveBinding(args:Row, first:VerifiedDeposit, found:Row, client:Row, all:Row[], clients:Row[], proposal:string) {
+  if(args.review_archived_source!==true)return null;
+  const payer=email(args.source_payer_email),contactCode=txt(args.source_contact_code),archiveRef=txt(args.source_archive_ref),
+    phone=normalizedPhone(args.source_contact_phone),site=normalizedSite(args.source_site_address),clientEmail=email(client.email);
+  if((clientEmail!==""&&clientEmail!=="no@no.com") || args.source_contact_email_absent!==true ||
+     !/^\d{4,20}$/.test(contactCode) || !/^[A-Za-z0-9:_-]{10,160}$/.test(archiveRef) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payer) ||
+     first.checkoutProposalId!==proposal || first.payerEmails.length!==1 || first.payerEmails[0]!==payer ||
+     !/^\d{10}$/.test(phone) || phone!==normalizedPhone(client.phone) || !site || site!==normalizedSite(found.address)) return null;
+  // Other projects of the same contact are allowed, but an already-paid competing card with
+  // the same amount or provider/source identity must be resolved before any write.
+  for(const other of all.filter(o=>o!==found)) {
+    const otherClient=clients.find(c=>txt(c.id)===txt(other.clientId));
+    const same=txt(other.clientId)===txt(found.clientId)||phone===normalizedPhone(otherClient?.phone)||site===normalizedSite(other.address);
+    if(same&&(usd(other.paid)===first.amount||rows(other.payments).some(p=>usd(p.amount)===first.amount&&txt(p.date).slice(0,10)===laDate(Date.parse(first.capturedAt))))) return null;
+  }
+  return {kind:"owner_reviewed_archive_and_provider_checkout",archiveRef,sourceContactCode:contactCode,providerCheckoutProposalId:proposal,
+    contactSiteFingerprint:fingerprint("archived_contact_site",{phone,site}),payerEmailFingerprint:fingerprint("provider_payer_email",{payer})};
+}
+
 /** First external deposit only. Accepted source proposal is an owner-reviewed historical fact,
  * never a signature or approval of the unrelated canonical CRM draft. The actual payment is
  * recorded on the existing order; operational fields (including depositReceived, kpOnline,
  * status, schedules and procurement) are intentionally untouched. */
 export function planHistoricalStripeDeposit(payload: Row, revision: number, args: Row, input: Input, source: VerifiedDeposit, now = new Date(), settlement?: VerifiedDeposit): HistoricalDepositPlan {
   if (args.reconcile_existing === true) return planExistingHistoricalPaid(payload, revision, args, input, source, settlement, now);
+  if(args.review_archived_source===true)return fail("archive_source_review_required","This archive review cannot add a previously unrecorded payment.");
   if (!isOwner(input)) return fail("forbidden", "Only an owner-issued connector can reconcile a historical deposit.");
   const mode = txt(args.mode), project = txt(args.project), external = txt(args.tintwiz_project_id),
     share = txt(args.tintwiz_share_id), proposal = txt(args.tintwiz_proposal_id), when = txt(args.source_paid_at),
@@ -177,13 +216,15 @@ export function planExistingHistoricalPaid(payload: Row, revision: number, args:
     return fail("source_mismatch","Existing source identity conflicts.");
   // An imported record lacking email requires exact stored TintWiz identity AND explicit
   // source payer email, verified against every provider receipt. Never rewrite the contact.
-  const targetEmail=clientEmail||(ids.includes(external)&&confirmedEmail);
+  const archiveBinding=!settlement?reviewedArchiveBinding(args,first,found,client[0],all,clients,proposal):null;
+  if(args.review_archived_source===true&&!archiveBinding)return fail("archive_source_review_required","Require explicit archived source contact, exact phone and site, independently verified paid Checkout proposal, and no competing paid card. Real contact emails cannot be overridden.");
+  const targetEmail=archiveBinding?confirmedEmail:clientEmail||(ids.includes(external)&&confirmedEmail);
   if(!targetEmail||!receipts.every(r=>r.payerEmails.length&&r.payerEmails.every(e=>e===targetEmail))||(confirmedEmail&&confirmedEmail!==targetEmail))
     return fail("payer_mismatch","Verify payer against existing client or exact imported source identity and reviewed source email.");
-  if(all.some(o=>o!==found&&(sourceIdentities(o).some(v=>v===external||v===share)||proposalMatches(o,proposal)||rows(o.payments).some(p=>refMatches(p,refs))||refMatches(obj(o.stripe),refs)||refMatches(obj(o.kpOnline),refs)||refMatches(evidenceOf(o),refs)||rows(evidenceOf(o).verifiedReceipts).some(p=>refMatches(p,refs)))))
+  if(all.some(o=>o!==found&&(sourceIdentities(o).some(v=>v===external||v===share)||proposalMatches(o,proposal)||rows(o.payments).some(p=>refMatches(p,refs)||txt(p.tintwizProposalId)===proposal)||refMatches(obj(o.stripe),refs)||refMatches(obj(o.kpOnline),refs)||refMatches(evidenceOf(o),refs)||rows(evidenceOf(o).verifiedReceipts).some(p=>refMatches(p,refs)))))
     return fail("source_project_collision","Another project already contains the source identity or provider receipt.");
   const prior=rows(found.payments), previous=evidenceOf(found);
-  const fields={project,external,share,proposal,invoice,expected,total,receipts,when,secondWhen,targetEmail};
+  const fields={project,external,share,proposal,invoice,expected,total,receipts,when,secondWhen,targetEmail,...(archiveBinding?{archiveBinding}:{})};
   const projectFingerprint=fingerprint("existing_paid_fields",fields);
   if(previous.existingPaidReconciled===true&&previous.reconciliationFingerprint===projectFingerprint&&prior.length===receipts.length&&prior.every(p=>receipts.some(r=>p.providerChargeId===r.charge&&usd(p.amount)===r.amount))&&usd(found.paid)===expected)
     return {ok:true,changed:false,duplicate:true,project_id:project,payment:prior[0],payments:prior,external_evidence:previous,warnings:[]};
@@ -199,7 +240,7 @@ export function planExistingHistoricalPaid(payload: Row, revision: number, args:
   const owner=teamOf(payload).find(p=>p.role==="owner");if(!owner)return fail("owner_not_found","No active owner.");
   const review_token=fingerprint("existing_paid_review",{revision,fields,priorPaid:found.paid,paidAt:found.paidAt,depositReceivedAt:found.depositReceivedAt,actor:input.actorUserId,source:input.source});
   const payments=receipts.map((r,i):Row=>({id:"pay_agent_"+fingerprint("historical_stripe_charge",{charge:r.charge}).slice(0,30),kind:i?"final":"deposit",amount:r.amount/100,date:laDate(Date.parse(r.capturedAt)),method:"card",confirmed:true,note:i?"TintWiz historical final payment":"TintWiz historical deposit",accountId:"fin_unallocated",recordedBy:owner.id,recordedAt:now.toISOString(),confirmedBy:owner.id,confirmedAt:now.toISOString(),providerChargeId:r.charge,providerPaymentIntentId:r.intent,providerBalanceId:r.balance,providerCapturedAt:r.capturedAt,providerFee:r.fee/100,providerNet:r.net/100,tintwizProjectId:external,tintwizShareId:share,tintwizProposalId:proposal,...(invoice?{tintwizInvoiceId:invoice}:{})}));
-  const external_evidence:Row={source:"tintwiz",kind:"approved_external_proposal",status:"approved",existingPaidReconciled:true,reconciliationFingerprint:projectFingerprint,tintwizProjectId:external,tintwizShareId:share,tintwizProposalId:proposal,...(invoice?{tintwizInvoiceId:invoice}:{}),approvedTotal:total/100,depositAmount:first.amount/100,remainingAfterDeposit:(total-first.amount)/100,currency:"USD",sourcePaidAt:when,providerCapturedAt:first.capturedAt,providerChargeId:first.charge,providerPaymentIntentId:first.intent,providerBalanceId:first.balance,verifiedReceipts:payments.map(p=>({providerChargeId:p.providerChargeId,providerPaymentIntentId:p.providerPaymentIntentId,providerBalanceId:p.providerBalanceId,amount:p.amount,date:p.date})),reviewedBy:owner.id,reviewedAt:now.toISOString(),operationalHold:true};
+  const external_evidence:Row={source:"tintwiz",kind:"approved_external_proposal",status:"approved",existingPaidReconciled:true,reconciliationFingerprint:projectFingerprint,...(archiveBinding?{reviewedArchivedSource:archiveBinding}:{}),tintwizProjectId:external,tintwizShareId:share,tintwizProposalId:proposal,...(invoice?{tintwizInvoiceId:invoice}:{}),approvedTotal:total/100,depositAmount:first.amount/100,remainingAfterDeposit:(total-first.amount)/100,currency:"USD",sourcePaidAt:when,providerCapturedAt:first.capturedAt,providerChargeId:first.charge,providerPaymentIntentId:first.intent,providerBalanceId:first.balance,verifiedReceipts:payments.map(p=>({providerChargeId:p.providerChargeId,providerPaymentIntentId:p.providerPaymentIntentId,providerBalanceId:p.providerBalanceId,amount:p.amount,date:p.date})),reviewedBy:owner.id,reviewedAt:now.toISOString(),operationalHold:true};
   const warnings=["Existing paid total is unchanged. Historical receipt dates replace the aggregate date for reporting. Internal price, status, schedules, payroll and stock are untouched."];
   if(args.mode==="preview")return {ok:true,changed:false,project_id:project,payment:payments[0],payments,external_evidence,review_token,warnings};
   if(args.confirm!==true||txt(args.review_token)!==review_token)return fail("review_required","Fresh exact preview and explicit owner confirmation required.");
@@ -221,6 +262,21 @@ export async function reconcileCrmHistoricalStripeDeposit(args: Row, input: Inpu
     if (response.ok) source = verifyStripeDepositCharge(await response.json() as Row);
   } catch { return fail("stripe_unavailable","Cannot verify the Stripe charge."); }
   if (!source) return fail("unverified_receipt","Charge is not verified as fully captured, nonrefunded, undisputed live USD payment with payer email.");
+  if(args.review_archived_source===true) {
+    if(args.reconcile_existing!==true || txt(args.settlement_charge_id))return fail("archive_source_review_required","Archived source review is only available for an existing single paid deposit.");
+    try {
+      const headers={Authorization:"Bearer "+key};
+      const response=await fetch("https://api.stripe.com/v1/payment_intents/"+encodeURIComponent(source.intent),{method:"GET",headers,cache:"no-store"});
+      if(!response.ok)return fail("checkout_unverified","Cannot verify the payment intent.");
+      const intent=await response.json() as Row, ref=txt(obj(intent.payment_details).order_reference);
+      if(!/^cs_live_[A-Za-z0-9]+$/.test(ref))return fail("checkout_unverified","No exact live Checkout reference on this intent.");
+      const session=await fetch("https://api.stripe.com/v1/checkout/sessions/"+encodeURIComponent(ref)+"?expand%5B%5D=line_items",{method:"GET",headers,cache:"no-store"});
+      if(!session.ok)return fail("checkout_unverified","Cannot verify the paid Checkout session.");
+      const checkoutProposalId=verifyCheckoutDepositProposal(intent,await session.json() as Row,source);
+      if(!checkoutProposalId||checkoutProposalId!==txt(args.tintwiz_proposal_id))return fail("checkout_unverified","Paid Checkout does not identify the exact reviewed proposal and gross.");
+      source={...source,checkoutProposalId};
+    } catch {return fail("checkout_unverified","Cannot verify exact Checkout proposal.");}
+  }
   let settlement: VerifiedDeposit | undefined;
   if (args.reconcile_existing === true && txt(args.settlement_charge_id)) {
     const second=txt(args.settlement_charge_id);
