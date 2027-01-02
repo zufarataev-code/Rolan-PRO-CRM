@@ -25216,7 +25216,22 @@ function calendarEventDatesForOrder(o, type) {
     return [...direct, ...nested];
   }
   const info = orderEventInfo(type);
-  return info.field && o[info.field] ? [{ at: o[info.field], source: info.field }] : [];
+  const scheduled = info.field && o[info.field] ? [{ at: o[info.field], source: info.field }] : [];
+  return calendarHistoricalMeasurementDate(o,type,scheduled);
+}
+function calendarHistoricalMeasurementDate(o,type,scheduled) {
+  // The historical card's actual measurement date is a canonical project fact, not a
+  // second appointment. Keep an existing same-day timed appointment and never invent a time.
+  if(type==='measure' && o.quickEntryDraft!==true && !o.archivedAt) {
+    const day=String(o.historicalMeasurementDate||'');
+    const parsed=/^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(day+'T00:00:00Z') : null;
+    const dayKey=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+    if(parsed && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10)===day && day<=dayKey(new Date()) &&
+       !scheduled.some(e=>{const dt=calendarEventInstant(e.at);return dt&&dayKey(dt)===day;})) {
+      scheduled.push({at:day,source:'historicalMeasurementDate',historicalActual:true,note:'Фактический замер · время не указано'});
+    }
+  }
+  return scheduled;
 }
 function calendarEventInstant(value) {
   const text = String(value || '').trim();
@@ -25267,7 +25282,8 @@ function calendarEventsForOrder(o, type) {
     o,
     kind: type,
     dt: calendarEventInstant(x.at),
-    info,
+    info: x.historicalActual ? {...info,title:'Замер · факт'} : info,
+    historicalActual: x.historicalActual === true,
     note: x.note || '',
   })).filter(ev => ev.dt);
 }
@@ -55698,7 +55714,7 @@ function renderCalendarEventCard(ev, opts = {}) {
     <button class="calendar-event-card ${compact ? 'compact' : ''}" style="${calendarEventStyle(ev)}" onclick="${calendarOpenAction(o)}" title="${academyEsc(ev.info.title)} · ${academyEsc(o.number)}">
       <div class="calendar-event-top">
         <span class="calendar-event-kind">${ev.info.icon} ${academyEsc(ev.info.short)}</span>
-        <span class="calendar-event-time">${ev.kind === 'measure' && typeof measureWindow === 'function' && measureWindow(o) && !measureWindow(o).exact ? measureWindowTimeText(o) : calendarTimeLabel(ev.dt)}</span>
+        <span class="calendar-event-time">${ev.historicalActual ? '—' : ev.kind === 'measure' && typeof measureWindow === 'function' && measureWindow(o) && !measureWindow(o).exact ? measureWindowTimeText(o) : calendarTimeLabel(ev.dt)}</span>
       </div>
       <div class="calendar-event-title">${academyEsc(o.number)} · ${academyEsc(c?.name || 'Без клиента')}</div>
       ${ev.service && typeof installWorkKindMeta === 'function' ? `<div class="calendar-service-stripe" style="--work-color:${installWorkKindMeta(ev.service.kind).color}">${academyEsc(ev.service.name)}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}</div>` : ''}
@@ -55787,7 +55803,7 @@ function renderDispatchEvent(layout) {
   const width = 100 / layout.laneCount;
   const left = width * layout.lane;
   const address = orderAddress(o, c) || 'Адрес не указан';
-  return `<button class="dispatch-event" style="--event-color:${pal.color};top:${top}px;height:${height}px;left:calc(${left}% + 2px);width:calc(${width}% - 4px)" onclick="${calendarOpenAction(o)}" title="${academyEsc(ev.info.title)} · ${academyEsc(c?.name || '')} · ${academyEsc(address)}"><div class="dispatch-event-time">${calendarTimeLabel(ev.dt)} · ${academyEsc(ev.info.short)}</div><div class="dispatch-event-title">${academyEsc(calendarEventPeople(ev))} · ${academyEsc(c?.name || 'Без клиента')}</div><div class="dispatch-event-meta">${academyEsc(address)}</div></button>`;
+  return `<button class="dispatch-event" style="--event-color:${pal.color};top:${top}px;height:${height}px;left:calc(${left}% + 2px);width:calc(${width}% - 4px)" onclick="${calendarOpenAction(o)}" title="${academyEsc(ev.info.title)} · ${academyEsc(c?.name || '')} · ${academyEsc(address)}"><div class="dispatch-event-time">${ev.historicalActual ? '—' : calendarTimeLabel(ev.dt)} · ${academyEsc(ev.info.short)}</div><div class="dispatch-event-title">${academyEsc(calendarEventPeople(ev))} · ${academyEsc(c?.name || 'Без клиента')}</div><div class="dispatch-event-meta">${academyEsc(address)}</div></button>`;
 }
 function renderDispatchWeek(anchor) {
   const range = calendarRangeForMode(anchor, 'week');

@@ -163,3 +163,19 @@ test("a quiet background save does not leave «Объединяем измене
   assert.match(legacy, /if \(announceSave\) cloudStatus\('Сохранено', 'green'\);\n\s*else cloudStatusClear\(\);/);
   assert.match(legacy, /function cloudStatusClear\(\)/);
 });
+
+test("historical measurement already stored on project appears on all authorized calendars once, without fabricated time",()=>{
+  const {data,mine,other}=week();
+  Object.assign(mine,{status:"completed",measurementAt:null,historicalMeasurementDate:"2026-11-02"});
+  Object.assign(other,{status:"completed",measurementAt:null,historicalMeasurementDate:"2026-11-03"});
+  const query={model:"calendar" as const,from:"2026-11-02",to:"2026-11-08"};
+  for(const [role,id,count] of [["owner","u_o1",2],["manager","u_m1",1],["measurer","u_z1",1],["installer","u_i1",0]] as const){
+    const cal=runCrmEngine<CrmCalendar>(data,{legacyUserIds:[id],role,timeZone:"UTC"},query,script);
+    const events=cal.events.filter(e=>e.kind==="measure"&&[mine.id,other.id].includes(e.projectId));
+    assert.equal(events.length,count,role);
+    if(count>0){const ev=events.find(e=>e.projectId===mine.id)!;assert.equal(ev.day,"2026-11-02");assert.equal(ev.time,"—");}
+  }
+  mine.measurementAt="2026-11-02T16:00:00.000Z";
+  const timed=runCrmEngine<CrmCalendar>(data,{legacyUserIds:["u_o1"],role:"owner",timeZone:"UTC"},query,script).events.filter(e=>e.kind==="measure"&&e.projectId===mine.id);
+  assert.equal(timed.length,1);assert.notEqual(timed[0].time,"—");
+});
