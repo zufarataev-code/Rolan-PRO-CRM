@@ -47,6 +47,39 @@ const COLD_COMPANY = {
 
 export const MCP_TOOLS: McpTool[] = [
   {
+    name: "list_crm_project_files", action: "list_crm_project_files", write: false,
+    description: "List existing project files and their stable IDs, rooms, categories, SHA-256 and size. Owner agent only. No file bytes or client message.",
+    inputSchema: { type: "object", properties: { project: { type: "string", description: "Exact existing CRM project ID or R-number." }, include_removed: { type:"boolean", description:"Include reversible removed file records for restoration." } }, required: ["project"] },
+  },
+  {
+    name: "edit_crm_project_file", action: "edit_crm_project_file", write: true, repeatable: true,
+    description: "Owner's agent: rename or move one exact existing file, remove it from the project's active gallery, or restore it. First preview; apply only with owner's confirmation and exact reviewed token. Removal is reversible: original bytes remain in private CRM storage. No other data changes.",
+    inputSchema: { type: "object", properties: {
+      project: { type: "string" }, file_id: { type: "string" },
+      operation: { type: "string", enum: ["update", "remove", "restore"] },
+      mode: { type: "string", enum: ["preview", "apply"] },
+      file_name: { type: "string" }, room_id: { type: "string" }, window_id: { type: "string" },
+      category: { type: "string", enum: ["measurement", "before", "during", "after"] },
+      confirm: { type: "boolean" }, review_token: { type: "string" }, idempotency_key: { type: "string" },
+    }, required: ["project", "file_id", "operation", "mode"] },
+  },
+  {
+    name: "upload_crm_project_file", action: "upload_crm_project_file", write: true, repeatable: true,
+    description: "Attach an ORIGINAL photo, video or PDF directly to the owner's existing CRM project. From an authorized file, compute exact SHA-256 and byte count, split original bytes into 256 KiB (262144-byte) chunks; send each base64 chunk with the same metadata and its zero-based index. Up to 20 MiB total. Final response complete=true only after storage and canonical project readback. Same hash in one project is not duplicated; no prices, dates, measurements or client messages change. No browser or user's computer is required.",
+    inputSchema: { type: "object", properties: {
+      project: { type: "string", description: "Exact existing project ID or R-number" },
+      file_name: { type: "string" }, content_type: { type: "string" },
+      size_bytes: { type: "integer", minimum: 1, maximum: 20971520 },
+      sha256: { type: "string", description: "Lowercase SHA-256 of whole original, not the part." },
+      chunk_index: { type: "integer", minimum: 0, maximum: 79 },
+      file_base64: { type: "string", description: "Base64 of this 256 KiB raw byte chunk. Final chunk may be shorter." },
+      category: { type: "string", enum: ["measurement", "before", "during", "after"] },
+      room_id: { type: "string", description: "Optional exact existing project room id." },
+      window_id: { type: "string", description: "Optional exact existing window ID in this room." },
+      idempotency_key: { type: "string" },
+    }, required: ["project", "file_name", "content_type", "size_bytes", "sha256", "chunk_index", "file_base64"] },
+  },
+  {
     name: "find_crm_projects",
     action: "find_crm_projects",
     write: false,

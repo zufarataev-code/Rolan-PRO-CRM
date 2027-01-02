@@ -2559,7 +2559,7 @@
   [data-history-overview] .project-ref-ledger .project-sizes-bar button { min-height:28px; }
   .project-ref-history-files { display:flex; justify-content:flex-end; margin-bottom:8px; }
 
-  .project-ref-tabbar { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border-bottom:1px solid var(--ref-line); gap:6px; margin-bottom:10px; }
+  .project-ref-tabbar { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); border-bottom:1px solid var(--ref-line); gap:6px; margin-bottom:10px; }
   .project-ref-tabbar > button { min-width:0; display:flex; align-items:center; justify-content:center; gap:5px; padding:7px 3px 12px; font-size:.9rem; font-weight:750; color:var(--ref-muted); border-bottom:3px solid transparent; cursor:pointer; background:none; }
   .project-ref-tabbar > button.active { border-color:#087a58; color:var(--ref-ink); }
   .project-ref-tabbar > button span { padding:2px 5px; background:var(--ref-soft); border-radius:4px; font-size:.71rem; color:var(--ref-muted); }
@@ -10548,6 +10548,7 @@ const I18N = {
     photosAttach: 'Прикрепить фото',
     photosNone: 'Фото пока не загружены',
     photoBefore: 'До монтажа',
+    photoDuring: 'Во время монтажа',
     photoAfter: 'После монтажа',
     photoMeasurement: 'С замера',
     photoSize: 'Фото сжимаются автоматически',
@@ -10982,6 +10983,7 @@ const I18N = {
     photosAttach: 'Attach photo',
     photosNone: 'No photos yet',
     photoBefore: 'Before installation',
+    photoDuring: 'During installation',
     photoAfter: 'After installation',
     photoMeasurement: 'Measurement',
     photoSize: 'Photos are resized automatically',
@@ -40813,12 +40815,12 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
 
   const photosBody = `
     <div class="order-clean-mini-grid">
-      ${renderOrderCleanMini('Фото', String((o.photos || []).length))}
+      ${renderOrderCleanMini('Файлы', String((o.photos || []).length))}
       ${renderOrderCleanMini('История', String((visibleTimeline || []).length))}
       ${renderOrderCleanMini('Рекламации', String((o.complaints || []).length || 0))}
     </div>
+    ${projectReferenceFilesHtml(o,u)}
     <div class="order-clean-actions mt-3">
-      ${renderOrderActionCard({ icon: '📷', title: 'Добавить фото', sub: 'до / после / замер', onclick: `addOrderPhoto('${o.id}')`, disabled: !(canManage || canMeasure || (u.role==='installer' && (o.installerIds||[]).includes(u.id))) })}
       ${renderOrderActionCard({ icon: '💬', title: 'Комментарий', sub: 'в историю заказа', onclick: `openOrderCommentModal('${o.id}')` })}
     </div>
     ${recentTimeline.length ? `<div class="mt-3">${renderOrderCleanRows(recentTimeline.map(ev => [T(ev.key), `${fmtDateTime(ev.at)}${ev.note ? ' · ' + academyEsc(ev.note).slice(0, 60) : ''}`]))}</div>` : `<div class="order-clean-note mt-3">История пока пустая.</div>`}`;
@@ -40855,7 +40857,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
         ${renderOrderWorkspaceTile({ orderId: o.id, key: 'schedule', icon: '📅', title: isInstaller ? 'Задача и выезд' : 'Календарь и команда', summary: events.length ? `${events.length} события` : 'События не назначены', badge: isInstaller ? T(o.status) : (installers.length ? `${installers.length}` : 'команда'), body: scheduleBody, color: '#0891b2', soft: '#ecfeff' })}
         ${isInstaller ? '' : renderOrderWorkspaceTile({ orderId: o.id, key: 'payment', icon: '💵', title: 'Оплата', summary: canSeeMoney ? (orderDebt(o) > 0 ? `Долг ${fmtMoney(orderDebt(o))}` : orderNoDebtText(o, 'Оплачено полностью')) : 'Скрыто по роли', badge: canSeeMoney ? (canSeeInternalEconomics ? `${(orderMarginPct(o)*100).toFixed(0)}%` : (orderDebt(o) > 0 ? 'долг' : orderClientOwes(o) ? 'оплачено' : 'нет долга')) : 'скрыто', body: financeBody, color: '#059669', soft: '#ecfdf5' })}
         ${isInstaller ? '' : renderOrderWorkspaceTile({ orderId: o.id, key: 'route', icon: '🧭', title: 'Маршрут заказа', summary: `Лид: ${orderLeadIntentLabel(o)} · проект: ${orderServiceSummaryLabel(o)}`, badge: `${orderMeasureScopes(o).length} услуг`, body: routeBody, color: '#4f46e5', soft: '#eef2ff' })}
-        ${renderOrderWorkspaceTile({ orderId: o.id, key: 'history', icon: '🗂', title: 'Файлы и история', summary: `${(o.photos||[]).length} фото · ${(visibleTimeline||[]).length} событий`, badge: 'журнал', body: photosBody, color: '#475569', soft: '#f8fafc' })}
+        ${renderOrderWorkspaceTile({ orderId: o.id, key: 'history', icon: '🗂', title: 'Файлы и история', summary: `${(o.photos||[]).length} файлов · ${(visibleTimeline||[]).length} событий`, badge: 'журнал', body: photosBody, color: '#475569', soft: '#f8fafc' })}
       </div>
     </div>`;
 }
@@ -47884,7 +47886,7 @@ async function crmUploadMedia(file, scope) {
     url: json.data.view_url,
     size: file.size,
     mime: type,
-    kind: type.startsWith('video/') ? 'video' : 'image',
+    kind: type === 'application/pdf' ? 'document' : type.startsWith('video/') ? 'video' : 'image',
     dataUrl: thumb || json.data.view_url,
   };
 }
@@ -47984,29 +47986,32 @@ function addWindowMeasurementPhoto(oid, roomId, windowId, camera = false) {
   };
   inp.click();
 }
-function addOrderPhoto(oid) {
-  if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return; // Owner, 2026-11-22: closed project needs the owner's approval.
-  const cat = state.photoCategory || 'measurement';
+function addOrderPhoto(oid, category, selectedRoomId) {
+  if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return;
+  const cat = category || state.photoCategory || 'measurement';
+  const roomId = selectedRoomId === undefined ? state.photoRoomId || '' : selectedRoomId;
+  const uploadedBy = state.currentUserId;
   const inp = document.createElement('input');
-  inp.type = 'file'; inp.accept = 'image/*,video/*'; inp.multiple = true;
+  inp.type = 'file'; inp.accept = 'image/*,video/*,application/pdf'; inp.multiple = true;
   inp.onchange = async () => {
-    const o = getOrder(oid);
-    if (!o) return;
-    o.photos = o.photos || [];
+    if (!getOrder(oid)) return;
+    let added = [];
     if (await crmStorageReady()) {
-      const added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
-        id: uid(), name: file.name, category: cat, roomId: state.photoRoomId || '', ...media,
-        uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
+      added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
+        id: uid(), name: file.name, category: cat, roomId, ...media,
+        uploadedAt: new Date().toISOString(), uploadedBy,
       }));
-      o.photos.push(...added);
-      save(); render();
-      return;
+    } else {
+      added = await crmPhotoEntriesWithoutStorage(inp.files, (f, dataUrl) => ({
+        id: uid(), name: f.name, category: cat, roomId, dataUrl,
+        uploadedAt: new Date().toISOString(), uploadedBy,
+      }));
     }
-    o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (f, dataUrl) => ({
-      id: uid(), name: f.name, category: cat, roomId: state.photoRoomId || '',
-      dataUrl, uploadedAt: new Date().toISOString(),
-      uploadedBy: state.currentUserId,
-    })));
+    // A background workspace refresh may replace the order while the file uploads.
+    // Append only to the current canonical order after all async work has completed.
+    const live = getOrder(oid);
+    if (!live || !added.length) return;
+    live.photos = [...(live.photos || []), ...added.filter(p => !(live.photos || []).some(old => old.id === p.id))];
     save(); render();
   };
   inp.click();
@@ -48015,6 +48020,9 @@ function setPhotoCategory(cat) { state.photoCategory = cat; }
 function deleteOrderPhoto(oid, pid) {
   if (!confirm(T('deletePhoto'))) return;
   const o = getOrder(oid);
+  const removed = (o?.photos || []).find(p => p.id === pid);
+  if (!removed) return;
+  o.removedProjectFiles = [...(o.removedProjectFiles || []), {...removed, removedAt: new Date().toISOString(), removedBy: state.currentUserId}];
   o.photos = (o.photos || []).filter(p => p.id !== pid);
   save(); render();
 }
@@ -48025,17 +48033,17 @@ function openPhotoLightbox(oid, pid) {
   state.modal = `
     <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
       <div class="modal-content workspace-modal p-2" style="max-width: 90vw;">
-        ${p.url && p.kind === 'video'
+        ${p.kind === 'document' || p.mime === 'application/pdf' ? `<div class="p-4"><a class="btn-primary" target="_blank" rel="noopener noreferrer" href="${academyEsc(/^\/api\/v1\/files\/view\?key=/.test(String(p.url||'')) ? p.url : '#')}">Открыть PDF ↗</a></div>` : p.url && p.kind === 'video'
           ? `<video src="${p.url}" controls playsinline style="max-height: 80vh; max-width: 100%; display: block; margin: auto;"></video>`
           : `<img src="${p.url || p.dataUrl}" style="max-height: 80vh; max-width: 100%; object-fit: contain; display: block; margin: auto;">`}
         <div class="p-3 flex items-center justify-between">
           <div class="text-sm">
-            <div class="font-medium">${p.name}</div>
+            <div class="font-medium">${academyEsc(p.name)}</div>
             <div class="text-xs text-gray-500">${T('photo' + p.category.charAt(0).toUpperCase() + p.category.slice(1))} • ${fmtDateTime(p.uploadedAt)}</div>
           </div>
           <div class="flex gap-2 flex-wrap">
-            <button class="btn-ghost text-sm" onclick="aiParsePhotoMeasurement('${oid}','${pid}')" style="background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);">✨ Распознать размеры</button>
-            <a class="btn-ghost text-sm" href="${p.url ? p.url + '&download=' + encodeURIComponent(p.name) : p.dataUrl}" download="${p.name}">⬇</a>
+            ${p.kind === 'video' || p.kind === 'document' || p.mime === 'application/pdf' ? '' : `<button class="btn-ghost text-sm" onclick="aiParsePhotoMeasurement('${oid}','${pid}')">✨ Распознать размеры</button>`}
+            <a class="btn-ghost text-sm" href="${p.url ? p.url + '&download=' + encodeURIComponent(p.name) : p.dataUrl}" download="${academyEsc(p.name)}">⬇</a>
             <button class="btn-ghost text-red-600 text-sm" onclick="closeModal(); deleteOrderPhoto('${oid}','${pid}');">${T('delete')}</button>
             <button class="btn-ghost text-sm" onclick="closeModal()">${T('close')}</button>
           </div>
