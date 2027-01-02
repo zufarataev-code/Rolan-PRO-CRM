@@ -1,3 +1,5 @@
+import { mayReadLedger, payrollEvidence, stockEvidence } from "@/lib/operations-agent/ledger-evidence";
+import { readWorkspace } from "@/lib/operations-agent/legacy-workspace";
 import { recordCrmHistoricalVisits, reconcileCrmTintWizAppointments } from "@/lib/operations-agent/crm-historical-visits";
 import {
   findExistingClientByIdentity,
@@ -698,6 +700,15 @@ async function executeRead(
       entity_id: stored.pbxCallId,
       items: [{ call_id: stored.pbxCallId, transcribed: ready, reviewed_at: stored.analyzedAt, transcript: stored.transcript, review: stored.analysis }],
     };
+  }
+
+  if (action === "get_crm_payroll_evidence" || action === "get_crm_stock_evidence") {
+    if (!mayReadLedger(actor.cold_scope, actor.roles)) return invalidResult(action, "Ledger evidence requires an owner-issued CRM connector.", "forbidden");
+    const workspace = await readWorkspace();
+    if (!workspace) return invalidResult(action, "CRM workspace is unavailable.", "not_found");
+    const evidence = action === "get_crm_payroll_evidence" ? payrollEvidence(workspace.payload, args) : stockEvidence(workspace.payload, args);
+    if (!evidence.ok) return invalidResult(action,evidence.message);
+    return { ok:true, action, summary:evidence.warning, total:evidence.total, items:evidence.items };
   }
 
   // The services the company works with (Owner, 2026-12-07). They cover the whole company, so a key

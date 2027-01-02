@@ -13,6 +13,8 @@ export const OPERATIONS_AGENT_READ_ACTIONS = [
   "list_calls",
   "list_client_messages",
   "bank_summary",
+  "get_crm_payroll_evidence",
+  "get_crm_stock_evidence",
   "get_call_review",
   "list_crm_team",
   "list_crm_tasks",

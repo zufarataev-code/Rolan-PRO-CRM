@@ -47,6 +47,16 @@ const COLD_COMPANY = {
 
 export const MCP_TOOLS: McpTool[] = [
   {
+    name:"get_crm_payroll_evidence",action:"get_crm_payroll_evidence",write:false,
+    description:"Owner-only read of one employee's stored payroll evidence by month: batches (and allocated work dates), week marks, bonuses, project payout mirrors, adjustments, and exact finance links. These are not an earned salary calculation or bank settlement. Do not sum mirrors with batches.",
+    inputSchema:{type:"object",properties:{user_id:{type:"string"},month:{type:"string",description:"YYYY-MM in Los Angeles"},kind:{type:"string",enum:["batches","week_marks","bonuses","project_payouts","project_adjustments","finance_links"]},...paging},required:["user_id","month","kind"]},
+  },
+  {
+    name:"get_crm_stock_evidence",action:"get_crm_stock_evidence",write:false,
+    description:"Owner-only read of book inventory rolls with original and remaining length, consumption logs, supply balances, movements or receipts. Filter by model, code, lot or exact project and Pacific month. Not an independent physical count; no stock movement.",
+    inputSchema:{type:"object",properties:{kind:{type:"string",enum:["rolls","supplies","movements","receipts"]},query:{type:"string"},month:{type:"string",description:"YYYY-MM"},project_id:{type:"string"},...paging},required:["kind"]},
+  },
+  {
     name: "find_crm_projects",
     action: "find_crm_projects",
     write: false,
