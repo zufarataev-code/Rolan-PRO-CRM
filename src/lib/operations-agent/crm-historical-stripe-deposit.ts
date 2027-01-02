@@ -28,7 +28,7 @@ const refMatches = (r: Row, refs: string[]) => [r.providerChargeId,r.providerPay
 const proposalMatches = (o: Row, id: string) => [evidenceOf(o).tintwizProposalId, obj(o._tintWizHistory).proposalId, obj(o.historyArchive).proposalId].map(txt).includes(id);
 const refsOf = (r: VerifiedDeposit) => [r.charge, r.intent, r.balance];
 const early = new Set(["new","consultation_scheduled","consultation_done","measurement_scheduled","measurement_done","proposal_sent"]);
-export type HistoricalDepositPlan = ReturnType<typeof fail> | { ok: true; changed: boolean; project_id: string; payment: Row; external_evidence: Row; review_token?: string; duplicate?: boolean; warnings: string[]; payload?: Row };
+export type HistoricalDepositPlan = ReturnType<typeof fail> | { ok: true; changed: boolean; project_id: string; payment: Row; payments?: Row[]; external_evidence: Row; review_token?: string; duplicate?: boolean; warnings: string[]; payload?: Row };
 
 /** Read-only Stripe verification, additionally requiring the actual fully captured gross and a
  * payer email. All supplied provider emails must match the active CRM customer; a receipt sent
@@ -45,7 +45,8 @@ export function verifyStripeDepositCharge(charge: Row): VerifiedDeposit | null {
  * never a signature or approval of the unrelated canonical CRM draft. The actual payment is
  * recorded on the existing order; operational fields (including depositReceived, kpOnline,
  * status, schedules and procurement) are intentionally untouched. */
-export function planHistoricalStripeDeposit(payload: Row, revision: number, args: Row, input: Input, source: VerifiedDeposit, now = new Date()): HistoricalDepositPlan {
+export function planHistoricalStripeDeposit(payload: Row, revision: number, args: Row, input: Input, source: VerifiedDeposit, now = new Date(), settlement?: VerifiedDeposit): HistoricalDepositPlan {
+  if (args.reconcile_existing === true) return planExistingHistoricalPaid(payload, revision, args, input, source, settlement, now);
   if (!isOwner(input)) return fail("forbidden", "Only an owner-issued connector can reconcile a historical deposit.");
   const mode = txt(args.mode), project = txt(args.project), external = txt(args.tintwiz_project_id),
     share = txt(args.tintwiz_share_id), proposal = txt(args.tintwiz_proposal_id), when = txt(args.source_paid_at),
@@ -145,6 +146,67 @@ export function planHistoricalStripeDeposit(payload: Row, revision: number, args
   return {ok:true,changed:true,project_id:id,payment,external_evidence,warnings,payload:next};
 }
 
+/** Convert an existing imported payment summary into verified dated receipts. The sum
+ * never increases and no money is collected, transferred, or posted to a new account.
+ * Work dates, approvals, payroll and stock are not changed by payment reconciliation. */
+export function planExistingHistoricalPaid(payload: Row, revision: number, args: Row, input: Input, first: VerifiedDeposit, settlement?: VerifiedDeposit, now = new Date()): HistoricalDepositPlan {
+  if (!isOwner(input)) return fail("forbidden", "Only an owner-issued connector can reconcile existing payment history.");
+  const project=txt(args.project), external=txt(args.tintwiz_project_id), share=txt(args.tintwiz_share_id), proposal=txt(args.tintwiz_proposal_id), invoice=txt(args.tintwiz_invoice_id);
+  const expected=usd(args.expected_existing_paid), total=usd(args.source_approved_total);
+  const receipts=[first,...(settlement?[settlement]:[])];
+  const when=txt(args.source_paid_at), secondWhen=txt(args.settlement_paid_at);
+  const matchesTime=(r:VerifiedDeposit,t:string)=>/(Z|[+-]\d{2}:\d{2})$/.test(t)&&Number.isFinite(Date.parse(t))&&Math.abs(Date.parse(t)-Date.parse(r.capturedAt))<=120000&&laDate(Date.parse(t))===laDate(Date.parse(r.capturedAt))&&Date.parse(r.capturedAt)<=now.getTime();
+  if (!["preview","apply"].includes(txt(args.mode)) || !project || ![external,share,proposal].every(v=>/^\d{4,20}$/.test(v)) ||
+      args.source_proposal_status!=="approved" || args.source_payment_kind!=="deposit" ||
+      !money(args.expected_existing_paid)||!money(args.source_approved_total)||!money(args.expected_amount)||first.charge!==txt(args.charge_id)||first.amount!==usd(args.expected_amount)||!matchesTime(first,when)||
+      !(total>first.amount)||expected!==receipts.reduce((sum,r)=>sum+r.amount,0)||expected>total||
+      (!!settlement !== !!txt(args.settlement_charge_id)) ||
+      (settlement && (!/^\d{4,20}$/.test(invoice)||!money(args.settlement_amount)||settlement.charge!==txt(args.settlement_charge_id)||settlement.amount!==usd(args.settlement_amount)||!matchesTime(settlement,secondWhen)||Date.parse(settlement.capturedAt)<=Date.parse(first.capturedAt)||expected!==total)) ||
+      (!settlement && (invoice||args.settlement_amount!=null||secondWhen)))
+    return fail("source_mismatch","Require exact source identities, actual first deposit and complete captured receipt evidence matching the existing aggregate.");
+  const refs=receipts.flatMap(refsOf);
+  if(new Set(refs).size!==refs.length)return fail("duplicate_receipt","Provider identities must be distinct.");
+  const active=rows(payload.orders),archived=rows(payload.archivedOrders),all=[...active,...archived];
+  if(!Array.isArray(payload.orders)||active.length!==payload.orders.length||(payload.archivedOrders!==undefined&&(!Array.isArray(payload.archivedOrders)||archived.length!==payload.archivedOrders.length))||all.some(o=>!validOrder(o))||new Set(all.map(o=>txt(o.id))).size!==all.length)return fail("invalid_workspace","Cannot safely check all project identities.");
+  const found=active.find(o=>txt(o.id)===project);
+  if(!found||active.filter(o=>txt(o.id)===project).length!==1||archived.some(o=>txt(o.id)===project))return fail("ambiguous_project","Select exact existing active project ID.");
+  const clients=rows(payload.clients),client=clients.filter(c=>txt(c.id)===txt(found.clientId));
+  if(!Array.isArray(payload.clients)||clients.length!==payload.clients.length||client.length!==1||client[0].active===false||client[0].archived===true)return fail("missing_client","Exact active CRM client required.");
+  const ids=sourceIdentities(found), clientEmail=email(client[0].email), confirmedEmail=email(args.source_payer_email);
+  if(ids.some(v=>v!==external&&v!==share)||[evidenceOf(found).tintwizProposalId,obj(found._tintWizHistory).proposalId,obj(found.historyArchive).proposalId].map(txt).filter(Boolean).some(v=>v!==proposal))
+    return fail("source_mismatch","Existing source identity conflicts.");
+  // An imported record lacking email requires exact stored TintWiz identity AND explicit
+  // source payer email, verified against every provider receipt. Never rewrite the contact.
+  const targetEmail=clientEmail||(ids.includes(external)&&confirmedEmail);
+  if(!targetEmail||!receipts.every(r=>r.payerEmails.length&&r.payerEmails.every(e=>e===targetEmail))||(confirmedEmail&&confirmedEmail!==targetEmail))
+    return fail("payer_mismatch","Verify payer against existing client or exact imported source identity and reviewed source email.");
+  if(all.some(o=>o!==found&&(sourceIdentities(o).some(v=>v===external||v===share)||proposalMatches(o,proposal)||rows(o.payments).some(p=>refMatches(p,refs))||refMatches(obj(o.stripe),refs)||refMatches(obj(o.kpOnline),refs)||refMatches(evidenceOf(o),refs)||rows(evidenceOf(o).verifiedReceipts).some(p=>refMatches(p,refs)))))
+    return fail("source_project_collision","Another project already contains the source identity or provider receipt.");
+  const prior=rows(found.payments), previous=evidenceOf(found);
+  const fields={project,external,share,proposal,invoice,expected,total,receipts,when,secondWhen,targetEmail};
+  const projectFingerprint=fingerprint("existing_paid_fields",fields);
+  if(previous.existingPaidReconciled===true&&previous.reconciliationFingerprint===projectFingerprint&&prior.length===receipts.length&&prior.every(p=>receipts.some(r=>p.providerChargeId===r.charge&&usd(p.amount)===r.amount))&&usd(found.paid)===expected)
+    return {ok:true,changed:false,duplicate:true,project_id:project,payment:prior[0],payments:prior,external_evidence:previous,warnings:[]};
+  if(found.quickEntryDraft===true||prior.length||Object.keys(previous).length||usd(found.paid)!==expected||found.paymentTerms==="after_completion"||found.depositWaivedAt||obj(found.stripe).paid===true||obj(found.kpOnline).depositStatus==="paid")
+    return fail("existing_payment_conflict","This action only reconciles an unchanged imported aggregate with no individual payment rows or conflicting checkout.");
+  const last=receipts[receipts.length-1];
+  if(!txt(found.paidAt)||!Number.isFinite(Date.parse(txt(found.paidAt)))||laDate(Date.parse(txt(found.paidAt)))!==laDate(Date.parse(last.capturedAt)))
+    return fail("existing_payment_conflict","Existing aggregate payment date does not match the final source receipt.");
+  const finance=obj(payload.finance),manual=rows(finance.transactions);
+  if(finance.transactions!==undefined&&(!Array.isArray(finance.transactions)||manual.length!==finance.transactions.length))return fail("invalid_workspace","Finance rows cannot be checked.");
+  if(manual.some(t=>refMatches(t,refs)||(t.type==="income"&&(txt(t.orderId)===project||(!txt(t.orderId)&&receipts.some(r=>usd(t.amount)===r.amount&&txt(t.date).slice(0,10)===laDate(Date.parse(r.capturedAt))))))))
+    return fail("possible_existing_operation","Existing finance operation may cover these receipts; reconcile the link first.");
+  const owner=teamOf(payload).find(p=>p.role==="owner");if(!owner)return fail("owner_not_found","No active owner.");
+  const review_token=fingerprint("existing_paid_review",{revision,fields,priorPaid:found.paid,paidAt:found.paidAt,depositReceivedAt:found.depositReceivedAt,actor:input.actorUserId,source:input.source});
+  const payments=receipts.map((r,i):Row=>({id:"pay_agent_"+fingerprint("historical_stripe_charge",{charge:r.charge}).slice(0,30),kind:i?"final":"deposit",amount:r.amount/100,date:laDate(Date.parse(r.capturedAt)),method:"card",confirmed:true,note:i?"TintWiz historical final payment":"TintWiz historical deposit",accountId:"fin_unallocated",recordedBy:owner.id,recordedAt:now.toISOString(),confirmedBy:owner.id,confirmedAt:now.toISOString(),providerChargeId:r.charge,providerPaymentIntentId:r.intent,providerBalanceId:r.balance,providerCapturedAt:r.capturedAt,providerFee:r.fee/100,providerNet:r.net/100,tintwizProjectId:external,tintwizShareId:share,tintwizProposalId:proposal,...(invoice?{tintwizInvoiceId:invoice}:{})}));
+  const external_evidence:Row={source:"tintwiz",kind:"approved_external_proposal",status:"approved",existingPaidReconciled:true,reconciliationFingerprint:projectFingerprint,tintwizProjectId:external,tintwizShareId:share,tintwizProposalId:proposal,...(invoice?{tintwizInvoiceId:invoice}:{}),approvedTotal:total/100,depositAmount:first.amount/100,remainingAfterDeposit:(total-first.amount)/100,currency:"USD",sourcePaidAt:when,providerCapturedAt:first.capturedAt,providerChargeId:first.charge,providerPaymentIntentId:first.intent,providerBalanceId:first.balance,verifiedReceipts:payments.map(p=>({providerChargeId:p.providerChargeId,providerPaymentIntentId:p.providerPaymentIntentId,providerBalanceId:p.providerBalanceId,amount:p.amount,date:p.date})),reviewedBy:owner.id,reviewedAt:now.toISOString(),operationalHold:true};
+  const warnings=["Existing paid total is unchanged. Historical receipt dates replace the aggregate date for reporting. Internal price, status, schedules, payroll and stock are untouched."];
+  if(args.mode==="preview")return {ok:true,changed:false,project_id:project,payment:payments[0],payments,external_evidence,review_token,warnings};
+  if(args.confirm!==true||txt(args.review_token)!==review_token)return fail("review_required","Fresh exact preview and explicit owner confirmation required.");
+  const order={...found,payments,paid:expected/100,depositReceivedAt:first.capturedAt,historicalExternalDepositEvidence:external_evidence,updatedAt:now.toISOString(),timeline:[...rows(found.timeline),{at:now.toISOString(),by:owner.id,key:"ai_gateway_historical_deposit",note:"Сверены даты исторических оплат Stripe без увеличения общей оплаты."}]};
+  return {ok:true,changed:true,project_id:project,payment:payments[0],payments,external_evidence,warnings,payload:{...payload,orders:active.map(o=>o===found?order:o)}};
+}
+
 /** The source charge is read using existing server credentials and checked against canonical
  * Deposit, bank and isolated archive identities before one serializable workspace write. */
 export async function reconcileCrmHistoricalStripeDeposit(args: Row, input: Input): Promise<HistoricalDepositPlan> {
@@ -159,7 +221,17 @@ export async function reconcileCrmHistoricalStripeDeposit(args: Row, input: Inpu
     if (response.ok) source = verifyStripeDepositCharge(await response.json() as Row);
   } catch { return fail("stripe_unavailable","Cannot verify the Stripe charge."); }
   if (!source) return fail("unverified_receipt","Charge is not verified as fully captured, nonrefunded, undisputed live USD payment with payer email.");
-  const references = refsOf(source);
+  let settlement: VerifiedDeposit | undefined;
+  if (args.reconcile_existing === true && txt(args.settlement_charge_id)) {
+    const second=txt(args.settlement_charge_id);
+    if(!/^ch_[A-Za-z0-9]{6,100}$/.test(second)) return fail("invalid_payload","Exact second Stripe charge required.");
+    try {
+      const response=await fetch("https://api.stripe.com/v1/charges/"+encodeURIComponent(second)+"?expand%5B%5D=balance_transaction",{method:"GET",headers:{Authorization:"Bearer "+key},cache:"no-store"});
+      if(response.ok) settlement=verifyStripeDepositCharge(await response.json() as Row)??undefined;
+    } catch { return fail("stripe_unavailable","Cannot verify second Stripe charge."); }
+    if(!settlement)return fail("unverified_receipt","Second payment not verified.");
+  }
+  const references = [...refsOf(source),...(settlement?refsOf(settlement):[])];
   return prisma.$transaction(async tx => {
     const deposit = await tx.deposit.findFirst({where:{OR:references.map(ref=>({payment_reference:{contains:ref}}))},select:{deposit_id:true}});
     if (deposit) return fail("existing_deposit","Provider reference already belongs to a canonical deposit; reconcile that record.");
@@ -175,10 +247,10 @@ export async function reconcileCrmHistoricalStripeDeposit(args: Row, input: Inpu
     }
     const workspace = await tx.legacyWorkspace.findUnique({where:{workspace_id:"primary"},select:{payload:true,revision:true}});
     if (!workspace || !workspace.payload || typeof workspace.payload !== "object" || Array.isArray(workspace.payload)) return fail("workspace_not_initialized","CRM workspace is unavailable.");
-    const plan = planHistoricalStripeDeposit(workspace.payload as Row,workspace.revision,args,input,source!);
+    const plan = planHistoricalStripeDeposit(workspace.payload as Row,workspace.revision,args,input,source!,new Date(),settlement);
     if (!plan.ok || !plan.changed) return plan;
     const write = await tx.legacyWorkspace.updateMany({where:{workspace_id:"primary",revision:workspace.revision},data:{payload:plan.payload as Prisma.InputJsonValue,revision:{increment:1},updated_by:input.actorUserId}});
     if (write.count !== 1) return fail("revision_conflict","CRM changed after preview; review again.");
-    return {ok:true as const,changed:true,project_id:plan.project_id,payment:plan.payment,external_evidence:plan.external_evidence,warnings:plan.warnings};
+    return {ok:true as const,changed:true,project_id:plan.project_id,payment:plan.payment,payments:plan.payments,external_evidence:plan.external_evidence,warnings:plan.warnings};
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
 }

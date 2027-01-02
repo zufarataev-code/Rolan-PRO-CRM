@@ -1,3 +1,4 @@
+import { recordCrmHistoricalVisits, reconcileCrmTintWizAppointments } from "@/lib/operations-agent/crm-historical-visits";
 import {
   findExistingClientByIdentity,
   lockClientIdentity,
@@ -1262,10 +1263,21 @@ async function executeWrite(
     };
   }
 
+  if (action === "reconcile_crm_tintwiz_appointments") {
+    const result=await reconcileCrmTintWizAppointments(args,{actorUserId:actor.user_id,scope:actor.cold_scope??null,source:receiptSource(initiator),roles:actor.roles});
+    if(!result.ok)return invalidResult(action,result.message,result.code);
+    return {ok:true,action,summary:result.changed?"Existing TintWiz appointment history updated.":"Reviewed existing TintWiz appointment history; no writes.",updated:result.changed,receipt:{changes:result.changes,review_token:result.review_token}};
+  }
+  if (action === "record_crm_historical_visits") {
+    const result=await recordCrmHistoricalVisits(args,{actorUserId:actor.user_id,scope:actor.cold_scope??null,source:receiptSource(initiator),roles:actor.roles});
+    if(!result.ok)return invalidResult(action,result.message,result.code);
+    return {ok:true,action,summary:result.duplicate?"Historical visits already recorded.":result.changed?"Historical visits recorded, no new payroll or client notice.":"Exact historical visit preview; owner confirmation required.",entity_type:"crm_project",entity_id:result.project_id,updated:result.changed?1:0,duplicate:result.duplicate,receipt:{visits:result.visits,review_token:result.review_token}};
+  }
+
   if (action === "reconcile_crm_historical_stripe_deposit") {
     const result = await reconcileCrmHistoricalStripeDeposit(args,{actorUserId:actor.user_id,scope:actor.cold_scope ?? null,source:receiptSource(initiator),roles:actor.roles});
     if (!result.ok) return invalidResult(action,result.message,result.code);
-    return {ok:true,action,summary:result.duplicate ? "The same verified deposit is already recorded." : result.changed ? "External historical deposit recorded; canonical contract and operational status unchanged." : "Verified deposit preview; owner confirmation required. External contract still requires reconciliation.",entity_type:"crm_project",entity_id:result.project_id,updated:result.changed?1:0,duplicate:result.duplicate,receipt:{payment:result.payment,external_evidence:result.external_evidence,review_token:result.review_token,warnings:result.warnings}};
+    return {ok:true,action,summary:result.duplicate ? "The same verified deposit is already recorded." : result.changed ? "External historical deposit recorded; canonical contract and operational status unchanged." : "Verified deposit preview; owner confirmation required. External contract still requires reconciliation.",entity_type:"crm_project",entity_id:result.project_id,updated:result.changed?1:0,duplicate:result.duplicate,receipt:{payment:result.payment,payments:result.payments,external_evidence:result.external_evidence,review_token:result.review_token,warnings:result.warnings}};
   }
 
   if (action === "reconcile_crm_historical_stripe_receipt") {

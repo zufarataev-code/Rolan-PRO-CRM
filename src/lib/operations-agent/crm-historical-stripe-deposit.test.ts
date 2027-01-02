@@ -110,3 +110,34 @@ test("actual owner cohort uses December receipt and warns about external contrac
   assert.equal(dec.sold.remaining,1499.74);assert.equal(dec.sold.rows[0].depositDay,"2026-12-31");assert.equal(dec.notStarted.count,1);assert.equal(dec.review.count,1);assert.match(dec.review.rows[0].reason,/TintWiz \$2500\.00; остаток \$1500\.00/);assert.match(dec.review.rows[0].reason,/не сверены/);
   const jan=projection(o,new Date(2027,0,1),new Date(2027,1,1));assert.equal(jan.sold.count,0);assert.equal(jan.review.count,0);assert.equal(jan.carryoverNotStarted.count,1);assert.equal(jan.carryoverNotStarted.deposits,1000);assert.equal(jan.carryoverNotStarted.remaining,1499.74);assert.match(jan.carryoverNotStarted.rows[0].reason,/TintWiz \$2500\.00; остаток \$1500\.00/);
 });
+
+test("existing paid aggregate: exact two receipts, source identity with missing email, first deposit and unchanged total",()=>{
+  const s=state();const o=s.orders[0];o._wizCode=args.tintwiz_project_id;s.clients[0].email="";
+  o.status="completed";o.paid=2500;o.depositReceived=true;o.paidAt="2027-01-01T08:10:20Z";o.depositReceivedAt=o.paidAt;
+  const second={...receipt,charge:"ch_syntheticFinal001",intent:"pi_syntheticFinal001",balance:"txn_syntheticFinal001",amount:150000,fee:4400,net:145600,capturedAt:o.paidAt};
+  const spec={...args,reconcile_existing:true,expected_existing_paid:2500,source_payer_email:"test-customer@example.test",tintwiz_invoice_id:"123459",settlement_charge_id:second.charge,settlement_amount:1500,settlement_paid_at:o.paidAt};
+  const run=(a:any,source:any=s,revision=12)=>planHistoricalStripeDeposit(source,revision,a,owner,receipt,now,second);
+  const before=structuredClone(s),p=run(spec);assert.ok(p.ok,p.ok?"":p.message);assert.deepEqual(s,before);
+  assert.equal(p.payments?.length,2);assert.equal(p.payment.date,"2026-12-31");assert.equal(p.payments?.[1].date,"2027-01-01");
+  const r=run({...spec,mode:"apply",confirm:true,review_token:p.review_token});assert.ok(r.ok&&r.changed&&r.payload);const next=r.payload as any;
+  assert.equal(next.orders[0].paid,2500);assert.equal(next.orders[0].depositReceivedAt,receipt.capturedAt);
+  const cash=financeRows(next);assert.equal(cash.length,2);assert.equal(cash.reduce((sum:number,p:any)=>sum+p.amount,0),2500);assert.deepEqual(cash.map((p:any)=>p.date).sort(),["2026-12-31","2027-01-01"]);
+  const prod=readFileSync("private/legacy/production-stages.js","utf8");
+  const accrual=new Function("o","u",sourceFunction(prod,"managerOrderAccrual")+"; const managerRealDate=x=>x||''; const managerProfitTermsList=()=>[{since:'2027-01'}]; const managerMonthKey=x=>String(x).slice(0,7); const managerWeekPaidDate=()=>''; return managerOrderAccrual(o,u);");
+  assert.deepEqual(accrual(next.orders[0],{id:"manager"}),{date:"2026-12-31",terms:null});
+  next.orders[0].payouts=[{userId:"manager",paid:true,type:"commission",accruedAt:"2027-01-01"}];
+  assert.deepEqual(accrual(next.orders[0],{id:"manager"}),{date:"2027-01-01",terms:null});
+  delete next.orders[0].payouts;
+  for(const k of ["status","paidAt","depositReceived","extraExpenses","installationAt","installerIds","projectEstimateSnapshot","kpOnline"])assert.deepEqual(next.orders[0][k],before.orders[0][k]);
+  for(const k of ["finance","inventory","payrollPayments","clients"])assert.deepEqual(next[k],before[k]);
+  const repeated=run({...spec,mode:"apply",confirm:true,review_token:p.review_token},next,13);assert.ok(repeated.ok&&repeated.duplicate&&!repeated.changed);
+  for(const a of [{...spec,expected_existing_paid:2499},{...spec,source_payer_email:"other@example.test"},{...spec,settlement_amount:1499},{...spec,settlement_paid_at:"2027-01-02T08:10:20Z"},{...spec,mode:"apply",confirm:true,review_token:"bad"}])assert.equal(run(a).ok,false);
+  const collision=structuredClone(s);collision.orders.push({id:"other",payments:[{providerChargeId:second.charge}]});assert.equal(run(spec,collision).ok,false);
+  const linked=structuredClone(s);linked.finance.transactions=[{id:"income",type:"income",orderId:o.id,amount:1000}];assert.equal(run(spec,linked).ok,false);
+});
+test("already-paid partial with exact existing paid date is split into a verified deposit without adding income",()=>{
+  const s=state();s.orders[0].paid=1000;s.orders[0].paidAt=receipt.capturedAt;
+  const a={...args,reconcile_existing:true,expected_existing_paid:1000};
+  const r=apply(s,a);assert.ok(r.ok&&r.changed&&r.payload);
+  assert.equal((r.payload as any).orders[0].paid,1000);assert.equal((r.payload as any).orders[0].payments.length,1);
+});
