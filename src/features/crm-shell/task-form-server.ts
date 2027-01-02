@@ -88,6 +88,7 @@ export async function readTaskForm(input: {
         ? {
             id: text(task.id, 80),
             title: text(task.title, 160),
+            ...(typeof task.tentative === "boolean" ? { tentative:task.tentative } : {}),
             date: due.date,
             time: due.time,
             projectId: text(task.orderId, 80),

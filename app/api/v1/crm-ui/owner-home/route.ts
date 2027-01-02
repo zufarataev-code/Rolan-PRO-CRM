@@ -26,7 +26,9 @@ import {
   type OwnerOrder,
   type OwnerPeriod,
 } from "@/features/crm-shell/owner-home";
-import type { CrmCalendar, CrmOverview, CrmProjectsBoard } from "@/features/crm-shell/types";
+import { currentWork } from "@/features/crm-shell/current-work";
+import { adReport } from "@/features/crm-shell/advertising";
+import type { CrmLeadLinks, CrmCalendar, CrmOverview, CrmProjectsBoard } from "@/features/crm-shell/types";
 
 export const dynamic = "force-dynamic";
 
@@ -57,14 +59,30 @@ export async function GET(request: NextRequest) {
     }).catch(() => null),
     prisma.googleAdsDailyCost.findMany({
       where: { currency: "USD", segments_date: { gte: new Date(`${range.start}T00:00:00Z`), lt: new Date(`${range.end}T00:00:00Z`) } },
-      select: { cost_amount: true, segments_date: true },
+      select: { cost_amount: true, segments_date: true, campaign_id:true, campaign_name:true,
+        customer_id:true, clicks:true, impressions:true, imported_at:true },
     }).catch(() => null),
   ]);
+  if (request.nextUrl.searchParams.get("part") === "advertising") {
+    const [leads, spend] = await periodQueries;
+    const { links } = runCrmEngine<CrmLeadLinks>(payload, viewer, { model: "leadLinks" });
+    const result = adReport(
+      leads?.map(lead => ({ id:lead.lead_id, code:lead.source_tag, detail:lead.source_tag_detail })) ?? null, links,
+      spend?.map(row => ({
+        id: row.customer_id + "/" + row.campaign_id, name: row.campaign_name, amount: Number(row.cost_amount),
+        clicks: Number(row.clicks), impressions: Number(row.impressions), day: row.segments_date.toISOString().slice(0,10),
+        imported: row.imported_at.toISOString(),
+      })) ?? null,
+    );
+    return apiSuccess({ ...result, label:ownerPeriodLabel(period, range),
+      calendarDays: Math.round((Date.parse(range.end)-Date.parse(range.start))/86400000) });
+  }
   const periodOnly = request.nextUrl.searchParams.get("part") === "period";
   const settings = (payload.settings && typeof payload.settings === "object" ? payload.settings : {}) as Record<string, unknown>;
   const rules = businessRules(settings.businessRules ?? settings);
   const orders = (Array.isArray(payload.orders) ? payload.orders : []) as OwnerOrder[];
   const periodInputs = async (pulse: CrmOverview["periodPulse"], bank: CrmOverview["bank"]) => {
+    if (!pulse?.conversion) throw new Error("Нет сводки по проектам за выбранный период.");
     const [leads, spendRows] = await periodQueries;
     const spend = spendRows && spendRows.length ? Math.round(spendRows.reduce((sum, row) => sum + Number(row.cost_amount), 0) * 100) / 100 : null;
     const googleByDay: Record<string, number> = {};
@@ -78,7 +96,7 @@ export async function GET(request: NextRequest) {
     }) : null;
     return {
       period, shift: Number.isFinite(shift) ? shift : 0, range, label: ownerPeriodLabel(period, range),
-      funnel: ownerFunnel({ leads: (leads ?? []).map((lead) => ({ createdAt: lead.created_at })), orders, range }),
+      funnel: ownerFunnel({ leads: (leads ?? []).map((lead) => ({ createdAt: lead.created_at })), conversion: pulse.conversion, range }),
       sources: ownerSources((leads ?? []).map((lead) => ({ id: lead.lead_id, code: lead.source_tag, detail: lead.source_tag_detail })), spend),
       leadsLoaded: leads != null, periodCosts,
       profit: ownerProfitBlock({
@@ -145,6 +163,7 @@ export async function GET(request: NextRequest) {
 
   return apiSuccess({
     ...periodData,
+    work: currentWork(board, calendar, overview.balances?.review ?? []),
     overview,
     marginFloor: rules.marginThresholdPercent,
     marginQueue: cards
@@ -155,7 +174,8 @@ export async function GET(request: NextRequest) {
     claims: ownerClaims(orders, clients, slaHours),
     claimSlaHours: slaHours,
     cashflow: ownerCashflow({
-      owed: overview.owedTotal ?? null,
+      available: overview.bank?.test ? null : overview.bank?.availableCash,
+      owed: overview.balances?.finished.total ?? null,
       payroll: overview.payrollDue ?? null,
       materials: pendingMaterials(orders),
     }),

@@ -13,24 +13,22 @@ test("funnel counts only the selected period and leaves conversion empty when th
   const funnel = ownerFunnel({
     range: { start: "2026-12-28", end: "2027-01-04" },
     leads: [{ createdAt: "2026-12-29T18:00:00Z" }, { createdAt: "2026-12-01T18:00:00Z" }],
-    orders: [
-      { id: "a", measurementAt: "2026-12-29T18:00:00Z", measurementDoneAt: "2026-12-30T18:00:00Z", proposalSentAt: "2026-12-30T20:00:00Z", payments: [{ amount: 1200, date: "2026-12-28" }] },
-      { id: "b", measurementAt: "2026-12-30T18:00:00Z", measurementDoneAt: "2026-11-01T18:00:00Z", payments: [{ amount: 400, date: "2026-11-02" }] },
-      { id: "c", measurementAt: "2027-01-02T18:00:00Z", payments: [{ amount: 900, date: "2027-01-04" }] },
-    ],
+    conversion: { measured: 1, proposed: 1, paid: 1, paidSum: 1200 },
   });
   assert.equal(funnel.leads, 1);
   assert.equal(funnel.measured, 1);
   assert.equal(funnel.proposed, 1);
   assert.equal(funnel.paid, 1);
   assert.equal(funnel.averageCheck, 1200);
-  assert.equal(ownerFunnel({ range: { start: "2026-12-28", end: "2027-01-04" }, leads: [], orders: [] }).leadToMeasure, null);
+  assert.equal(ownerFunnel({ range: { start: "2026-12-28", end: "2027-01-04" }, leads: [], conversion: { measured: 0, proposed: 0, paid: 0, paidSum: 0 } }).leadToMeasure, null);
 });
 
 test("sources show CPL only when ad spend was recorded", () => {
-  const leads = [{ id: "1", code: "google", detail: null }, { id: "2", code: "google", detail: null }];
+  const leads = [{ id: "1", code: "google_ads", detail: null }, { id: "2", code: "google_ads", detail: null }];
   assert.equal(ownerSources(leads, null).cpl, null);
   assert.equal(ownerSources(leads, 100).cpl, 50);
+  assert.equal(ownerSources([...leads,{id:"3",code:"organic",detail:null}],100).cpl,50);
+  assert.equal(ownerSources([{id:"3",code:"website",detail:null}],100).cpl,null);
 });
 
 test("fixed costs stay empty when the expense list has no company rows", () => {
@@ -149,11 +147,12 @@ test("owner example: receipts independent of completed gross, direct costs, ads,
   assert.equal(result.directCosts, 20000);
   assert.equal(result.grossBeforeAdvertising, 30000);
   assert.equal(result.film, 6000); assert.equal(result.installers, 8000); assert.equal(result.manager, 2500); assert.equal(result.otherDirect, 3500);
-  assert.equal(result.adSource, "bank"); assert.equal(result.recordedAdvertising, 2000);
+  assert.equal(result.adSource, "google"); assert.equal(result.recordedAdvertising, 1000);
+  assert.equal(result.bankPosted,2000); assert.equal(result.crmRecorded,2000);
   assert.equal(result.fixedCosts, 3000);
-  assert.equal(result.recordedProfit?.beforeTax, 25000);
-  assert.equal(result.recordedProfit?.tax, 6250);
-  assert.equal(result.recordedProfit?.net, 18750);
+  assert.equal(result.recordedProfit?.beforeTax, 26000);
+  assert.equal(result.recordedProfit?.tax, 6500);
+  assert.equal(result.recordedProfit?.net, 19500);
   assert.equal(result.incompleteAdvertising, true);
   const loss = ownerPeriodCosts({pulse, range, opex:[{amount: 40000,frequency:"weekly"}],bankByDay:{"2026-12-28": 2000},googleByDay:null,taxPercent:25});
   assert.equal(loss.recordedProfit?.net,-12000); assert.equal(loss.recordedProfit?.tax,0);
@@ -182,4 +181,10 @@ test("retired mirrored salary rows are excluded even if incorrectly marked activ
   assert.equal(monthlyFixedFromOpex(plans),12320);
   const days=ownerFixedByDay(plans,{start:"2026-11-01",end:"2026-12-01"})!;
   assert.equal(Math.round(Object.values(days).reduce((a,b)=>a+b,0)*100),1232000);
+});
+
+test("liquidity excludes uncollected balances and already bought materials",()=>{
+  assert.equal(pendingMaterials([{id:"a",materialCost:750},{id:"b",materialsPending:200},{id:"c",archived:true,materialsPending:100}]),200);
+  assert.equal(ownerCashflow({available:100,owed:2500,payroll:500,materials:200})?.afterKnown,-600);
+  assert.equal(ownerCashflow({available:null,owed:2500,payroll:500,materials:null})?.afterKnown,null);
 });

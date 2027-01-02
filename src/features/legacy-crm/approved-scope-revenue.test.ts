@@ -25,7 +25,7 @@ function load(order: Row) {
   vm.createContext(ctx);
   vm.runInContext([
     constLine('PROJECT_SCOPE_WINDOW_FIELDS'), constLine('PROJECT_SCOPE_LINE_FIELDS'),
-    ...['measureAllWindows', 'windowActualAreaSqft', 'windowRetailPrice', 'orderFilmRevenue', 'orderExtraServicesRevenue', 'projectQuickLineIsActive', 'projectServiceGroups'].map(name => fn(html, name)),
+    ...['measureAllWindows', 'windowActualAreaSqft', 'windowRetailPrice', 'projectMeasuredRetailPrice', 'orderFilmRevenue', 'orderExtraServicesRevenue', 'projectQuickLineIsActive', 'projectServiceGroups'].map(name => fn(html, name)),
     ...['projectIncludedDirectionOrder', 'projectScopeApprovalsGateMoney', 'projectScopeApproved', 'projectServiceScope', 'projectServicesOnlyOrder', 'projectServiceGroupAmount', 'projectLatestScopeApproval', 'projectFreezeApprovedAmount', 'projectFreezeAcceptedAmounts', 'projectFrozenApprovedAmount', 'projectScopeApprovedQty', 'projectScopeApprovedAmount', 'projectScopeRemovedServices', 'orderRevenue', 'projectServiceIdentity', 'projectSignedProposalAmounts', 'projectRefreezeConfirmedAmounts', 'projectLegacyRemovedAmount', 'projectScopeReplacement', 'projectFrozenOverride', 'projectScopeStaleBySibling', 'projectSignedFrozenAmount'].map(name => fn(stages, name)),
     fn(html, 'projectEstimateIsApproved'),
   ].join('\n'), ctx);

@@ -22,7 +22,8 @@ function sandbox(order: any, role = "owner") {
     usersByRole: (r: string) => users.filter(u => u.role === r),
     orderUserCanSeeInternalEconomics: (_o: unknown, u: any) => u?.role === "owner", orderPaidTotal: () => 0,
     orderClientOwes: () => true, orderDebt: (o: any) => ctx.orderPaidBeforeCrm(o) ? 0 : Math.max(0, 10448.51 - (Number(o.paid)||0)),
-    projectMissingCosts: () => ["плёнка"], projectIsSoldForMargin: () => true,
+    orderPSS: () => ({film:0,installers:0,total:0,manager:0}), orderInstallerPayoutBreakdown: () => ({byInstaller:[]}),
+    orderFilmPriceGaps: () => [], projectFeedBtn: () => "",  projectMissingCosts: () => ["плёнка"], projectIsSoldForMargin: () => true,
     orderUserCanSeeMoney: () => true, orderRevenue: () => 10448.51, fmtMoney: (n: number) => `$${n}`, fmtMoneyCents: (n: number) => `$${n.toFixed(2)}`,
     projectTotalAdjustableLines: () => [{ price: 5574 }],
     academyEsc: (v: any) => String(v ?? ""), jsQuote: (v: any) => String(v),
@@ -577,7 +578,7 @@ test("the card: no film ordered/arrives, sections object → people → services
   const card = ctx.renderHistoryEntryCard(o);
   assert.doesNotMatch(card, /Плёнка заказана|Плёнка приходит/);
   const at = (text: string) => { const i = card.indexOf(text); assert.ok(i >= 0, text); return i; };
-  assert.ok(at("Объект и сроки</h4>") < at("Кто вёл</h4>") && at("Кто вёл</h4>") < at("Услуги</h4>") && at("Услуги</h4>") < at("Оплата</h4>"));
+  assert.ok(at("Объект и сроки</h4>") < at("Команда и замер</h4>") && at("Команда и замер</h4>") < at("Направления и услуги") && at("Направления и услуги") < at("Оплата</h4>"));
   assert.ok(card.includes("historySetPaymentMethod('o900','zelle')") && card.includes("historySetPaymentMethod('o900','wire')"));
   assert.ok(card.includes("Подтверждаю оплату"));
   assert.doesNotMatch(card, /hist-close-account-/, "where the money came to is the owner's");

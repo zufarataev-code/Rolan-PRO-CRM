@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useMemo, useState, type MouseEvent } from "react";
 import { MailIcon, MapPinIcon, PhoneIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { clientMapHref } from "@/features/crm-shell/client-address";
-import { clientEditorReady, tapOpensCard, type ClientEditWindow } from "@/features/crm-shell/client-open";
+import { tapOpensCard } from "@/features/crm-shell/client-open";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import { money, plural } from "@/features/crm-shell/format";
 import { CallHistory } from "@/features/crm-shell/lead-call";
@@ -15,7 +14,7 @@ import type { CrmClientRow, CrmClients } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
-import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
+import { openWorkingDialog } from "@/features/crm-shell/working-frame";
 import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
 import { DoNotCallSwitch, type DoNotCallMarks } from "@/features/pwi-phone/do-not-call-switch";
 import type { DoNotCallMark } from "@/features/pwi-phone/service";
@@ -26,7 +25,7 @@ import styles from "./client-card.module.css";
 type Segment = "all" | "b2c" | "b2b" | "regular";
 
 /** The working «Клиенты» section: adding a client, addresses, the portal and edits still live there. */
-const LEGACY_CLIENTS = "/crm/section/clients";
+
 
 function whatsappHref(phone: string) {
   const digits = phone.replace(/\D/g, "");
@@ -174,21 +173,10 @@ function ClientCard({ client, doNotCall, onDoNotCall, onOpen, history }: { histo
 }
 
 export default function CrmClientsPage() {
-  const router = useRouter();
   const { data, error, loading, reload } = useCrmData<CrmClients>("/api/v1/crm-ui/clients");
   const doNotCall = useCrmData<DoNotCallMarks>("/api/v1/do-not-call?entity=client");
 
-  // The client's own edit window («Паспорт клиента») in the ONE working CRM of the visit, shown as «Клиенты».
-  const openClient = (client: CrmClientRow) => {
-    router.push(LEGACY_CLIENTS);
-    void runInWorkingCrm<ClientEditWindow, void>(
-      (win) => clientEditorReady(win, client.id),
-      (win) => win.openClientContactProfile?.(client.id),
-      60000,
-    ).then((done) => {
-      if (done === null) window.alert("Рабочая CRM не успела открыться. Нажмите на карточку клиента ещё раз.");
-    });
-  };
+  const openClient = (client: CrmClientRow) => openWorkingDialog({ section: "clients", id: client.id, reload });
   const [query] = useCrmSearchQuery();
   const [segment, setSegment] = useState<Segment>("all");
 
@@ -224,7 +212,7 @@ export default function CrmClientsPage() {
     <>
       <PageHeader title="Клиенты" sub={data ? `Всего: ${data.counts.all}` : "Карточки клиентов"} loading={loading} onReload={() => void reload()}>
         <Button asChild className="rp-create">
-          <Link href={LEGACY_CLIENTS}>+ Клиент</Link>
+          <button type="button" onClick={() => openWorkingDialog({ section: "clients", reload })}>+ Клиент</button>
         </Button>
       </PageHeader>
       <LoadError message={error} />

@@ -56,7 +56,7 @@ async function main() {
         const phone = viewport.width < 500;
         const label = `${theme}-${viewport.width}`;
         const context = await browser.newContext({viewport, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
-        await context.addInitScript(`window.__name = window.__name || ((fn) => fn); localStorage.setItem('rolanpro.crm.theme.v1', '${theme}'); localStorage.setItem('rp_project_cabinet', '1');`);
+        await context.addInitScript(`window.__name = window.__name || ((fn) => fn); localStorage.setItem('rolanpro.crm.theme.v1', '${theme}');`);
         const login = await context.request.post(base + '/api/v1/auth/login', {data: {email: owner.email, password}});
         assert.equal(login.status(), 200);
         await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
@@ -89,7 +89,7 @@ async function main() {
         let frame: any = null;
         for (let attempt = 0; attempt < 80 && !frame; attempt += 1) {
           for (const item of page.frames()) {
-            if (item.url().includes('legacy-crm') && await item.locator('.rpc .rpc-card').first().isVisible().catch(() => false)) frame = item;
+            if (item.url().includes('legacy-crm') && await item.locator('.project-ref-office .project-ref-card').first().isVisible().catch(() => false)) frame = item;
           }
           if (!frame) await page.waitForTimeout(500);
         }
@@ -97,7 +97,7 @@ async function main() {
         await page.waitForTimeout(1500);
         const look = await frame.evaluate(`(() => {
           const lum = ${LUMINANCE};
-          const cards = [...document.querySelectorAll('.rpc .rpc-card')].map((el) => lum(getComputedStyle(el).backgroundColor));
+          const cards = [...document.querySelectorAll('.project-ref-office .project-ref-card')].map((el) => lum(getComputedStyle(el).backgroundColor));
           const body = getComputedStyle(document.body);
           return {cards, frameTheme: document.documentElement.dataset.rpCrmTheme || '', framePhoto: body.backgroundImage.match(/brand\\/([\\w-]+)\\./g) || []};
         })()`);
@@ -107,7 +107,7 @@ async function main() {
         })()`);
         report.push(`${label}: ${JSON.stringify({...look, shellPhoto: shell})}`);
         if (CHECK) {
-          if (!look.cards.length) failures.push(`${label}: no overview card was measured`);
+          if (look.cards.filter((value: number | null) => value !== null).length < 2) failures.push(`${label}: expected the client and project pulse panels`);
           const wrong = look.cards.filter((value: number | null) => value !== null && (theme === 'light' ? value < 0.75 : value > 0.2));
           if (wrong.length) failures.push(`${label}: ${wrong.length} overview cards are ${theme === 'light' ? 'dark in the light theme' : 'light in the dark theme'}: ${JSON.stringify(look.cards)}`);
           if (!look.framePhoto.some((name: string) => /panoramic|coastal|ocean/.test(name))) failures.push(`${label}: the working CRM shows no photograph: ${JSON.stringify(look.framePhoto)}`);

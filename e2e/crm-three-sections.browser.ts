@@ -18,7 +18,7 @@ const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
 /** Plaid stores a calendar day. The money screens count that day in Los Angeles, so a UTC date after 4 PM is already tomorrow there. */
 const losAngelesDay = (days: number) => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(Date.now() - days * DAY));
 // The CRM writes «$1 250,40».
-const dollars = (text: string) => Number(text.replace(/[^\d,-]/g, '').replace(',', '.'));
+const dollars = (text: string) => Number(text.replace("−","-").replace(/[^\d,-]/g, '').replace(',', '.'));
 
 function withProjects(payload: any) {
   const users = payload.users || [];
@@ -181,12 +181,18 @@ async function main() {
 
       await open('/crm/analytics', '.crm-m-sum, .crm-m-tile');
       await page.locator('[data-profit-table]').waitFor({state: 'visible', timeout: 20_000});
-      const cells = (await page.locator('[data-profit-table] tbody td').allInnerTexts()).map((text: string) => dollars(text.split('·')[0]));
-      const left = cells.pop() ?? NaN;
-      const [earned, ...costs] = cells.map((value: number) => Math.abs(value));
-      if (earned - costs.reduce((total: number, value: number) => total + value, 0) !== left) failures.push(`${label}: the lines of «Прибыль» do not add up to ${left}: ${cells.join(' ')}`);
-      if (dollars(await page.locator('.crm-m-top-sum .crm-m-sum').first().innerText()) !== left) failures.push(`${label}: «Осталось компании» at the top is not ${left}`);
-      profits.add([...cells, left].join(' '));
+      const cells = await page.locator('[data-profit-table] tbody td').allInnerTexts();
+      const left = cells.pop();
+      if (!left) throw new Error("Missing result");
+      const [earned,...costs] = cells.map((text:string) => Math.round(dollars(text)*100));
+      if (cells.includes("—")) {
+        if (left !== "—") failures.push(`${label}: incomplete inputs displayed as profit`);
+      } else if (earned-costs.reduce((total:number,n:number)=>total+n,0) !== Math.round(dollars(left)*100)) {
+        failures.push(`${label}: inconsistent profit ${left} vs ${cells}`);
+      }
+      if ((await page.locator('.crm-m-top-sum .crm-m-sum').first().innerText()) !== left) failures.push(`${label}: headline differs from table`);
+      profits.add([...cells,left].join(" "));
+      await page.getByRole("region",{name:"Прибыль по услугам"}).waitFor();
       await shot('analytics');
       await open('/crm/system', 'iframe[title="Сервисы и агенты"]');
       await page.waitForTimeout(1500);

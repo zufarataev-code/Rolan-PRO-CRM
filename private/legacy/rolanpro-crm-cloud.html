@@ -2559,7 +2559,7 @@
   [data-history-overview] .project-ref-ledger .project-sizes-bar button { min-height:28px; }
   .project-ref-history-files { display:flex; justify-content:flex-end; margin-bottom:8px; }
 
-  .project-ref-tabbar { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border-bottom:1px solid var(--ref-line); gap:6px; margin-bottom:10px; }
+  .project-ref-tabbar { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); border-bottom:1px solid var(--ref-line); gap:6px; margin-bottom:10px; }
   .project-ref-tabbar > button { min-width:0; display:flex; align-items:center; justify-content:center; gap:5px; padding:7px 3px 12px; font-size:.9rem; font-weight:750; color:var(--ref-muted); border-bottom:3px solid transparent; cursor:pointer; background:none; }
   .project-ref-tabbar > button.active { border-color:#087a58; color:var(--ref-ink); }
   .project-ref-tabbar > button span { padding:2px 5px; background:var(--ref-soft); border-radius:4px; font-size:.71rem; color:var(--ref-muted); }
@@ -2816,7 +2816,38 @@
   .project-stage-actions { flex:0 0 auto; display:flex; flex-wrap:wrap; gap:8px; padding:12px 18px; }
   .project-stage-actions > button { flex:1 1 180px; min-height:48px; justify-content:center; white-space:normal; font-weight:700; }
   .project-stage-empty .project-stage-actions { padding-bottom:18px; }
-  .project-sizes-modal.work-order-modal { width:min(97vw,112rem) !important; max-width:112rem !important; height:94svh; max-height:94svh; }
+  .project-sizes-modal.work-order-modal { width:min(94vw,76rem) !important; max-width:76rem !important; height:auto; max-height:91dvh; }
+  html body .modal-content.workspace-modal:is(.ts-modal,.mm-layout) {
+    display:grid !important; grid-template-rows:auto minmax(0,1fr) auto; width:min(94vw,74rem) !important;
+    max-width:94vw !important; max-height:91dvh !important; height:auto !important; overflow:hidden !important;
+    color:var(--rp-ink,var(--lg-text,inherit)); background:var(--rp-panel,var(--lg-card,#fff)); box-sizing:border-box;
+  }
+  .ts-scroll,.mm-layout-body { min-height:0; overflow:auto; overscroll-behavior:contain; }
+  .ts-modal .measure-head { padding:10px 14px; flex-wrap:wrap; }
+  .ts-compact { padding:10px 16px; font-size:14px; color:inherit; }
+  .ts-compact > .mb-5 { margin-bottom:8px; }
+  .ts-compact > .grid { display:flex; flex-wrap:wrap; gap:8px; }
+  .ts-compact > .grid > div { display:flex; align-items:center; gap:8px; padding:4px 10px; }
+  .ts-compact [data-project-line] { display:flex; gap:10px; padding:5px 9px; align-items:center; flex-wrap:wrap; }
+  .ts-compact [data-project-line] > span:first-child { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; }
+  .ts-compact h1 { font-size:18px; line-height:1.3; }
+  .ts-compact .ts-fold, .ts-compact .ts-row { border-top:1px solid var(--rp-line,#99a8aa66); }
+  .ts-compact summary { cursor:pointer; padding:7px 4px; font-weight:600; }
+  .ts-compact .ts-row summary { display:grid; grid-template-columns:58px 1.3fr 1fr 1fr auto 16px; gap:6px 14px; align-items:center; font-weight:400; overflow-wrap:anywhere; }
+  .ts-row summary::after { content:'＋'; font-weight:700; }
+  .ts-row[open] summary::after { content:'−'; }
+  .ts-thumb { display:grid; place-items:center; }
+  .ts-thumb svg { max-width:56px; max-height:56px; }
+  .ts-row summary:hover { background:var(--rp-inset,#82969218); }
+  @media (max-width:760px) {
+    .ts-compact { padding:8px; }
+    .ts-compact .ts-row summary { grid-template-columns:50px 1fr auto; gap:3px 9px; font-size:13px; }
+    .ts-row .ts-thumb { grid-row:1/4; }
+    .ts-row summary > :nth-child(n+2) { grid-column:2; }
+    .ts-row summary::after { grid-column:3; grid-row:1; }
+    .ts-compact .tech-window { grid-template-columns:1fr; }
+    .ts-modal .measure-head { padding:6px; gap:6px; }
+  }
   .work-order-screen { padding:14px 18px 20px; --wo-paper:var(--lg-input,#fff); }
   .work-order-screen > * + * { margin-top:14px; }
   .work-order-screen .wo-block-title { font-size:12px; font-weight:800; margin-bottom:4px; }
@@ -2828,6 +2859,8 @@
   .work-order-screen .wo-fold > summary::before { content:'▸'; margin-right:8px; }
   .work-order-screen .wo-fold[open] > summary::before { content:'▾'; }
   .work-order-screen .smart-room-diagrams { grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr)); }
+  .project-file-image img { width:100%;height:96px;object-fit:cover;border-radius:4px; }
+  .project-photo-full img:not([hidden]) { max-height:80vh;max-width:100%;object-fit:contain;display:block;margin:auto; }
   .work-order-screen .wo-photos { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:6px; }
   .work-order-screen .wo-photos img { width:100%; height:100px; object-fit:cover; border-radius:4px; }
   .work-order-screen .wo-checklist { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:2px 18px; font-size:14px; }
@@ -3875,6 +3908,82 @@
     border-top: 1px solid #dbe4ef;
     background: rgba(255,255,255,.97);
     backdrop-filter: blur(12px);
+  }
+  /* The summary, page switcher and price stay in view when detail rows grow. */
+  .estimate-pages { display:flex; flex-wrap:wrap; gap:4px; padding:6px 0; }
+  .estimate-pages button {
+    padding:6px 10px; border:1px solid var(--rp-line,#d2e3da); border-radius:5px;
+    background:var(--rp-inset,#f7f8f9); color:var(--rp-ink,#002e32); font-weight:650;
+  }
+  html body .estimate-dialog .estimate-pages button[aria-pressed="true"] {
+    background:var(--rp-action,#004d4f) !important; color:var(--rp-on-action,#fff) !important;
+    -webkit-text-fill-color:currentColor !important;
+  }
+  .estimate-dialog .estimate-pane[hidden] { display:none !important; }
+  .estimate-content { min-width:0; }
+  .hist-edit-main,.hist-edit-detail { display:flex; flex-direction:column; gap:8px; min-width:0; }
+  .hist-edit-body { display:grid; gap:8px; min-width:0; }
+  .hist-edit-service,.hist-edit-extra { border:1px solid var(--rp-line,#d2e3da); border-radius:5px; margin-top:5px; }
+  .hist-edit-service > summary,.hist-edit-extra > summary { padding:9px; font-weight:650; cursor:pointer; }
+  .hist-edit-service > summary b { float:right; margin-inline-start:8px; }
+  .hist-edit-controls { padding:6px 10px; border-radius:5px; }
+  .hist-edit-controls .hist-muted { margin:0 0 4px; }
+  .hist-edit-detail .hist-sec h4 { flex-wrap:wrap; }
+  .hist-edit-detail h4 button { margin-inline-start:auto; }
+  .hist-edit-main .project-ref-mini { margin-top:6px; color:var(--rp-ink); }
+  .hist-edit-main .project-ref-mini > span { background:var(--rp-inset); color:var(--rp-hint); }
+  .hist-edit-main .project-ref-mini > span b { color:var(--rp-ink); }
+  @media (min-width: 960px) {
+    html body .modal-backdrop.order-workspace-backdrop:has(.estimate-dialog) { padding:8px !important; }
+    html body .modal-backdrop .modal-content.order-workspace-modal.estimate-dialog {
+      display:grid !important; grid-template-rows:auto minmax(0,1fr); box-sizing:border-box;
+      width:calc(100% - 8px) !important; max-width:none !important;
+      height:calc(100dvh - 24px) !important; max-height:calc(100dvh - 24px) !important;
+      padding:0 !important; overflow:hidden !important;
+    }
+    html body .estimate-dialog .order-workspace-modal-head { min-height:0; padding:6px 12px !important; }
+    html body .estimate-dialog [data-workspace="project-estimate"] {
+      display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; min-height:0; max-height:none !important;
+      padding:8px 12px 0 !important; overflow:hidden !important;
+    }
+    .estimate-content { overflow:auto; overscroll-behavior:contain; padding:0 2px 8px; }
+    .estimate-dialog .project-estimate-summary { grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:6px; margin:0; }
+    .estimate-dialog .project-estimate-quick-grid { grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; }
+    .estimate-dialog :is(.project-estimate-kpi,.project-estimate-quick-card) { padding:5px 8px; min-height:0; }
+    .estimate-dialog .project-estimate-quick { margin:0; padding:6px; }
+    .estimate-dialog .project-estimate-section { margin:6px 0 0; padding:6px 0 0; }
+    .estimate-dialog .project-estimate-section-head { margin-bottom:5px; }
+    .estimate-dialog .order-clean-note { padding:5px 8px; margin:5px 0; }
+    html body .estimate-dialog .project-estimate-footer { position:static !important; margin:0 !important; padding:7px 0 !important; gap:8px; flex-wrap:nowrap; }
+    html body .estimate-dialog .project-estimate-total { flex:0 0 auto !important; }
+    .estimate-dialog .project-estimate-footer > div:last-child { flex-shrink:0; }
+    html body .order-workspace-modal-body.hist-page { width:100%; max-width:none; }
+    html body .hist-page .hist-card { height:calc(100dvh - 28px); min-height:500px; grid-template-rows:auto minmax(0,1fr) auto; gap:7px; }
+    html body .hist-page .hist-edit-body { grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); min-height:0; }
+    .hist-page :is(.hist-edit-main,.hist-edit-detail) { overflow:auto; overscroll-behavior:contain; }
+    .hist-page :is(.hist-edit-main,.hist-edit-detail) > * { flex-shrink:0; }
+    html body .hist-page .hist-hero { padding:7px 10px !important; grid-template-columns:auto 1fr; align-items:center; column-gap:12px; }
+    .hist-page .hist-hero :is(.hist-kicker,.hist-facts) { grid-column:1/-1; }
+    html body .hist-page .hist-hero .hist-facts { grid-template-columns:repeat(5,minmax(0,1fr)) !important; margin-top:1px; }
+    .hist-page .hist-hero .hist-facts .hist-fact { margin:0; padding:4px 7px; }
+    html body .hist-page .hist-edit-body .hist-sec { margin:0; padding:8px 10px; }
+    .hist-page .hist-edit-body .hist-g2 { margin-top:6px; gap:6px; }
+    .hist-page .hist-edit-body .hist-f { min-width:0; gap:3px; }
+    .hist-page .hist-edit-body :is(input,select) { min-width:0; min-height:32px; }
+    .hist-page .hist-edit-body .hist-sec h4 { margin-bottom:5px; }
+    html body .order-clean-shell .project-ref-office .project-ref-card { padding:6px 8px; gap:4px; }
+    html body .order-clean-shell .project-ref-office .project-ref-funnel { padding:5px 8px !important; margin-top:6px !important; }
+    html body .order-clean-shell .project-ref-office .project-ref-funnel .order-clean-stage-btn:not(.skipped) { min-height:42px !important; padding-block:4px !important; }
+    html body .order-clean-shell .project-ref-office .project-ref-money { padding:4px 7px; gap:1px; }
+    html body .order-clean-shell .project-ref-office .project-ref-mini { gap:5px; }
+    html body .order-clean-shell .project-ref-office .project-ref-mini > span { padding:3px 7px; }
+    html body .order-clean-shell .project-ref-office .project-ref-client .order-clean-note { padding:6px; margin:0; }
+  }
+  @media(min-width:1100px) {
+    .order-workspace-modal.rp-dirwin.rp-kpwin:not(.rp-kpwin-wide) { width:min(96vw, 106rem)!important; max-width:100%!important; max-height:96dvh!important; }
+    .rp-kp-columns { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); align-items:start; gap:16px; }
+    .rp-kp-columns > section { min-width:0; overflow-wrap:anywhere; margin-top:0; }
+    .rp-kp-columns .rp-kpwin-variants { margin-top:0; padding-top:0; border-top:0; }
   }
   @keyframes orderWorkspaceEnter {
     from { opacity: 0; transform: translateY(14px) scale(.985); }
@@ -9525,6 +9634,38 @@
   .mm-cs-row-del { width:30px; height:30px; border:0; border-radius:8px; background:transparent; color:var(--lg-danger-text,#9a282d); font-size:14px; font-weight:800; cursor:pointer; }
   .mm-cs-sketch { display:flex; align-items:center; gap:16px; padding:8px 16px 8px 54px; border-bottom:1px solid var(--lg-divider,#e2e8f0); font-size:13px; color:var(--lg-muted,#475569); }
   .mm-cs-sketch svg { flex:none; }
+  html body .modal-content.workspace-modal.mm-layout { width:min(94vw,58rem) !important; padding:14px; gap:12px; }
+  .mm-layout-body { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(240px,1fr); gap:14px; }
+  .mm-layout-body > div { min-width:0; }
+  .mm-layout h3 { font-size:18px; font-weight:800; }
+  .mm-layout-choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(104px,1fr)); gap:6px; margin:5px 0 12px; }
+  html body #app .mm-layout .mm-layout-choice {
+    display:grid; grid-template-rows:50px auto; justify-items:center; align-items:center; padding:6px; gap:4px;
+    background:var(--rp-panel,#fff) !important; color:var(--rp-ink,#002e32) !important; font-size:13px;
+    border-radius:7px; border:1px solid var(--rp-line,#c5d5ce); line-height:1.25; overflow-wrap:anywhere;
+  }
+  html body #app .mm-layout .mm-layout-choice[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--rp-edge,#166047); background:var(--rp-inset,#eef6f3) !important; font-weight:800; }
+  .mm-layout-choice:hover { outline:1px solid currentColor; outline-offset:-2px; }
+  .mm-layout-preview { display:grid; align-content:start; gap:10px; padding:12px; border-radius:8px; background:var(--rp-inset,#f5f8f7); }
+  .mm-layout-preview label { display:grid; gap:4px; font-size:13px; }
+  .mm-layout-preview :is(input,select) { width:100%; min-width:0; min-height:38px; }
+  .mm-layout-inputs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  #mm-layout-image { display:grid; place-items:center; }
+  .mm-layout-actions { display:flex; gap:8px; justify-content:flex-end; }
+  .mm-layout-actions button { min-height:42px; }
+  .mm-layout [disabled] { opacity:.6; }
+  @media (max-width:760px) {
+    .mm-layout-body { display:flex; flex-direction:column; }
+    .mm-layout-preview { order:-1; }
+    .mm-layout-choices { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .mm-layout-choice svg { max-width:100%; }
+    #mm-layout-image svg { max-height:112px; }
+  }
+  .mm-cs-sketch { flex-wrap:wrap; }
+  .mm-cs-sketch label { display:grid; gap:4px; max-width:100%; }
+  .mm-cs-sketch > span { flex:1 1 230px; }
+  .mm-cs-sketch select { min-height:36px; max-width:100%; }
+  @media (max-width:760px) { .mm-cs-sketch { gap:9px; padding:10px; } }
   .mm-cs-empty { padding:28px 16px; font-size:15px; color:var(--lg-muted,#475569); }
   /* The opened lists look like the CRM where the browser can draw them itself; elsewhere the system list stays. */
   @supports (appearance:base-select) {
@@ -10548,6 +10689,7 @@ const I18N = {
     photosAttach: 'Прикрепить фото',
     photosNone: 'Фото пока не загружены',
     photoBefore: 'До монтажа',
+    photoDuring: 'Во время монтажа',
     photoAfter: 'После монтажа',
     photoMeasurement: 'С замера',
     photoSize: 'Фото сжимаются автоматически',
@@ -10982,6 +11124,7 @@ const I18N = {
     photosAttach: 'Attach photo',
     photosNone: 'No photos yet',
     photoBefore: 'Before installation',
+    photoDuring: 'During installation',
     photoAfter: 'After installation',
     photoMeasurement: 'Measurement',
     photoSize: 'Photos are resized automatically',
@@ -13674,6 +13817,7 @@ function filmCutPieceAllowsRotation(win, piece = {}) {
   return true;
 }
 function filmCutCreatePiecesForOrder(o) {
+  if (o?.kpDeferredWindowIds?.length) o = projectAcceptedOrder(o);
   const allowance = filmCutAllowanceMm();
   const pieces = [];
   (o.measurements?.rooms || []).forEach(room => (room.windows || []).forEach(w => {
@@ -14137,12 +14281,12 @@ const WIN_TYPE_ALIASES = {
   panoramic: 'panoramic',
 };
 const WIN_TYPES = [
-  { key: 'single_hung', label: 'Single hung / вертикальное', icon: '▤', family: 'window', panelMode: 'hung', defaultPanels: 2 },
-  { key: 'double_hung', label: 'Double hung / две створки', icon: '▦', family: 'window', panelMode: 'hung', defaultPanels: 2 },
+  { key: 'picture', label: 'Цельное стекло / без деления', icon: '□', family: 'window', panelMode: 'single', defaultPanels: 1 },
+  { key: 'single_hung', label: 'Single hung / верх и низ', icon: '▤', family: 'window', panelMode: 'hung', defaultPanels: 2 },
+  { key: 'double_hung', label: 'Double hung / две створки по высоте', icon: '▦', family: 'window', panelMode: 'hung', defaultPanels: 2 },
   { key: 'casement_single', label: 'Обычное окно - 1 створка', icon: '▯', family: 'window', panelMode: 'sash', defaultPanels: 1 },
   { key: 'casement_double', label: 'Обычное окно - 2 створки', icon: '◫', family: 'window', panelMode: 'sash', defaultPanels: 2 },
   { key: 'casement_triple', label: 'Обычное окно - 3 створки', icon: '⫿', family: 'window', panelMode: 'sash', defaultPanels: 3 },
-  { key: 'picture', label: 'Picture / глухое', icon: '□', family: 'window', panelMode: 'single', defaultPanels: 1 },
   { key: 'panoramic', label: 'Панорамное большое стекло', icon: '▭', family: 'window', panelMode: 'panoramic', defaultPanels: 1 },
   { key: 'sliding_window', label: 'Раздвижное окно', icon: '⇄', family: 'window', panelMode: 'sliding', defaultPanels: 2 },
   { key: 'french_window', label: 'Французское окно / ячейки', icon: '▦', family: 'window', panelMode: 'french_grid', defaultPanels: 2 },
@@ -14156,14 +14300,14 @@ const WIN_TYPES = [
   { key: 'glass_partition', label: 'Офисная стеклянная перегородка', icon: '▥', family: 'partition', panelMode: 'panoramic', defaultPanels: 1 },
 ];
 function normalizeWinTypeKey(key) {
-  return WIN_TYPE_ALIASES[key] || key || 'single_hung';
+  return WIN_TYPE_ALIASES[key] || key || 'picture';
 }
 function winTypeInfo(key) {
   const normalized = normalizeWinTypeKey(key);
   return WIN_TYPES.find(t => t.key === normalized) || WIN_TYPES[0];
 }
 function winTypeOptionValue(key) {
-  return normalizeWinTypeKey(key || 'single_hung');
+  return normalizeWinTypeKey(key || 'picture');
 }
 const SMART_BLOCKED_WIN_TYPES = new Set(['french_window', 'french_door_single', 'french_door_double']);
 function measureAllowedWindowTypes(scopeKey) {
@@ -14172,7 +14316,7 @@ function measureAllowedWindowTypes(scopeKey) {
   return WIN_TYPES;
 }
 function measureDefaultWinTypeForScope(scopeKey) {
-  return measureScopeInfo(scopeKey).key === 'smart_film' ? 'picture' : 'single_hung';
+  return 'picture';
 }
 function normalizeMeasureWindowTypeForScope(scopeKey, key) {
   const normalized = normalizeWinTypeKey(key);
@@ -14187,13 +14331,13 @@ function measureWindowTypeOptions(scopeKey, selectedKey) {
 }
 function measureWindowTypeShortName(type) {
   const map = {
-    single_hung: 'Single hung',
-    double_hung: 'Double hung',
-    casement_single: '1 sash',
-    casement_double: '2 sashes',
-    casement_triple: '3 sashes',
-    picture: 'Picture',
-    panoramic: 'Panoramic',
+    single_hung: 'Верх и низ · Single hung',
+    double_hung: 'Две по высоте · Double hung',
+    casement_single: 'Одна створка',
+    casement_double: 'Две створки рядом',
+    casement_triple: 'Три створки рядом',
+    picture: 'Цельное стекло',
+    panoramic: 'Панорамное · Panoramic',
     sliding_window: 'Sliding win',
     french_window: 'French win',
     single_door: 'Single door',
@@ -14236,15 +14380,15 @@ function measureStudioSetWindowType(typeKey) {
 // Профессиональный SVG-чертёж окна: рама, створки, направление открывания,
 // размерные линии со стрелками, заливка плёнки.
 function windowSVG(w, opts = {}) {
-  const width = Math.max(w.width || 1000, 100);
-  const height = Math.max(w.height || 1000, 100);
-  const type = normalizeWinTypeKey(w.winType || 'single_hung');
+  const width = Math.max(w.width || 1000, 1);
+  const height = Math.max(w.height || 1000, 1);
+  const type = normalizeWinTypeKey(w.winType || 'picture');
   const maxPx = opts.maxPx || 180;
   const showDims = opts.showDims !== false;
   const scale = Math.min(maxPx / width, maxPx / height);
   const W = width * scale, H = height * scale;
   const pad = showDims ? 42 : 8;
-  const F = Math.max(3, Math.min(W, H) * 0.045); // толщина рамы
+  const F = Math.min(Math.min(W, H) / 5, Math.max(3, Math.min(W, H) * 0.045)); // толщина рамы
   const inUnits = db.settings.inputUnits === 'inches';
   const dimW = inUnits ? mm_to_inches(width).toFixed(1) + '"' : width + ' мм';
   const dimH = inUnits ? mm_to_inches(height).toFixed(1) + '"' : height + ' мм';
@@ -14720,7 +14864,6 @@ function measureDefaultPanelCount(win) {
   const type = normalizeWinTypeKey(win?.winType);
   const info = winTypeInfo(type);
   if (type === 'sliding_door' || type === 'sliding_window') return Math.max(2, Math.min(6, parseInt(win?.panelCount) || info.defaultPanels || 2));
-  if (type === 'panoramic') return Math.max(1, Math.min(6, parseInt(win?.panelCount) || 1));
   return Math.max(1, Math.min(6, parseInt(win?.panelCount) || info.defaultPanels || 1));
 }
 function measureDefaultFrenchCols(win) {
@@ -15224,7 +15367,7 @@ function measurerV25TypeToCrm(type = '', widthIn = 0, heightIn = 0) {
   if (t === 'sliding') return heightIn >= 74 ? 'sliding_door' : 'sliding_window';
   if (t === 'skylight') return 'picture';
   if (t === 'corner' || t === 'arched' || t === 'partition') return 'picture';
-  return 'single_hung';
+  return 'picture';
 }
 function measurerV25GlassToCrm(glass = '') {
   const g = String(glass || '').toLowerCase();
@@ -16867,14 +17010,14 @@ function measureStudioNewWindow(orderId) {
     measureStudioRoomPresetChanged();
   }
   document.getElementById('ms-name').value = '';
-  document.getElementById('ms-type').value = 'single_hung';
+  document.getElementById('ms-type').value = 'picture';
   document.getElementById('ms-w').value = db.settings.inputUnits === 'inches' ? 48 : 1200;
   document.getElementById('ms-h').value = db.settings.inputUnits === 'inches' ? 60 : 1500;
   document.getElementById('ms-qty').value = 1;
   document.getElementById('ms-catalog').value = '';
   const defaultScope = measureStudioDefaultScope(order);
   measureStudioSetScope(defaultScope);
-  document.getElementById('ms-panel-count').value = 2;
+  document.getElementById('ms-panel-count').value = measureDefaultPanelCount({ winType: document.getElementById('ms-type').value });
   document.getElementById('ms-french-cols').value = 1;
   document.getElementById('ms-french-rows').value = 1;
   document.getElementById('ms-glass').value = 'Unknown / verify on site';
@@ -17231,6 +17374,7 @@ function managerApplyWindowPhotoAI(o, room, w, parsed = {}) {
   const scopeKey = w.measureScope || orderMeasureScope(o);
   const applied = [];
   if (parsed.window_type && parsed.window_type !== 'unknown' && WIN_TYPES.some(t => t.key === parsed.window_type)) {
+    if (w.winType !== parsed.window_type) delete w.panelCount;
     w.winType = normalizeMeasureWindowTypeForScope(scopeKey, parsed.window_type);
     if (parsed.panel_count) w.panelCount = Math.max(1, Math.min(6, parseInt(parsed.panel_count, 10) || 1));
     syncWindowPanelsForType(w, scopeKey);
@@ -17518,13 +17662,43 @@ function orderWorkPlanRows(order) {
   }).join('');
 }
 
+// Storage and workspace previews are independent. Try at most once in each direction.
+function projectPhotoSource(value) {
+  if (typeof value !== 'string') return '';
+  if (/^\/api\/v1\/files\/view\?key=[^#\s]+$/.test(value)) return value + '&media=2';
+  return /^(?:\/api\/v1\/legacy-crm\/thumb\/[A-Za-z0-9_-]{43}$|data:image\/(?:jpeg|png|gif|webp|avif);base64,)/i.test(value) ? value : '';
+}
+function projectPhotoImage(photo, label, originalFirst = false) {
+  const original = projectPhotoSource(photo?.url || photo);
+  const preview = projectPhotoSource(photo?.dataUrl);
+  const source = originalFirst ? original || preview : preview || original;
+  const backup = originalFirst ? preview : original;
+  const fallback = backup && backup !== source ? ` data-backup="${academyEsc(backup)}"` : '';
+  const missing = `<span>${academyEsc(label)} · не загрузилось</span>`;
+  if (!source) return missing;
+  return `<img src="${academyEsc(source)}" alt="${academyEsc(label)}"${fallback} onerror="if(this.dataset.backup){const next=this.dataset.backup;delete this.dataset.backup;this.src=next}else{this.hidden=true;this.nextElementSibling.hidden=false}"><span hidden>${academyEsc(label)} · не загрузилось</span>`;
+}
+function workOrderPhotosHtml(photos, printMode) {
+  const images = photos.filter(p => p && (!p.category || p.category === 'measurement') &&
+    !['document','video'].includes(p.kind) && !/^(video\/|application\/pdf)/i.test(p.mime || '') &&
+    (projectPhotoSource(p.url || p) || projectPhotoSource(p.dataUrl)));
+  if (!images.length) return '';
+  return `<div class="wo-block"><div class="wo-block-title">Фото с замера · ${images.length}</div>
+    <div class="wo-photos">${images.map((p,i) => {
+      const label = 'Фото ' + (i + 1);
+      const image = projectPhotoImage(p, label);
+      const original = projectPhotoSource(p.url || p);
+      return !printMode && original.startsWith('/') ? `<a href="${academyEsc(original)}" target="_blank" rel="noopener noreferrer" aria-label="Открыть оригинал · ${label}">${image}</a>` : `<div>${image}</div>`;
+    }).join('')}</div></div>`;
+}
 function renderWorkOrderHtml(order, printMode = false) {
+  if (order?.kpDeferredWindowIds?.length) order = projectAcceptedOrder(order);
   const client = getClient(order.clientId) || {};
   const site = projectSiteInfo(order, client);
   const siteSummary = projectSiteSummary(order, client);
   const rows = measureAllWindows(order);
   const photos = Array.isArray(order.photos) ? order.photos : [];
-  const notes = order.notes || '';
+  // Only siteInfo and technical fields belong on crew documents. Lead history is office-only.
   const workPlan = orderWorkPlanRows(order);
   const smart = technicalSheetSmartSummary(order);
   const technicalWarnings = orderInstallationTechnicalWarnings(order);
@@ -17584,12 +17758,6 @@ function renderWorkOrderHtml(order, printMode = false) {
         ${workPlan}
       </div>` : ''}
 
-      ${notes ? `
-      <div class="wo-block wo-notes">
-        <div class="wo-block-title">Особенности объекта</div>
-        <div>${academyEsc(notes)}</div>
-      </div>` : ''}
-
       </div>
 
       ${technicalWarnings.length ? `
@@ -17608,13 +17776,7 @@ function renderWorkOrderHtml(order, printMode = false) {
 
       ${smart.zones ? `${renderSmartWorkOrderKit(order)}${printMode || !smartPlans ? smartPlans : `<details class="wo-fold"><summary>Монтажные схемы смарт-плёнки · зон: ${smart.zones}</summary>${smartPlans}</details>`}` : ''}
 
-      ${photos.length ? `
-      <div class="wo-block">
-        <div class="wo-block-title">Фото с замера</div>
-        <div class="wo-photos">
-          ${photos.slice(0, 12).map(p => `<img src="${p.url || p.dataUrl || p}" alt="">`).join('')}
-        </div>
-      </div>` : ''}
+      ${workOrderPhotosHtml(photos, printMode)}
 
       <div class="wo-block wo-checklist">
         <div class="wo-block-title">Перед началом работ</div>
@@ -17688,7 +17850,7 @@ function renderWorkOrderWindows(order, rows) {
   const facts = technical => technical.length ? `<div class="wo-facts">${technical.map(item => `<span class="${item.includes('НЕ УКАЗАНО') ? 'wo-missing' : ''}">${academyEsc(item)}</span>`).join('')}</div>` : '';
   const total = list => {
     const counted = list.filter(item => !item.excluded);
-    return { windows: list.length, qty: counted.reduce((sum, item) => sum + item.qty, 0), area: counted.reduce((sum, item) => sum + item.area, 0) };
+    return { qty: counted.reduce((sum, item) => sum + item.qty, 0), area: counted.reduce((sum, item) => sum + item.area, 0) };
   };
   const film = item => item.film === 'плёнка не выбрана' ? `<small class="wo-missing">${item.film}</small>` : `<small>${academyEsc(item.film)}</small>`;
   const group = (list, title) => {
@@ -17701,7 +17863,7 @@ function renderWorkOrderWindows(order, rows) {
     const sum = total(list);
     return `
       <div class="wo-block wo-sizes">
-        <div class="wo-sizes-head"><div class="wo-block-title">${title}</div><b>Итого: ${sum.windows} ${projectWindowsWord(sum.windows)}, ${sum.qty} шт · ${sum.area.toFixed(2)} sq ft</b></div>
+        <div class="wo-sizes-head"><div class="wo-block-title">${title}</div><b>Итого: ${sum.qty} ${projectWindowsWord(sum.qty)} · ${sum.area.toFixed(2)} sq ft</b></div>
         <div class="wo-rooms">${rooms.map(room => {
           const one = key => new Set(room.items.map(key)).size === 1;
           const sameFilm = one(item => item.film);
@@ -17757,7 +17919,7 @@ function renderWorkOrderCut(order) {
 
 function openWorkOrder(orderId) {
   const order = getOrder(orderId);
-  if (!order) return;
+  if (!order || !orderUserCanAccess(order, currentUser())) return;
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content workspace-modal p-0 project-sizes-modal work-order-modal" role="dialog" aria-label="Заказ-наряд" data-rp-keep-layout>
@@ -17811,7 +17973,7 @@ function rpOpenPrintableDocument(title, html, options = {}) {
 
 function printWorkOrder(orderId) {
   const order = getOrder(orderId);
-  if (!order) return;
+  if (!order || !orderUserCanAccess(order, currentUser())) return;
   rpOpenPrintableDocument(`Заказ-наряд ${order.number}`, workOrderDocumentHtml(order), { pdf: button => saveWorkOrderPdf(order.id, button) });
 }
 /** The whole work order as one document: the same page is printed and turned into the PDF. */
@@ -17846,7 +18008,7 @@ function workOrderPdfFile(order) {
 }
 async function saveWorkOrderPdf(orderId, button) {
   const order = getOrder(orderId);
-  if (!order || button?.disabled) return;
+  if (!order || !orderUserCanAccess(order, currentUser()) || button?.disabled) return;
   const label = button?.dataset.label || button?.textContent || '';
   const setButton = (text, busy) => { if (button) { button.dataset.label = label; button.textContent = text; button.disabled = busy; } };
   setButton('Готовлю PDF…', true);
@@ -18136,7 +18298,7 @@ function workOrderBodyCss() {
     .wo-warning-foot { margin-top: 4px; }
     .wo-sizes-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; margin-bottom: 6px; font-size: 14px; }
     .wo-sizes-head .wo-block-title { margin: 0; }
-    .wo-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr)); gap: 10px 14px; align-items: start; }
+    .wo-rooms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); gap: 10px 14px; align-items: start; }
     .wo-room { min-width: 0; border: 1px solid ${line(24)}; border-radius: 4px; overflow: hidden; break-inside: avoid; }
     .wo-room-head { display: flex; align-items: baseline; gap: 10px; padding: 5px 10px; background: ${line(9)}; font-size: 14px; }
     .wo-room-head > span { flex: 1; min-width: 0; }
@@ -18186,11 +18348,13 @@ function installerTechnicalRoomTotalsHtml(order) {
   return `<div class="tech-room-totals">${roomHtml}${flag}</div>`;
 }
 function renderTechnicalSheetHtml(order, printMode = false) {
+  if (order?.kpDeferredWindowIds?.length) order = projectAcceptedOrder(order);
   const client = getClient(order.clientId) || {};
   const rows = measureAllWindows(order);
   const smart = technicalSheetSmartSummary(order);
+  const fold = (title, body) => !body || printMode ? body : `<details class="ts-fold"><summary>${title}</summary>${body}</details>`;
   return `
-    <div class="tech-sheet pdf-document ${printMode ? '' : 'p-5'}">
+    <div class="tech-sheet pdf-document ${printMode ? '' : 'ts-compact'}">
       <div class="flex items-start justify-between gap-4 mb-5">
         <div>
           <h1 class="text-2xl font-black">${academyEsc(order.number)} · ${academyEsc(client.name || '')}</h1>
@@ -18209,12 +18373,12 @@ function renderTechnicalSheetHtml(order, printMode = false) {
         <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Repeater zones</div><div class="font-black text-lg">${smart.repeaters || '—'}</div></div>` : ''}
       </div>
       ${projectLines(order).length ? `<div class="mb-5"><h3 class="font-black mb-2">Услуги проекта</h3><div class="grid gap-2">${projectLineScopeRows(order)}</div></div>` : ''}
-      ${renderSmartRoomInstallationPlans(order)}
-      ${installerTechnicalRoomTotalsHtml(order)}
+      ${fold('Схемы монтажа', renderSmartRoomInstallationPlans(order))}
+      ${fold('Итоги по помещениям', installerTechnicalRoomTotalsHtml(order))}
       ${rows.length ? rows.map(({ room, win }, idx) => {
         const cat = windowCatalog(win);
         const scope = measureScopeInfo(win.measureScope || measureScopeByCatalog(cat));
-        return `
+        const detail = `
           <div class="tech-window mb-3">
             <div class="flex items-center justify-center bg-slate-50 rounded-lg border border-slate-100">${windowSVG(win, { maxPx: 150 })}</div>
             <div>
@@ -18240,8 +18404,18 @@ function renderTechnicalSheetHtml(order, printMode = false) {
             </div>
           </div>
         `;
+        if (printMode) return detail;
+        const unit = db.settings.inputUnits === 'inches' ? '″' : ' мм';
+        return `<details class="ts-row">
+          <summary>
+            <span class="ts-thumb">${windowSVG({...win,id:'ts_'+win.id}, { maxPx: 54, showDims: false })}</span>
+            <span><b>${academyEsc(room.name)} · ${academyEsc(win.name || 'Окно ' + (idx+1))}</b><br>${academyEsc(measureWindowTypeShortName(winTypeInfo(win.winType)))} · ${measurePanelSummary(win)}</span>
+            <strong>${measureMmToInput(win.width)} × ${measureMmToInput(win.height)}${unit} · ${windowQtyOf(win)} шт.</strong>
+            <span>${academyEsc(cat ? [cat.brand,cat.model].filter(Boolean).join(' ') : win.filmType || 'Плёнка не выбрана')}</span>
+            <strong>${windowAreaSqft(win).toFixed(2)} sq ft</strong>
+          </summary>${detail}</details>`;
       }).join('') : projectLines(order).length ? '' : `<div class="p-5 rounded-lg bg-slate-50 border text-center text-gray-500">Замеры ещё не добавлены.</div>`}
-      ${renderCutSheetHtml(order, printMode, true)}
+      ${fold('Раскрой плёнки', renderCutSheetHtml(order, printMode, true))}
       <footer class="pdf-footer">ROLANPRO · ${academyEsc(order.number)} · Технический лист сформирован ${academyEsc(new Date().toLocaleDateString('ru-RU'))}</footer>
     </div>
   `;
@@ -18386,6 +18560,7 @@ function filmCutContinuousRollHtml(run, runIndex, printMode = false) {
   </section>`;
 }
 function renderCutSheetHtml(order, printMode = false, embedded = false) {
+  if (order?.kpDeferredWindowIds?.length) order = projectAcceptedOrder(order);
   // Owner 2026-12-17: «нужна понятная схема: старт, крой и всё» — one roll scheme per material,
   // no KPI tiles, no 60"/72" comparison and no duplicate table (those stay in the project workspace).
   const client = getClient(order.clientId) || {};
@@ -18453,7 +18628,7 @@ function openTechnicalSheet(orderId) {
   const canManage = orderUserCanManage(viewer);
   state.modal = `
     <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-      <div class="modal-content workspace-modal p-0" style="max-width: 72rem; width: 94vw;">
+      <div class="modal-content workspace-modal p-0 ts-modal" role="dialog" aria-label="ТЗ-лист монтажа" data-rp-keep-layout>
         <div class="measure-head">
           <div>
             <h3 class="text-xl font-black">ТЗ-лист монтажа</h3>
@@ -18465,7 +18640,7 @@ function openTechnicalSheet(orderId) {
             <button class="btn-ghost" onclick="closeModal()">✕</button>
           </div>
         </div>
-        <div style="max-height:82vh;overflow:auto;">${renderTechnicalSheetHtml(order)}</div>
+        <div class="ts-scroll">${renderTechnicalSheetHtml(order)}</div>
       </div>
     </div>`;
   render();
@@ -22465,9 +22640,9 @@ function installerServiceCodeByCategory(category) {
 }
 function installerServiceRateByCategory(category) {
   const serviceCode = installerServiceCodeByCategory(category);
-  const serviceRate = Number(db.settings.installerRates?.serviceTypes?.[serviceCode]);
-  if (serviceRate > 0) return serviceRate;
-  return Number(db.settings.installerRates?._defaults?.[category]) || Number(db.settings.installerRates?._defaults?.other) || 2.5;
+  const legacy = db.settings.installerRates;
+  const rate = legacy?.serviceTypes?.[serviceCode] ?? legacy?._defaults?.[category] ?? legacy?._defaults?.other;
+  return Math.max(0, Number(rate) || 0);
 }
 function syncLegacyInstallerServiceRate(serviceCode, rate) {
   // Since 2026-10-24 installer rates live only in the service directory; the old
@@ -22483,7 +22658,7 @@ function syncLegacyInstallerServiceRate(serviceCode, rate) {
   return Math.abs(previousRate - normalizedRate) > 0.001;
 }
 function filmRate(filmTypeName) {
-  if (!filmTypeName) return db.settings.installerRates?._defaults?.other ?? 2.5;
+  if (!filmTypeName) return installerServiceRateByCategory('other');
   const explicit = db.settings.installerRates?.types?.[filmTypeName];
   return explicit != null ? explicit : filmDefaultRate(filmTypeName);
 }
@@ -22959,8 +23134,8 @@ function installerRateForQuickLine(_user, line) {
   const catalog = getCatalogItem(line?.catalogId);
   const category = canonicalCatalogCategory(catalog?.category || primaryServiceInfo(line?.serviceType)?.catalogCategory || 'other');
   const serviceCode = canonicalServiceCodeForOrderService(line?.serviceType);
-  const serviceRate = Number(db.settings.installerRates?.serviceTypes?.[serviceCode]);
-  return serviceRate > 0 ? serviceRate : installerServiceRateByCategory(category);
+  const serviceRate = db.settings.installerRates?.serviceTypes?.[serviceCode];
+  return serviceRate == null ? installerServiceRateByCategory(category) : Math.max(0, Number(serviceRate) || 0);
 }
 function orderQuickInstallerPayoutForUser(o, user) {
   return projectActiveQuickLines(o)
@@ -23041,11 +23216,18 @@ function orderInstallerPayoutBreakdown(o) {
 }
 
 // Per-order aggregates
+// The import line already includes the unpriced glass. Preserve explicitly priced
+// windows, real services and costs, but do not add the $10 catalog fallback again.
+function projectMeasuredRetailPrice(o, win) {
+  if (o._importSource === 'wiz' && !o._wizPlaceholderCleared && !win.offeringId && !win.catalogId &&
+      !win.filmType && (win.pricePerSqft == null || win.pricePerSqft === '') &&
+      (o.priceOverridePerSqft == null || o.priceOverridePerSqft === '') &&
+      (o.extraServices || []).some(line => Number(line.price) > 0 && wizImportPlaceholderLine(line))) return 0;
+  return windowRetailPrice(win, o.complexity || 'standard', o.priceOverridePerSqft);
+}
 function orderFilmRevenue(o) {
-  const cx = o.complexity || 'standard';
-  const ov = o.priceOverridePerSqft;
   let s = 0;
-  (o.measurements?.rooms || []).forEach(r => (r.windows || []).forEach(w => { s += windowRetailPrice(w, cx, ov); }));
+  (o.measurements?.rooms || []).forEach(r => (r.windows || []).forEach(w => { s += projectMeasuredRetailPrice(o, w); }));
   return s;
 }
 function orderExtraServicesRevenue(o) {
@@ -24134,13 +24316,22 @@ function orderDebt(o) {
 function setOldOrderStillOwed(orderId, owed) {
   const o = getOrder(orderId);
   if (!o || o._importSource !== 'wiz' || currentUser()?.role !== 'owner') return;
+  if (owed && (!orderPaidBeforeCrm(o) || orderAmountDue(o) <= 0)) return;
+  if (!owed && !o.oldOrderStillOwed) return;
   const at = new Date().toISOString();
   if (owed) o.oldOrderStillOwed = { at, by: state.currentUserId || null };
   else delete o.oldOrderStillOwed;
   o.timeline = o.timeline || [];
   o.timeline.push({ at, key: owed ? 'old_order_still_owed' : 'old_order_paid_before', by: state.currentUserId || null });
   save();
-  render();
+  if (typeof historyRefresh === 'function') historyRefresh(orderId);
+  else render();
+}
+function projectOldDebtToggle(o) {
+  if (!o || currentUser()?.role !== 'owner' || orderAmountDue(o) <= 0) return '';
+  const showDebt = orderPaidBeforeCrm(o);
+  if (!showDebt && !o.oldOrderStillOwed) return '';
+  return `<button type="button" class="btn-ghost text-xs" onclick="setOldOrderStillOwed('${jsQuote(o.id)}',${showDebt})">${showDebt ? 'Ещё должен · ' + fmtMoneyCents(orderAmountDue(o)) : 'Оплачен до CRM'}</button>`;
 }
 /** «Старые заказы, оплачены до CRM»: what left the debts, so the owner can return a client who still owes. */
 function renderOldPaidOrders() {
@@ -24574,6 +24765,7 @@ function visibleClientsForUser(user = currentUser()) {
   return (db?.clients || []).filter(client => clientIds.has(client.id));
 }
 const ORDER_FINANCIAL_TIMELINE_KEYS = new Set([
+  'ai_gateway_historical_deposit', 'premium_proposal_published',
   'deposit_received', 'payment_received', 'stripe_paid', 'payout_paid',
   'stripe_link_created', 'invoice_sent', 'premium_proposal_accepted',
   // UI stage 1 review r1 (b1): «расчёт изменён» lines may carry a price or a total.
@@ -24587,7 +24779,7 @@ const ORDER_FINANCIAL_TIMELINE_KEYS = new Set([
 function orderTimelineForUser(order, user = currentUser()) {
   const items = order?.timeline || [];
   if (orderUserOwns(order, user)) return items;
-  return items.filter(ev => !ORDER_FINANCIAL_TIMELINE_KEYS.has(ev.key));
+  return items.filter(ev => (ev.key !== 'notes' || user?.role === 'manager') && !ORDER_FINANCIAL_TIMELINE_KEYS.has(ev.key));
 }
 function windowArea(w) { return windowAreaSqft(w) * M2_PER_SQFT; } // sqft -> m², panel-aware
 function roomArea(r) { return (r.windows || []).reduce((s, w) => s + windowArea(w), 0); }
@@ -25921,6 +26113,17 @@ function parseHash() {
   const consultationHash = h.match(/^#\/consultation\/([^/?#]+)\/?$/);
   if (consultationHash) { state.view = 'dashboard'; state.openOrderId = null; pendingConsultationCard = decodeURIComponent(consultationHash[1]); openPendingConsultationCard(); }
   if (/^#\/menu\/?$/.test(h) && currentUser()?.role === 'measurer') { state.view = 'dashboard'; state.openOrderId = null; state.mobileSidebarOpen = true; }
+  // The common frame opens the same existing field functions, using its canonical section registry.
+  const fieldSection = h.match(/^#\/(tasks|payroll|analytics|documents|academy|gena|profile|notifications)\/?$/)?.[1];
+  const fieldRole = currentUser()?.role;
+  if (typeof window !== 'undefined' && window.__RP_FIELD_ROLE__ && fieldSection && (fieldRole === 'installer' || fieldRole === 'measurer')) {
+    if (fieldRole === 'installer' && ['documents','gena','academy'].includes(fieldSection)) {
+      state.view = 'installerMore'; installerDayBox().sub = fieldSection === 'documents' ? 'docs' : fieldSection;
+    } else if (fieldSection === 'profile' && fieldRole === 'installer') state.view = 'installerProfile';
+    else if (['tasks','payroll','analytics','academy','notifications'].includes(fieldSection)) state.view = fieldSection;
+    state.openOrderId = null;
+    if (fieldSection === 'notifications') { state.modal = null; try { markAllRead(); } catch (_) {} }
+  }
   if (/^#\/dashboard\/?$/.test(h)) { state.view = 'dashboard'; state.openOrderId = null; }
   // The new interface (/crm) has one menu for every section; a section it has
   // not redrawn yet opens here by its address: #/section/<key>.
@@ -26375,7 +26578,8 @@ function closeMobileSidebar() {
 // A standalone field project card keeps only a return destination inside the shared calendar.
 function fieldCalendarReturnHref() {
   try {
-    const value = new URLSearchParams(String(location.search || '')).get('returnTo') || '';
+    const query = typeof window !== 'undefined' && window.top !== window.self ? window.parent.location.search : location.search;
+    const value = new URLSearchParams(String(query || '')).get('returnTo') || '';
     return value.length <= 1800 && /^\/crm\/calendar(?:\?[A-Za-z0-9_=&-]+)?$/.test(value) ? value : '';
   } catch (error) { return ''; }
 }
@@ -26391,7 +26595,9 @@ async function returnFromFieldCalendarProject() {
 function openFieldCalendar() {
   state.view = 'dashboard';
   state.openOrderId = null;
-  location.assign(fieldCalendarReturnHref() || '/crm/calendar');
+  const href = fieldCalendarReturnHref() || '/crm/calendar';
+  if (typeof window !== 'undefined' && window.top !== window.self && typeof window.crmStay === 'function') window.crmStay(href);
+  else location.assign(href);
   return '<div class="card">Открываем календарь…</div>';
 }
 
@@ -26400,6 +26606,11 @@ function selectAppView(key) {
   if (state.installerDay) { state.installerDay.sub = ''; state.installerDay.form = {}; }
   // Owner, 2026-12-23/24: one calendar for everyone. Installers and measurers open the unified CRM calendar.
   if (key === 'calendar' && (user?.role === 'installer' || user?.role === 'measurer')) { openFieldCalendar(); return; }
+  if (typeof window !== 'undefined' && window.__RP_FIELD_ROLE__ && (user?.role === 'installer' || user?.role === 'measurer')) {
+    const target = key === 'workday' || key === 'measurements' ? 'dashboard' : key;
+    const href = (window.__RP_FIELD_PATHS__ || {})[target];
+    if (href && window.top !== window.self && window.parent.location.pathname !== href && typeof window.crmStay === 'function') { window.crmStay(href); return; }
+  }
   if (key === 'workday' && user?.role === 'installer') { state.view = 'dashboard'; location.hash = '#/dashboard'; render(); return; }
   if (key === 'roleTesting' && user?.role === 'owner') { window.openRoleTesting?.(); return; }
   if (key === 'installerOps' && (user?.role === 'owner' || user?.role === 'manager')) {
@@ -27919,7 +28130,7 @@ function renderOwnerPanel() {
       const cat = windowCatalog(w);
       const key = cat?.category || 'other';
       if (!byCategory[key]) byCategory[key] = { revenue: 0, cost: 0, sqft: 0 };
-      const px = windowRetailPrice(w, o.complexity || 'standard', o.priceOverridePerSqft);
+      const px = projectMeasuredRetailPrice(o, w);
       byCategory[key].revenue += px;
       byCategory[key].cost += windowFilmCost(w) + windowInstallerPayout(w);
       byCategory[key].sqft += windowActualAreaSqft(w);
@@ -28383,7 +28594,10 @@ function pulseBusinessSnapshot(user, period, now = new Date(), offset = 0) {
     const date = new Date(value);
     return date >= start && date < end;
   };
-  const paid = orders.filter(order => within(order.paidAt));
+  // One row per paid order. Chart and KPI use the same population, timestamp and cents.
+  const paid = orders.filter(order => within(order.paidAt)).map(order => ({
+    at: new Date(order.paidAt), cents: Math.round(orderRevenue(order) * 100)
+  }));
   const created = orders.filter(order => within(order.createdAt));
   // A column is a day, seven days of a month, a month of a year, or a year when «Всё» is longer than a year.
   const months = (end.getFullYear() - start.getFullYear()) * 12 + end.getMonth() - start.getMonth();
@@ -28397,12 +28611,12 @@ function pulseBusinessSnapshot(user, period, now = new Date(), offset = 0) {
     const to = new Date(Math.min(next(from), end));
     const since = from;
     bars.push({ label: step === 'year' ? String(from.getFullYear()) : from.toLocaleDateString(locale, step === 'month' ? { month: 'short' } : { day: 'numeric', month: 'short' }),
-      value: paid.filter(order => new Date(order.paidAt) >= since && new Date(order.paidAt) < to)
-        .reduce((sum, order) => sum + orderRevenue(order), 0) });
+      value: paid.filter(row => row.at >= since && row.at < to)
+        .reduce((sum, row) => sum + row.cents, 0) / 100 });
     from = to;
   }
   return { start, end, bars, paid: paid.length, created: created.length,
-    revenue: paid.reduce((sum, order) => sum + orderRevenue(order), 0),
+    revenue: paid.reduce((sum, row) => sum + row.cents, 0) / 100,
     active: orders.filter(order => !['completed', 'review_received'].includes(order.status)).length,
     clients: visibleClientsForUser(user).length };
 }
@@ -34400,7 +34614,7 @@ function renderInstallerProfile() {
       <h3>Договоры</h3>
       ${contracts.length ? contracts.map(doc => `<a class="btn-ghost" href="${academyEsc(doc.url || '#')}" target="_blank" rel="noopener">${academyEsc(doc.name || 'Договор')}</a>`).join('') : '<p>Подписанных договоров пока нет.</p>'}
     </div>
-  </section>`;
+  ${window.__RP_FIELD_ROLE__ === 'installer' ? `<div class="card"><h3>Рабочие действия</h3><button type="button" class="btn-ghost" onclick="installerOpenProblem()">Сообщить о проблеме</button>${installerShiftOn() ? '<button type="button" class="btn-ghost" onclick="stopCanonicalInstallerShift()">Завершить смену</button>' : ''}</div>` : ''}</section>`;
 }
 function installerSavePayout() {
   const u = currentUser();
@@ -34602,7 +34816,6 @@ function openOrder(id) {
     return;
   }
   state.ordersKanbanFullscreen = false;
-  state.orderClassicMode = false;
   state.plainEditOrderId = null;
   state.modal = null;
   state.view = 'orderDetails';
@@ -34850,6 +35063,24 @@ function openOrderWorkspaceFromTemplate(templateId, title, icon = '•', color =
       </div>
     </div>`;
   render();
+  const archive = document.querySelector('.order-workspace-modal-body [data-sent-proposals]');
+  if (order && archive && orderUserCanSeeMoney(order, currentUser())) loadSentProposalPdfs(archive, order.id);
+}
+
+async function loadSentProposalPdfs(container, oid) {
+  const path = '/api/v1/proposals/archive?order=' + encodeURIComponent(oid);
+  try {
+    const response = await fetch(path, {credentials:'same-origin',cache:'no-store'});
+    if (!response.ok) throw new Error('archive');
+    const {data} = await response.json();
+    if (!container.isConnected || container.dataset.sentProposals !== String(oid)) return;
+    container.innerHTML = '<b>КП · архив PDF</b>' + (data.length ? data.map(row => {
+      const url = path + '&id=' + encodeURIComponent(row.proposal_id);
+      const caption = [row.proposal_code,row.variant_label].filter(Boolean).join(' · ');
+      const date = row.sent_pdf.queued_for ? 'Поставлено в очередь на ' + fmtDateTime(row.sent_pdf.queued_for) : 'Сохранено при отправке ' + fmtDateTime(row.sent_pdf.created_at);
+      return `<div class="flex items-center flex-wrap gap-2"><a class="underline" href="${academyEsc(url)}" target="_blank" rel="noopener noreferrer">${academyEsc(caption)} · Открыть PDF</a><small>${academyEsc(date)}</small><a class="underline" href="${academyEsc(url)}&amp;download=1" download>Скачать</a></div>`;
+    }).join('') : ' · Здесь появятся версии после отправки.');
+  } catch { container.textContent = 'Не удалось загрузить архив КП. Откройте документы ещё раз.'; }
 }
 
 function renderOrderCleanProgress(o) {
@@ -37611,7 +37842,7 @@ function projectSetWindowSolution(oid, rid, wid, field, value, inMeasurement = f
 // Services are projections of the existing commercial scope, never a second estimate.
 function projectServiceGroups(o) {
   const groups = new Map();
-  const windows = measureAllWindows(o);
+  const windows = measureAllWindows(o?.kpDeferredWindowIds?.length ? projectAcceptedOrder(o) : o);
   windows.forEach(({ win }) => {
     const direction = win.measureScope || o.serviceType || 'solar_film';
     const id = win.offeringId ? `offering:${win.offeringId}` : `direction:${direction}`;
@@ -37697,7 +37928,7 @@ function projectLines(o) {
         unit: 'sqft',
         unitShort: 'sq ft',
         qty: projectAreaSqftTotal(group.windows.map(win => windowActualAreaSqft(win))),
-        price: sum(win => windowRetailPrice(win, complexity, o.priceOverridePerSqft)),
+        price: sum(win => projectMeasuredRetailPrice(o, win)),
         materialCost: sum(win => windowFilmCost(win)),
         installerPay: windowsTypedPay != null ? windowsTypedPay : sum(win => windowInstallerPayout(win) * (typeof installerWindowPayFactor === 'function' ? installerWindowPayFactor(o, win) : (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1))),
         installerPayTyped: windowsTypedPay != null,
@@ -37843,9 +38074,10 @@ function projectWindowsWord(count) {
 
 /** The kind of a line in words: its direction and how it is counted. */
 function projectLineNote(line) {
+  const count = line.kind === 'windows' ? line.windows.reduce((n, win) => n + windowQtyOf(win), 0) : 0;
   const direction = primaryServiceInfo(line.direction)?.title || '';
   const how = line.kind === 'windows'
-    ? `${line.windows.length} ${projectWindowsWord(line.windows.length)}`
+    ? `${count} ${projectWindowsWord(count)}`
     : line.kind === 'included'
       ? `входит в «${serviceOffering(line.includedBy)?.name || 'услугу'}»`
       : PROJECT_LINE_KIND_LABELS[line.kind] || '';
@@ -39140,8 +39372,11 @@ function projectReferenceHeaderHtml(o, c, primary, { user, internalEconomics, vi
       <section class="project-ref-card project-ref-client">
         <div class="project-ref-band" style="--ref-band:#8fdbc4"><b>Клиент</b><small>${academyEsc(o.number)}</small></div>
         ${projectPassHtml(o, c, { showVisit: false, stageHue })}
+        ${typeof projectTagsHtml === 'function' && ['manager','owner'].includes(user?.role) ? projectTagsHtml(o) : ''}
         <div class="project-ref-client-info">${c?.email ? `<span>${academyEsc(c.email)}</span>` : '<span>Почта не указана</span>'}</div>${projectReferenceTeamHtml(o)}
         <div class="project-ref-mini"><span>Метраж <b>${area>0 ? area.toFixed(2)+' sq ft' : 'Нет замеров'}</b></span><span>Цена за sq ft <b>${academyEsc(rate)}</b></span></div>
+        ${typeof projectMeasureDatesHtml === 'function' ? projectMeasureDatesHtml(o) : ''}
+        ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o,c) : ''}
       </section>
       <section class="project-ref-card project-ref-pulse" style="--project-stage-tone:${stageHue}">
         <div class="project-ref-band" style="--ref-band:${stageHue}"><b>Пульс проекта</b><small>${academyEsc(stage.label || stateLabel)}</small></div>
@@ -39155,10 +39390,9 @@ function projectReferenceHeaderHtml(o, c, primary, { user, internalEconomics, vi
           ${metric('Оплачено',historical && !paid ? 'До CRM' : fmtMoneyCents(paid),paid>0||historical?'#22c55e':'#ef4444',historical?null:paidPct)}
           ${metric(depositPct !== null ? `${depositLabel} ${depositPct}%` : depositLabel,deposit > 0 || quote.requested === 0 ? fmtMoneyCents(deposit) : 'Не определён','#377cf4',depositPct)}
         </div>
-        <div class="project-ref-debt"><span>${academyEsc(debtLabel)}: <b>${academyEsc(dueText)}</b></span>${o.depositReceived ? '<span>Аванс отмечен полученным</span>' : ''}</div>
+        <div class="project-ref-debt"><span>${academyEsc(debtLabel)}: <b>${academyEsc(dueText)}</b></span>${typeof projectOldDebtToggle === 'function' ? projectOldDebtToggle(o) : ''}${o.depositReceived ? '<span>Аванс отмечен полученным</span>' : ''}</div>
         ${internalEconomics ? `<div class="project-ref-owner-finance">${finances}</div>` : ''}
         ${notices.trim() ? `<div class="project-pass-notices">${notices}</div>` : ''}
-        ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o,c) : ''}
         ${o.actSignature ? `<div class="project-command-signed">Акт подписан: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
       </section>
     </div>
@@ -40359,10 +40593,14 @@ function refreshProjectWorkspaceBody(oid, workspace, renderer, fallback) {
   if (body && openId && openId !== oid) return;
   if (!o || !body) { fallback(oid); return; }
   const top = body.scrollTop;
+  const expanded = [...body.querySelectorAll('details[data-edit-section][open]')].map(el => el.dataset.editSection);
+  const vertical = [...body.querySelectorAll('[data-workspace-scroll]')].map(item => item.scrollTop);
   const horizontal = [...body.querySelectorAll('.project-estimate-table-wrap')].map(item => item.scrollLeft);
   body.innerHTML = renderer(o);
+  body.querySelectorAll("details[data-edit-section]").forEach(el => { el.open = expanded.includes(el.dataset.editSection); });
   const restore = () => {
     body.scrollTop = top;
+    body.querySelectorAll('[data-workspace-scroll]').forEach((item, index) => { item.scrollTop = vertical[index] || 0; });
     body.querySelectorAll('.project-estimate-table-wrap').forEach((item, index) => { item.scrollLeft = horizontal[index] || 0; });
   };
   restore();
@@ -40439,6 +40677,14 @@ function projectEstimateCostRowHtml(label, amount, details) {
 function renderProjectEstimateWorkspace(o) {
   const canSeeInternalEconomics = orderUserCanSeeInternalEconomics(o, currentUser());
   if (typeof projectEnsureDistance === 'function') projectEnsureDistance(o);
+  const pages = [
+    ['summary', 'Состав КП'], ['sizes', 'Замер и материалы'], ['services', 'Услуги'],
+    ['price', canSeeInternalEconomics ? 'Цена и себестоимость' : 'Параметры цены'],
+    ...(canSeeInternalEconomics ? [['costs', 'Расходы и монтаж'], ['profit', 'Прибыль']] : []),
+  ];
+  const active = pages.find(([key]) => state.estimatePage?.oid === o.id && state.estimatePage.key === key)?.[0] || 'summary';
+  const panel = key => `<div class="estimate-pane" data-estimate-pane="${key}" ${active === key ? '' : 'hidden'}>`;
+  if (o?.kpDeferredWindowIds?.length) o = projectAcceptedOrder(o);
   const storedQuickLines = projectQuickLines(o);
   const quickLines = projectEstimateQuickLinesForBasis(o);
   const ignoredQuickLineCount = storedQuickLines.length - quickLines.length;
@@ -40474,7 +40720,7 @@ function renderProjectEstimateWorkspace(o) {
       <td data-label="Услуга / материал">${projectWindowSolutionHtml(o, room, win)}<div class="text-xs mt-1">${academyEsc(cat ? `${cat.brand} ${cat.model}` : 'Плёнка не выбрана')}</div></td>
       <td data-label="Площадь, sqft" class="money">${area.toFixed(2)}</td>
       <td data-label="Цена / sqft"><input aria-label="Цена за sqft" type="number" min="0" step="0.5" value="${Number(defaultPrice || 0)}" onchange="projectEstimateUpdateWindowPrice('${o.id}','${room.id}','${win.id}',this.value)"></td>
-      <td data-label="Клиенту" class="money"><b>${fmtMoney(windowRetailPrice(win, o.complexity || 'standard', o.priceOverridePerSqft))}</b></td>
+      <td data-label="Клиенту" class="money"><b>${fmtMoney(projectMeasuredRetailPrice(o, win))}</b></td>
       ${canSeeInternalEconomics ? `<td data-label="Себестоимость" class="money">${fmtMoney(windowFilmCost(win))}</td>` : ''}
     </tr>`;
   })).join('');
@@ -40515,6 +40761,11 @@ function renderProjectEstimateWorkspace(o) {
       <div class="project-estimate-kpi"><span>Услуги</span><strong>${projectLines(o).filter(line => line.kind !== 'included').length}</strong></div>
       ${canSeeInternalEconomics ? `<div class="project-estimate-kpi"><span>Себестоимость</span><strong class="text-red-600">${fmtMoney(pss.total)}</strong></div><div class="project-estimate-kpi"><span>Валовая прибыль / маржа</span><strong class="${margin >= 0 ? 'text-emerald-700' : 'text-red-600'}">${fmtMoney(margin)} · ${marginPct.toFixed(1)}%</strong></div>` : ''}
     </div>
+    <nav class="estimate-pages" aria-label="Разделы расчёта">
+      ${pages.map(([key, label]) => `<button type="button" aria-pressed="${active === key}" data-estimate-page="${key}" onclick="projectEstimatePage(this)">${label}</button>`).join('')}
+    </nav>
+    <div class="estimate-content" data-workspace-scroll>
+    ${panel('summary')}
     <div class="project-estimate-quick">
       <div class="project-estimate-section-head"><div><h4>Объём и расчёт</h4><div class="text-xs text-gray-500">Площадь каждой услуги считается по комнатам и окнам. Все услуги входят в один итог проекта и одно КП.</div></div>${pendingSizedServices.length ? `<button class="btn-primary text-sm" onclick="openProjectDirectionWindow('${o.id}','${jsQuote(offeringServiceType(pendingSizedServices[0]))}','services')">Добавить комнаты и окна</button>` : '<span class="tag bg-emerald-50 text-emerald-700">Все услуги рассчитаны</span>'}</div>
       <div class="project-estimate-quick-grid">
@@ -40524,22 +40775,26 @@ function renderProjectEstimateWorkspace(o) {
         <div class="project-estimate-quick-card"><span>Расход плёнки</span><strong>${Number(filmPlan.consumedSqft || 0).toFixed(2)} sqft</strong></div>
         <div class="project-estimate-quick-card"><span>Отход раскроя</span><strong>${Number(filmPlan.wastePct || 0).toFixed(1)}% · ${Number(filmPlan.rollWasteSqft || 0).toFixed(2)} sqft</strong></div>
         <div class="project-estimate-quick-card"><span>Доступ / сложность</span><strong>${T('complexity'+(o.complexity||'standard').charAt(0).toUpperCase()+(o.complexity||'standard').slice(1))} · ×${Number(db.settings.complexityCoefs?.[o.complexity||'standard'] || 1).toFixed(2)}</strong></div>
-        <div class="project-estimate-quick-card"><span>Окна / двери</span><strong>${measureAllWindows(o).length} · ${fmtMoney(orderRevenue(o))}</strong></div>
+        <div class="project-estimate-quick-card"><span>Окна / двери</span><strong>${measureAllWindows(o).reduce((count, { win }) => count + windowQtyOf(win), 0)} шт.</strong></div>
         <div class="project-estimate-quick-card"><span>Исполнители</span><strong>${installerPay.byInstaller.length ? installerPay.byInstaller.map(row => academyEsc(row.name)).join(', ') : 'ставка категории · команда не назначена'}</strong></div>
-        <div class="project-estimate-quick-card"><span>Плёнка с отходом раскроя</span><strong>${fmtMoney(pss.film)}</strong></div>
-        <div class="project-estimate-quick-card"><span>Оплата бригады</span><strong>${fmtMoney(pss.installers)}</strong></div>
+        ${canSeeInternalEconomics ? `<div class="project-estimate-quick-card"><span>Плёнка с отходом раскроя</span><strong>${fmtMoney(pss.film)}</strong></div>
+        <div class="project-estimate-quick-card"><span>Оплата бригады</span><strong>${fmtMoney(pss.installers)}</strong></div>` : ''}
       </div>
     </div>
     ${ignoredQuickLineCount ? `<div class="order-clean-note mt-3" style="border-color:#bfdbfe;background:#eff6ff;color:#1e40af"><b>Расчёт идёт по замеру.</b> ${ignoredQuickLineCount} черновик(а) быстрого ввода не участвуют в цене и КП, поэтому пустая строка больше не блокирует документ.</div>` : ''}
     ${canSeeInternalEconomics ? orderFilmPriceGapNoteHtml(o) : ''}
     ${issues.length ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>До КП нужно проверить:</b> ${issues.map(academyEsc).join(', ')}.</div>` : `<div class="order-clean-note mt-3" style="border-color:#86efac;background:#f0fdf4;color:#166534"><b>Расчёт заполнен.</b> Проверьте цену клиенту и подтвердите переход к КП.</div>`}
-    ${unverifiedMeasurements.length && !orderClientSizesSettled(o) ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Размеры клиента.</b> По ним можно рассчитать проект и выпустить КП (${unverifiedMeasurements.length} окон). Когда клиент примет КП, уточнять их не нужно — за размеры отвечает менеджер.</div>` : ''}
+    ${unverifiedMeasurements.length && !orderClientSizesSettled(o) ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Размеры клиента.</b> По ним можно рассчитать проект и выпустить КП (${unverifiedMeasurements.length} поз.). Когда клиент примет КП, уточнять их не нужно — за размеры отвечает менеджер.</div>` : ''}
 
     <section class="project-estimate-section">
       <div class="project-estimate-section-head"><div><h4>Позиции проекта → единое КП</h4><div class="text-xs text-gray-500">Одна строка — одна услуга проекта. Именно этот состав, объём, материал и цена фиксируются при подтверждении расчёта и переходят в новую версию КП. У каждой строки позже остаются свои дата и исполнитель.</div></div><span class="tag bg-blue-50 text-blue-700">Источник КП</span></div>
       ${projectLinesTableHtml(o, { money: true, economics: canSeeInternalEconomics })}
     </section>
 
+    </div>
+    ${panel('services')}
+    </div>
+    ${panel('sizes')}
     <section class="project-estimate-section">
       <div class="project-estimate-section-head"><div><h4>1. Замер и материалы</h4><div class="text-xs text-gray-500">Обязательная основа расчёта и КП: помещения, окна, размеры и выбранная плёнка.</div></div></div>
       <div class="overflow-x-auto project-estimate-table-wrap"><table class="project-estimate-table"><thead><tr><th>Помещение / окно</th><th>Материал</th><th class="money">sqft</th><th>Цена продажи / sqft</th><th class="money">Клиенту</th>${canSeeInternalEconomics ? '<th class="money">Себестоимость материала</th>' : ''}</tr></thead><tbody>${materialRows || `<tr><td colspan="${canSeeInternalEconomics ? 6 : 5}" class="text-gray-500">${orderNeedsMeasurements(o) ? 'Сначала завершите замер.' : 'Окон нет — услуги этого проекта не требуют размеров (раздел «2. Услуги»).'}</td></tr>`}</tbody></table></div>
@@ -40550,6 +40805,8 @@ function renderProjectEstimateWorkspace(o) {
       <div class="overflow-x-auto project-estimate-table-wrap"><table class="project-estimate-table"><thead><tr><th>Тип</th><th>Описание</th><th>Кол-во</th><th>Цена клиенту, всего</th><th></th></tr></thead><tbody>${serviceRows || '<tr><td colspan="5" class="text-gray-500">Дополнительных услуг нет.</td></tr>'}</tbody></table></div>
     </section>
 
+    </div>
+    ${panel('costs')}
     ${canSeeInternalEconomics ? `<section class="project-estimate-section">
       <div class="project-estimate-section-head"><div><h4>3. Прямые расходы проекта</h4><div class="text-xs text-gray-500">Не показываются клиенту, но уменьшают прибыль и маржу.</div></div><button class="btn-primary text-sm" onclick="projectEstimateAddExpense('${o.id}','other')">+ Добавить расход</button></div>
       <div class="overflow-x-auto project-estimate-table-wrap"><table class="project-estimate-table"><thead><tr><th>Категория</th><th>Комментарий</th><th>Сумма</th><th>Чья ошибка</th><th></th></tr></thead><tbody>${typeof smartFilmPurchaseRowHtml === 'function' ? smartFilmPurchaseRowHtml(o) : ''}${expenseRows || (orderUsesSmartFilm(o) ? '' : '<tr><td colspan="5" class="text-gray-500">Дополнительных расходов нет.</td></tr>')}</tbody></table></div>
@@ -40560,6 +40817,8 @@ function renderProjectEstimateWorkspace(o) {
       <div>${installerRows || `<div class="order-clean-note">Команда ещё не назначена. В себестоимость уже включён резерв оплаты по базовым ставкам категорий: <b>${fmtMoney(installerPay.total)}</b>.</div>`}</div>
     </section>` : ''}
 
+    </div>
+    ${panel('price')}
     <section class="project-estimate-section">
       <div class="project-estimate-section-head"><div><h4>${canSeeInternalEconomics ? '5. Параметры и себестоимость' : '3. Параметры цены'}</h4><div class="text-xs text-gray-500">${canSeeInternalEconomics ? 'Владелец видит внутренние расходы и прибыль.' : 'Менеджер назначает только цену продажи, которая попадёт в КП.'}</div></div></div>
       <div class="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3">
@@ -40572,6 +40831,8 @@ function renderProjectEstimateWorkspace(o) {
       ${canSeeInternalEconomics ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-x-6">${costLines.map(([label, amount, details]) => projectEstimateCostRowHtml(label, amount, details)).join('')}</div><div class="order-clean-list-row mt-2" style="border-top:2px solid #cbd5e1"><span><b>Общая себестоимость проекта</b></span><b class="text-red-600">${fmtMoney(pss.total)}</b></div>` : ''}
     </section>
 
+    </div>
+    ${panel('profit')}
     ${canSeeInternalEconomics ? `<details class="project-estimate-section project-net-profit" ${state._projectNetProfitOpen ? 'open' : ''} ontoggle="state._projectNetProfitOpen=this.open">
       <summary class="project-estimate-section-head" style="cursor:pointer"><div><h4>6. Чистая прибыль с долей расходов компании · оценка</h4><div class="text-sm font-bold ${profitability.netProfit >= 0 ? 'text-emerald-700' : 'text-slate-700'}">${fmtMoney(profitability.netProfit)} · открыть расчёт</div></div></summary>
       ${profitability.revenueShare >= 0.99 && profitability.projectCount <= 1 ? `<div class="order-clean-note mb-3" style="border-color:#bfdbfe;background:#eff6ff;color:#1e40af"><b>В этом месяце пока один проект.</b> На него ложатся все постоянные расходы месяца (${fmtMoney(profitability.fixedPool)}), поэтому цифра ниже выглядит как убыток. Она выровняется, когда появятся другие проекты месяца. Решение о цене принимайте по валовой прибыли и марже вверху.</div>` : ''}
@@ -40599,6 +40860,8 @@ function renderProjectEstimateWorkspace(o) {
       <div class="order-clean-note mt-3">Это управленческий резерв, а не налоговая декларация. Фактические федеральные и California налоги подтверждает бухгалтер; оплаченные суммы учитываются отдельно в финансах.</div>
     </details>` : ''}
 
+    </div>
+    </div>
     <div class="project-estimate-footer">
       ${typeof projectTotalEditHtml === 'function' && currentUser()?.role === 'owner' && !CLOSED_PROJECT_STATUSES.includes(o.status) ? `<div class="project-estimate-total" style="flex-basis:100%">${projectTotalEditHtml(o).replace(/projectCard(Set|Reset)Total\(/g, 'projectEstimate$1Total(')}</div>` : ''}
       <div class="text-xs text-gray-500">${projectEstimateIsApproved(o) ? `Подтверждено ${fmtDateTime(o.projectEstimateApprovedAt)}` : issues.length ? `Нужно проверить: ${academyEsc(issues.join(', '))}.` : 'Готово к подтверждению и формированию КП.'}</div>
@@ -40606,15 +40869,25 @@ function renderProjectEstimateWorkspace(o) {
     </div>`;
 }
 
+function projectEstimatePage(button) {
+  const body = button.closest('[data-workspace="project-estimate"]');
+  if (!body) return;
+  const key = button.dataset.estimatePage;
+  state.estimatePage = { oid: body.dataset.oid, key };
+  body.querySelectorAll('[data-estimate-page]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+  body.querySelectorAll('[data-estimate-pane]').forEach(item => { item.hidden = item.dataset.estimatePane !== key; });
+  body.querySelector('.estimate-content').scrollTop = 0;
+}
 function openProjectEstimateWorkspace(oid) {
   if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return; // Owner, 2026-11-22: closed project needs the owner's approval.
   const o = getOrder(oid);
   if (!o) return;
   if (!orderUserCanSeeMoney(o, currentUser())) { alert('Расчёт проекта доступен только владельцу и назначенному менеджеру.'); return; }
   projectSyncServicesFromWindows(oid);
+  state.estimatePage = null;
   state.modal = `
     <div class="modal-backdrop order-workspace-backdrop" onclick="if(event.target===this) closeModal()">
-      <div class="modal-content workspace-modal order-workspace-modal order-workspace-modal-wide" style="--workspace-color:#0f766e" onclick="event.stopPropagation()">
+      <div class="modal-content workspace-modal order-workspace-modal order-workspace-modal-wide estimate-dialog" style="--workspace-color:#0f766e" onclick="event.stopPropagation()">
         <header class="order-workspace-modal-head">
           <button type="button" class="workspace-back" onclick="closeModal()">← К проекту</button><div class="order-workspace-modal-heading"><span class="order-workspace-modal-icon">🧮</span><div><div class="order-workspace-modal-kicker">${academyEsc(o.number)}</div><h3>Расчёт проекта перед КП</h3></div></div>
           <button type="button" class="order-workspace-close" onclick="closeModal()" aria-label="Закрыть расчёт проекта">×</button>
@@ -40750,6 +41023,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${renderOrderActionCard({ icon: '📋', title: 'Заказ-наряд', sub: hasMeasurements ? 'размеры, материалы и фото без цен' : 'услуги и количество без цен', onclick: `openWorkOrder('${o.id}')`, disabled: !hasWorkScope })}
       ${renderOrderActionCard({ icon: '🎞', title: 'Лист раскроя', sub: plan.pieces?.length ? `${plan.pieces.length} деталей` : 'нужны ширина и высота каждого стекла', onclick: `openCutSheet('${o.id}')` })}
     </div>` : `
+    <section class="order-clean-note mb-2" data-sent-proposals="${academyEsc(o.id)}">Загружаю архив КП…</section>
     <div class="order-clean-mini-grid">
       ${renderOrderCleanMini('КП', proposal ? 'создано' : 'нет')}
       ${renderOrderCleanMini('Оплата', proposal?.paymentClaim?.status === 'pending_review' ? 'проверить Chase' : (proposalStripeUrl ? (proposal?.stripe?.paid || o.stripe?.paid ? 'оплачено' : 'карта готова') : 'Zelle / ACH / карта'))}
@@ -40813,12 +41087,12 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
 
   const photosBody = `
     <div class="order-clean-mini-grid">
-      ${renderOrderCleanMini('Фото', String((o.photos || []).length))}
+      ${renderOrderCleanMini('Файлы', String((o.photos || []).length))}
       ${renderOrderCleanMini('История', String((visibleTimeline || []).length))}
       ${renderOrderCleanMini('Рекламации', String((o.complaints || []).length || 0))}
     </div>
+    ${projectReferenceFilesHtml(o,u)}
     <div class="order-clean-actions mt-3">
-      ${renderOrderActionCard({ icon: '📷', title: 'Добавить фото', sub: 'до / после / замер', onclick: `addOrderPhoto('${o.id}')`, disabled: !(canManage || canMeasure || (u.role==='installer' && (o.installerIds||[]).includes(u.id))) })}
       ${renderOrderActionCard({ icon: '💬', title: 'Комментарий', sub: 'в историю заказа', onclick: `openOrderCommentModal('${o.id}')` })}
     </div>
     ${recentTimeline.length ? `<div class="mt-3">${renderOrderCleanRows(recentTimeline.map(ev => [T(ev.key), `${fmtDateTime(ev.at)}${ev.note ? ' · ' + academyEsc(ev.note).slice(0, 60) : ''}`]))}</div>` : `<div class="order-clean-note mt-3">История пока пустая.</div>`}`;
@@ -40837,7 +41111,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
         ? '<button class="btn-ghost order-clean-back" onclick="returnFromFieldCalendarProject()">← Календарь</button>'
         : `<button class="btn-ghost order-clean-back" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>` }
       <div class="order-clean-heading">${academyEsc(c?.name || o.number || 'Проект')}</div>
-      ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button></div></details>` : ''}
+      ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button></div></details>` : ''}
     </div>
     ${typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : ''}
     ${canManage ? '</div>' : ''}
@@ -40855,7 +41129,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
         ${renderOrderWorkspaceTile({ orderId: o.id, key: 'schedule', icon: '📅', title: isInstaller ? 'Задача и выезд' : 'Календарь и команда', summary: events.length ? `${events.length} события` : 'События не назначены', badge: isInstaller ? T(o.status) : (installers.length ? `${installers.length}` : 'команда'), body: scheduleBody, color: '#0891b2', soft: '#ecfeff' })}
         ${isInstaller ? '' : renderOrderWorkspaceTile({ orderId: o.id, key: 'payment', icon: '💵', title: 'Оплата', summary: canSeeMoney ? (orderDebt(o) > 0 ? `Долг ${fmtMoney(orderDebt(o))}` : orderNoDebtText(o, 'Оплачено полностью')) : 'Скрыто по роли', badge: canSeeMoney ? (canSeeInternalEconomics ? `${(orderMarginPct(o)*100).toFixed(0)}%` : (orderDebt(o) > 0 ? 'долг' : orderClientOwes(o) ? 'оплачено' : 'нет долга')) : 'скрыто', body: financeBody, color: '#059669', soft: '#ecfdf5' })}
         ${isInstaller ? '' : renderOrderWorkspaceTile({ orderId: o.id, key: 'route', icon: '🧭', title: 'Маршрут заказа', summary: `Лид: ${orderLeadIntentLabel(o)} · проект: ${orderServiceSummaryLabel(o)}`, badge: `${orderMeasureScopes(o).length} услуг`, body: routeBody, color: '#4f46e5', soft: '#eef2ff' })}
-        ${renderOrderWorkspaceTile({ orderId: o.id, key: 'history', icon: '🗂', title: 'Файлы и история', summary: `${(o.photos||[]).length} фото · ${(visibleTimeline||[]).length} событий`, badge: 'журнал', body: photosBody, color: '#475569', soft: '#f8fafc' })}
+        ${renderOrderWorkspaceTile({ orderId: o.id, key: 'history', icon: '🗂', title: 'Файлы и история', summary: `${(o.photos||[]).length} файлов · ${(visibleTimeline||[]).length} событий`, badge: 'журнал', body: photosBody, color: '#475569', soft: '#f8fafc' })}
       </div>
     </div>`;
 }
@@ -40953,551 +41227,8 @@ function renderOrderDetails(id) {
     return renderInstallerTechnicalWorkspace(o, c, u);
   }
   if (projectIsHistory(o) && !orderIsHistoricalDraft(o) && canSeeMoney && ['owner','manager'].includes(u.role)) return editBanner + renderHistoricalProjectOverview(o, c, u);
-  // «Кабинет проекта» — пробный вид владельца (private/legacy/project-cabinet.js).
-  if (typeof projectCabinetEnabled === 'function' && projectCabinetEnabled(u) && state.projectCabinetBypass !== o.id) return editBanner + projectCabinetHtml(o, c, u, { canManage, canMeasure, canSeeMoney });
-  if (!state.orderClassicMode || u.role !== 'owner') {
-    return editBanner + renderOrderCleanDetails(o, c, u, { canManage, canMeasure, canSeeMoney, visibleTimeline });
-  }
-
-  return `
-  <div class="mb-4 flex gap-2 flex-wrap">
-    <button class="btn-ghost" onclick="state.view='orders'; location.hash=''; render();">← ${T('orders')}</button>
-    <button class="btn-primary" onclick="state.orderClassicMode=false; render();">Вернуться в чистый вид</button>
-  </div>
-
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-    <!-- Left: main -->
-    <div class="lg:col-span-2 space-y-4">
-      ${renderOrderPassport(o, c, u, { canManage, canMeasure, canSeeMoney })}
-      <div class="card order-legacy-summary">
-        <div class="flex items-start justify-between">
-          <div>
-            <div class="text-xs text-gray-500">${T('orderNo')}</div>
-            <div class="text-2xl font-bold">${o.number}</div>
-            ${o.serviceType ? `<div class="mt-1"><span class="tag bg-blue-100 text-blue-800">${academyEsc(orderServiceSummaryLabel(o))}</span></div>` : ''}
-            ${(o.tags||[]).length ? `<div class="mt-1 flex flex-wrap gap-1">${(o.tags||[]).map(t => { const ti = tagInfo(t); return `<span class="tag bg-amber-100 text-amber-800">${ti.icon} ${ti.label}</span>`; }).join('')}</div>` : ''}
-          </div>
-          <span class="status-badge ${getOrderStatus(o).color} text-sm">${T(o.status)}</span>
-        </div>
-
-        <!-- Progress bar -->
-        <div class="mt-4 flex items-center gap-1">
-          ${['stepNew','stepConsultation','stepMeasurement','stepProposal','stepInstallation','stepAct','stepPayment','stepDone'].map((lbl,i) => {
-            const curStep = getOrderStatus(o).step;
-            const done = i < curStep; const cur = i === curStep;
-            return `<div class="flex-1 text-center">
-              <div class="h-2 rounded-full ${done?'bg-emerald-500':cur?'bg-blue-500':'bg-gray-200'}"></div>
-              <div class="text-xs mt-1 ${done?'text-emerald-700':cur?'text-blue-700':'text-gray-400'}">${T(lbl)}</div>
-            </div>`;
-          }).join('')}
-        </div>
-
-        ${u.role === 'installer' ? `
-        <!-- Installer view: NO finances. Only their payout + areas + films -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-6 text-sm">
-          <div><div class="text-gray-500">${T('plannedArea')}</div><div class="font-semibold text-base">${orderPlannedAreaSqft(o).toFixed(2)} ${T('sqft')}</div></div>
-          <div><div class="text-gray-500">${T('actualArea')}</div><div class="font-semibold text-base ${Math.abs(orderActualAreaSqft(o) - orderPlannedAreaSqft(o))>0.01?'text-amber-600':''}">${orderActualAreaSqft(o).toFixed(2)} ${T('sqft')}</div></div>
-          <div class="bg-emerald-50 rounded-lg p-2"><div class="text-emerald-700 text-xs">💰 Ваша выплата</div><div class="font-bold text-base text-emerald-700">${fmtMoney(orderInstallerPayoutPerPerson(o, u.id))}</div></div>
-          <div><div class="text-gray-500">${T('complexity')}</div><div class="font-semibold text-base">${T('complexity'+ (o.complexity||'standard').charAt(0).toUpperCase()+ (o.complexity||'standard').slice(1))}</div></div>
-        </div>
-        ` : canManage ? `
-        <!-- Manager/Owner view: full finances -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-6 text-sm">
-          <div><div class="text-gray-500">${T('plannedArea')}</div><div class="font-semibold text-base">${orderPlannedAreaSqft(o).toFixed(2)} ${T('sqft')}</div></div>
-          <div><div class="text-gray-500">${T('actualArea')}</div><div class="font-semibold text-base ${Math.abs(orderActualAreaSqft(o) - orderPlannedAreaSqft(o))>0.01?'text-amber-600':''}">${orderActualAreaSqft(o).toFixed(2)} ${T('sqft')}</div></div>
-          <div><div class="text-gray-500">${T('revenue')}</div><div class="font-semibold text-base text-emerald-600">${fmtMoney(orderRevenue(o))}</div></div>
-          <div><div class="text-gray-500">${T('pss')}</div><div class="font-semibold text-base text-red-600">${fmtMoney(orderPSS(o).total)}</div></div>
-        </div>
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3 text-sm">
-          <div><div class="text-gray-500">${T('margin')}</div><div class="font-semibold text-base ${orderMargin(o)>0?'text-emerald-600':'text-red-600'}">${fmtMoney(orderMargin(o))}</div></div>
-          <div><div class="text-gray-500">${T('marginPct')}</div><div class="font-semibold text-base ${orderMarginPct(o)>0.3?'text-emerald-600':orderMarginPct(o)>0?'text-amber-600':'text-red-600'}">${(orderMarginPct(o)*100).toFixed(1)}%</div></div>
-          <div><div class="text-gray-500">${T('paid')}</div><div class="font-semibold text-base">${o.paid != null ? fmtMoney(o.paid) : '—'}</div></div>
-          <div><div class="text-gray-500">${T('debt')}</div><div class="font-semibold text-base ${orderDebt(o)>0?'text-red-600':'text-gray-400'}">${fmtMoney(orderDebt(o))}</div></div>
-        </div>
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3 text-sm">
-          <div><div class="text-gray-500">${T('manager')}</div><div>${getUser(o.managerId)?.name || '—'}</div></div>
-          <div><div class="text-gray-500">${T('measurer')}</div><div>${getUser(o.measurerId)?.name || '—'}</div></div>
-          <div><div class="text-gray-500">${T('installers')}</div><div>${(o.installerIds||[]).map(id=>getUser(id)?.name).filter(Boolean).join(', ') || '—'}</div></div>
-          <div><div class="text-gray-500">${T('complexity')}</div><div>${T('complexity'+ (o.complexity||'standard').charAt(0).toUpperCase()+ (o.complexity||'standard').slice(1))} ×${(Number(db.settings?.complexityCoefs?.[o.complexity||'standard']) || 1).toFixed(2)}</div></div>
-        </div>
-        ` : `
-        <!-- Measurer view: no money, only technical work -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-6 text-sm">
-          <div><div class="text-gray-500">Плановая площадь</div><div class="font-semibold text-base">${orderPlannedAreaSqft(o).toFixed(2)} ${T('sqft')}</div></div>
-          <div><div class="text-gray-500">Фактическая площадь</div><div class="font-semibold text-base">${orderActualAreaSqft(o).toFixed(2)} ${T('sqft')}</div></div>
-          <div><div class="text-gray-500">Комнат / зон</div><div class="font-semibold text-base">${(o.measurements?.rooms || []).length}</div></div>
-          <div><div class="text-gray-500">Окон / панелей</div><div class="font-semibold text-base">${measureAllWindows(o).length}</div></div>
-        </div>
-        <div class="mt-3 p-3 rounded-lg bg-blue-50 border border-blue-100 text-sm text-blue-900">
-          Режим замерщика: финансы, цены, маржа, оплаты и зарплата скрыты. В заказе видны только клиент, адрес, контакт, задача, замер, фото, чертёж и технический лист.
-        </div>
-        `}
-      </div>
-
-      ${renderOrderServiceWorkflow(o)}
-
-      <!-- Measurements -->
-      <div class="card">
-        <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
-          <h3 class="font-semibold">${T('measurements')}</h3>
-          ${(canMeasure || canManage) ? `<div class="flex gap-2 flex-wrap">
-            ${canMeasure && !o.measurementAcceptedAt && o.status === 'measurement_scheduled' ? `<button class="btn-primary text-sm bg-emerald-600 hover:bg-emerald-700" onclick="acceptMeasurementTask('${o.id}')">✓ Принять замер</button>` : ''}
-            ${canManage ? `<button class="btn-primary text-sm" onclick="openManagerMeasureModal('${o.id}')">➕ Замеры по объекту</button>` : ''}
-            ${canMeasure ? `<button class="btn-primary text-sm bg-slate-900 hover:bg-slate-800" onclick="openMeasurerV25ForOrder('${o.id}')">🧭 Полевой замер</button>` : ''}
-            <button class="btn-ghost text-sm" onclick="openWorkOrder('${o.id}')">Заказ-наряд</button>
-            ${canManage ? `<button class="btn-ghost text-sm" onclick="openWindowTemplateModal('${o.id}')">📋 Шаблон раскладки</button>` : ''}
-            ${canManage ? `<button class="btn-primary text-sm" onclick="addRoom('${o.id}')">+ ${T('addRoom')}</button>` : ''}
-            ${canManage && (o.measurements?.rooms||[]).some(r => (r.windows||[]).length) ? `<button class="btn-primary text-sm bg-slate-700 hover:bg-slate-800" onclick="openProfessionalKP('${o.id}')">📐 Единое КП</button>` : ''}
-          </div>` : ''}
-        </div>
-        ${(o.measurements?.rooms||[]).length === 0 ? `<div class="text-sm text-gray-500">${T('hintEmptyMeasurements')}</div>` : ''}
-        ${(o.measurements?.rooms||[]).map(r => `
-          <div class="border rounded-lg p-3 mb-3 bg-gray-50">
-            <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
-              <input value="${r.name}" ${(canMeasure||canManage)?'':'readonly'} onchange="updateRoomName('${o.id}','${r.id}',this.value)" class="font-semibold bg-transparent border-0 p-0 focus:ring-0">
-              <div class="flex items-center gap-2 text-sm flex-wrap">
-                <span class="tag">${T('totalAreaRoom')}: ${roomActualAreaSqft(r).toFixed(1)} sq ft</span>
-                ${(canMeasure||canManage) ? `<button class="btn-ghost text-red-600 text-xs" onclick="deleteRoom('${o.id}','${r.id}')">✕</button>` : ''}
-              </div>
-            </div>
-            <!-- Кнопки добавления стоят НАД таблицей и не зависят от числа
-                 окон. Раньше они были под ней: каждое добавленное окно
-                 удлиняло таблицу, и кнопка уезжала вниз — замерщик на
-                 объекте каждый раз искал её заново. -->
-            ${(canMeasure||canManage) ? `<div class="flex gap-2 mb-2 flex-wrap">
-              <button class="btn-ghost text-sm" onclick="${canManage ? `openManagerMeasureModal('${o.id}')` : `addWindow('${o.id}','${r.id}')`}">+ ${canManage ? 'Быстрый ввод замеров' : T('addWindow')}</button>
-              ${canMeasure ? `<button class="btn-primary text-sm" onclick="openWindowSketch('${o.id}','${r.id}')">✏️ Нарисовать окно</button>` : ''}
-            </div>` : ''}
-            <div class="overflow-x-auto">
-              <table class="w-full text-sm">
-                <thead>
-                  <tr class="text-xs text-gray-500">
-                    <th class="text-left p-1">${T('window')}</th>
-                    <th class="text-left p-1">Тип</th>
-                    <th class="text-left p-1">${T('width')} (${db.settings.inputUnits==='inches'?T('inchesShort'):T('mm')})</th>
-                    <th class="text-left p-1">${T('height')} (${db.settings.inputUnits==='inches'?T('inchesShort'):T('mm')})</th>
-                    <th class="text-left p-1">${T('quantity')}</th>
-                    <th class="text-left p-1">${T('sqft')}</th>
-                    <th class="text-left p-1">Плёнка</th>
-                    ${canManage ? `<th class="text-left p-1">$/sqft</th><th class="text-left p-1">${T('sum')}</th>` : ''}
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${(r.windows||[]).map(w => {
-                    const groups = catalogByCategory();
-                    const inUnits = db.settings.inputUnits === 'inches';
-	                    const dispW = inUnits ? mm_to_inches(w.width || 0).toFixed(2) : (w.width || 0);
-	                    const dispH = inUnits ? mm_to_inches(w.height || 0).toFixed(2) : (w.height || 0);
-	                    const cat = windowCatalog(w);
-	                    const wScopeKey = w.measureScope || measureScopeByCatalog(cat) || orderMeasureScope(o);
-	                    const effPrice = w.pricePerSqft ?? o.priceOverridePerSqft ?? cat?.retailPerSqft ?? '';
-	                    const sum = windowRetailPrice(w, o.complexity || 'standard', o.priceOverridePerSqft);
-                    return `
-                    <tr>
-                      <td class="p-1"><input value="${w.name}" ${(canMeasure||canManage)?'':'readonly'} onchange="updateWin('${o.id}','${r.id}','${w.id}','name',this.value)"></td>
-	                      <td class="p-1">
-	                        <select ${(canMeasure||canManage)?'':'disabled'} onchange="updateWin('${o.id}','${r.id}','${w.id}','winType',this.value)" style="max-width:110px">
-	                          ${measureWindowTypeOptions(wScopeKey, w.winType || 'single_hung')}
-	                        </select>
-	                      </td>
-                      <td class="p-1"><input type="number" step="${inUnits?'0.25':'1'}" value="${dispW}" ${(canMeasure||canManage)?'':'readonly'} onchange="updateWinDim('${o.id}','${r.id}','${w.id}','width',this.value)"></td>
-                      <td class="p-1"><input type="number" step="${inUnits?'0.25':'1'}" value="${dispH}" ${(canMeasure||canManage)?'':'readonly'} onchange="updateWinDim('${o.id}','${r.id}','${w.id}','height',this.value)"></td>
-                      <td class="p-1"><input type="text" inputmode="numeric" value="${windowQtyFieldValue(w)}" ${(canMeasure||canManage)?'':'readonly'} onblur="updateWin('${o.id}','${r.id}','${w.id}','qty',parseWindowQty(this.value,{blank:'zero'}))"></td>
-                      <td class="p-1 font-semibold text-blue-600 whitespace-nowrap">${windowAreaSqft(w).toFixed(2)}</td>
-                      <td class="p-1">
-                        <select ${(canMeasure||canManage)?'':'disabled'} onchange="setWinCatalog('${o.id}','${r.id}','${w.id}',this.value)">
-                          <option value="">— выбрать —</option>
-                          ${Object.entries(groups).map(([catK, items]) => `
-                            <optgroup label="${catLabel(catK)}">
-                              ${items.map(c => `<option value="${c.id}" ${w.catalogId===c.id?'selected':''}>${c.brand} — ${c.model}</option>`).join('')}
-                            </optgroup>
-                          `).join('')}
-                        </select>
-                      </td>
-                      ${canManage ? `<td class="p-1"><input type="number" step="0.5" value="${effPrice}" placeholder="${cat?.retailPerSqft||'10'}" onchange="updateWin('${o.id}','${r.id}','${w.id}','pricePerSqft',this.value===''?null:parseFloat(this.value))" title="Цена за sqft (пусто = из каталога)"></td>
-                      <td class="p-1 font-semibold text-emerald-700 whitespace-nowrap">${fmtMoney(sum)}</td>` : ''}
-                      <td class="p-1">${(canMeasure||canManage)?`<button class="btn-ghost text-red-600 text-xs" onclick="deleteWin('${o.id}','${r.id}','${w.id}')">✕</button>`:''}</td>
-                    </tr>
-                  `;}).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        `).join('')}
-        <div class="text-right font-semibold mt-2 pt-2 border-t">
-          ${T('totalAreaOrder')}: <span class="text-blue-600">${orderPlannedAreaSqft(o).toFixed(2)} ${T('sqft')}</span>
-          ${canManage ? ` • ${T('retailPrice')}: ${fmtMoney(orderFilmRevenue(o))}` : ''}
-          ${canManage && o.complexity && o.complexity !== 'standard' ? ` • ${T('coefficient')}: ×${(db.settings.complexityCoefs[o.complexity]).toFixed(2)}` : ''}
-        </div>
-      </div>
-
-      <!-- Actual measurements + payout -->
-      ${canManage && (o.measurements?.rooms||[]).length > 0 ? `
-      <div class="card">
-        <div class="flex items-center justify-between mb-2">
-          <h3 class="font-semibold">${T('actualMeasurements')}</h3>
-          <button class="btn-ghost text-sm" onclick="copyPlannedToActual('${o.id}')">⤴ ${T('copyFromPlanned')}</button>
-        </div>
-        <p class="text-xs text-gray-500 mb-3">${T('actualMeasurementsHint')}</p>
-        ${(o.measurements?.rooms||[]).map(r => `
-          <div class="border rounded-lg p-3 mb-3 bg-amber-50/40">
-            <div class="flex items-center justify-between mb-2">
-              <div class="font-semibold text-sm">${r.name}</div>
-              <span class="tag">${T('actualArea')}: ${roomActualAreaSqft(r).toFixed(2)} ${T('sqft')}</span>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-sm">
-                <thead>
-                  <tr class="text-xs text-gray-500">
-                    <th class="text-left p-1">${T('window')}</th>
-                    <th class="text-left p-1">${T('filmType')}</th>
-                    <th class="text-left p-1">${T('actualWidth')} (${db.settings.inputUnits==='inches'?T('inchesShort'):T('mm')})</th>
-                    <th class="text-left p-1">${T('actualHeight')} (${db.settings.inputUnits==='inches'?T('inchesShort'):T('mm')})</th>
-                    <th class="text-left p-1">${T('actualQty')}</th>
-                    <th class="text-left p-1">${T('actualArea')} (sqft)</th>
-                    <th class="text-left p-1">${T('rate')}</th>
-                    <th class="text-left p-1">${T('installerPayout')}</th>
-                    <th class="text-left p-1">${T('diff')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${(r.windows||[]).map(w => {
-                    const c = windowCatalog(w);
-                    const planned = windowAreaSqft(w);
-                    const actual = windowActualAreaSqft(w);
-                    const rate = windowServiceInstallerRate(w);
-                    const payout = windowInstallerPayout(w);
-                    const diff = actual - planned;
-                    const inUnits = db.settings.inputUnits === 'inches';
-                    const aw = w.actualWidth ?? w.width;
-                    const ah = w.actualHeight ?? w.height;
-                    const dispAW = inUnits ? mm_to_inches(aw).toFixed(2) : aw;
-                    const dispAH = inUnits ? mm_to_inches(ah).toFixed(2) : ah;
-                    return `
-                    <tr>
-                      <td class="p-1 font-medium">${w.name}</td>
-                      <td class="p-1 text-xs"><span class="tag">${c ? c.brand + ' — ' + c.model : (w.filmType || '—')}</span></td>
-                      <td class="p-1"><input type="number" step="${inUnits?'0.25':'1'}" value="${dispAW}" onchange="updateActualWinDim('${o.id}','${r.id}','${w.id}','actualWidth',this.value)"></td>
-                      <td class="p-1"><input type="number" step="${inUnits?'0.25':'1'}" value="${dispAH}" onchange="updateActualWinDim('${o.id}','${r.id}','${w.id}','actualHeight',this.value)"></td>
-                      <td class="p-1"><input type="text" inputmode="numeric" value="${windowActualQtyOf(w)}" onblur="updateActualWin('${o.id}','${r.id}','${w.id}','actualQty',parseWindowQty(this.value,{blank:'zero'}))"></td>
-                      <td class="p-1 font-semibold text-amber-700 whitespace-nowrap">${actual.toFixed(2)}</td>
-                      <td class="p-1 text-xs">$${rate.toFixed(2)}</td>
-                      <td class="p-1 font-semibold text-purple-700 whitespace-nowrap">${fmtMoney(payout)}</td>
-                      <td class="p-1 text-xs ${Math.abs(diff)<0.01?'text-gray-400':diff>0?'text-emerald-600':'text-red-600'}">${diff>0?'+':''}${diff.toFixed(2)}</td>
-                    </tr>`;
-                  }).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        `).join('')}
-        <div class="text-right font-semibold mt-2 pt-2 border-t flex flex-wrap justify-end gap-4">
-          <span>${T('actualArea')}: <span class="text-amber-700">${orderActualAreaSqft(o).toFixed(2)} ${T('sqft')}</span></span>
-          <span>•</span>
-          <span>${T('installerPayoutTotal')}: <span class="text-purple-700">${fmtMoney(orderInstallerPayout(o))}</span></span>
-          ${(o.installerIds||[]).length > 1 ? `<span>•</span><span class="text-sm text-gray-600">${T('installerPayoutPer')}: <span class="text-purple-700 font-semibold">${fmtMoney(orderInstallerPayoutPerPerson(o))}</span></span>` : ''}
-        </div>
-      </div>
-
-      <!-- Order economics: complexity, finance, extras -->
-      ${canManage ? `
-      <div class="card">
-        <h3 class="font-semibold mb-1">⚙️ Параметры проекта</h3>
-        <p class="text-xs text-gray-500 mb-3">Сложность влияет на цену клиенту (множитель) и аренду оборудования. Цена за sqft — ручное переопределение прайса. Маркетинг и Оплачено — для расчёта реальной маржи и долга.</p>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div>
-            <label>Сложность работ</label>
-            <select onchange="setOrderField('${o.id}','complexity',this.value)">
-              ${['standard','ladder','tower','alpinism'].map(k => `<option value="${k}" ${(o.complexity||'standard')===k?'selected':''}>${T('complexity'+k.charAt(0).toUpperCase()+k.slice(1))} ×${(Number(db.settings?.complexityCoefs?.[k]) || 1).toFixed(2)}</option>`).join('')}
-            </select>
-          </div>
-          <div>
-            <label>Расстояние от офиса (км)</label>
-            <input type="number" step="1" value="${o.distanceKm||0}" onchange="setOrderField('${o.id}','distanceKm',this.value)" title="Считается бензин в ПСС">
-          </div>
-          <div>
-            <label>Цена за sqft (вручную)</label>
-            <input type="number" step="0.5" value="${o.priceOverridePerSqft==null?'':o.priceOverridePerSqft}" placeholder="из каталога" onchange="setOrderField('${o.id}','priceOverridePerSqft',this.value===''?null:parseFloat(this.value))" title="Если пусто — берётся цена из выбранной плёнки">
-          </div>
-          <div>
-            <label>Маркетинг ($)</label>
-            <input type="number" step="1" value="${o.marketing||0}" onchange="setOrderField('${o.id}','marketing',this.value)" title="Затраты на привлечение клиента">
-          </div>
-          <div>
-            <label>Оплачено клиентом ($)</label>
-            <input type="number" step="1" value="${o.paid==null?'':o.paid}" placeholder="—" onchange="setOrderField('${o.id}','paid',this.value)">
-          </div>
-          <div class="flex flex-col">
-            <label>&nbsp;</label>
-            <button class="btn-ghost text-sm text-left" onclick="openApplyFilmModal('${o.id}','order')">🎞 Применить плёнку ко всему проекту</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="font-semibold">${T('extraServices')}</h3>
-          <button class="btn-primary text-sm" onclick="addExtraService('${o.id}')">${T('addExtraService')}</button>
-        </div>
-        ${(o.extraServices||[]).length === 0 ? `<div class="text-sm text-gray-500">—</div>` : `
-        <table class="w-full text-sm">
-          <thead><tr class="text-xs text-gray-500"><th class="text-left p-1">${T('type')}</th><th class="text-left p-1">${T('quantity')}</th><th class="text-left p-1">${T('retailPrice')}</th><th class="text-left p-1">${T('cost')}</th><th></th></tr></thead>
-          <tbody>
-            ${(o.extraServices||[]).map(x => `
-              <tr class="border-t">
-                <td class="p-1">
-                  <select onchange="updateExtraService('${o.id}','${x.id}','type',this.value)">
-                    <option value="washing" ${x.type==='washing'?'selected':''}>${T('serviceWashing')}</option>
-                    <option value="removal" ${x.type==='removal'?'selected':''}>${T('serviceRemoval')}</option>
-                    <option value="silicone" ${x.type==='silicone'?'selected':''}>${T('serviceSilicone')}</option>
-                    <option value="custom" ${x.type==='custom'?'selected':''}>${T('serviceCustom')}</option>
-                  </select>
-                </td>
-                <td class="p-1"><input type="number" step="0.5" value="${x.qty||1}" onchange="updateExtraService('${o.id}','${x.id}','qty',this.value)"></td>
-                <td class="p-1"><input type="number" step="1" value="${x.price||0}" onchange="updateExtraService('${o.id}','${x.id}','price',this.value)"></td>
-                <td class="p-1"><input type="number" step="1" value="${x.cost||0}" onchange="updateExtraService('${o.id}','${x.id}','cost',this.value)"></td>
-                <td class="p-1"><button class="btn-ghost text-red-600 text-xs" onclick="deleteExtraService('${o.id}','${x.id}')">✕</button></td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-        `}
-      </div>
-
-      <div class="card">
-        <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
-          <h3 class="font-semibold">${T('extraExpenses')}</h3>
-          <div class="flex gap-1 flex-wrap">
-            ${['gas','consumables','delivery','helper','electric','connect','other'].map(t => `<button class="btn-ghost text-xs" onclick="addExtraExpense('${o.id}','${t}')">+ ${T('expense'+t.charAt(0).toUpperCase()+t.slice(1))}</button>`).join('')}
-          </div>
-        </div>
-        ${(o.extraExpenses||[]).length === 0 ? `<div class="text-sm text-gray-500">—</div>` : `
-        <table class="w-full text-sm">
-          <thead><tr class="text-xs text-gray-500"><th class="text-left p-1">${T('type')}</th><th class="text-left p-1">${T('notes')}</th><th class="text-left p-1 w-32">${T('sum')}</th><th></th></tr></thead>
-          <tbody>
-            ${(o.extraExpenses||[]).map(e => `
-              <tr class="border-t">
-                <td class="p-1"><span class="tag">${T('expense'+(e.type||'other').charAt(0).toUpperCase()+(e.type||'other').slice(1)) || e.type}</span></td>
-                <td class="p-1"><input value="${e.label||''}" onchange="updateExtraExpense('${o.id}','${e.id}','label',this.value)"></td>
-                <td class="p-1"><input type="number" step="1" value="${e.amount||0}" onchange="updateExtraExpense('${o.id}','${e.id}','amount',this.value)"></td>
-                <td class="p-1"><button class="btn-ghost text-red-600 text-xs" onclick="deleteExtraExpense('${o.id}','${e.id}')">✕</button></td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-        `}
-      </div>
-
-      <div class="card">
-        <h3 class="font-semibold mb-1">🎞 План раскроя плёнки</h3>
-        <p class="text-xs text-gray-500 mb-3">CRM считает листы для резки по каждой панели: размер стекла + 3" с каждой стороны. Затем выбирает выгодный раскрой на рулонах 60" и 72" и группирует панели рядом, если это экономит пленку.</p>
-        ${(() => {
-          const plan = calcFilmPlan(o);
-          if (!plan.combinations.length) {
-            return plan.unfit?.length
-              ? `<div class="text-sm rounded-lg border border-red-200 bg-red-50 text-red-700 p-3 font-semibold">Есть ${plan.unfit.length} лист(а), которые не помещаются на 60"/72". Проверьте размер панели, деление или наличие спец-рулона.</div>`
-              : '<div class="text-sm text-gray-500">Нет окон с размерами.</div>';
-          }
-          const rows = plan.combinations.map((c, idx) => {
-            const winLabels = c.items.map(it => `${academyEsc(filmCutPieceLabel(it))}${c.items.length>1?' (рядом)':''}`).join('<br>');
-            const cutSheets = c.items.map(it => `${academyEsc(it.label || 'panel')}: ${filmCutSheetLabel(it)}${it.rotated ? ' · rotate' : ''}`).join('<br>');
-            const used = c.usedWidthMm ? `${filmCutInLabel(c.usedWidthMm, 1)} из ${filmCutInLabel(c.rollWidth, 0)}` : '—';
-            return `<tr class="border-t ${c.shared?'bg-amber-50':''}">
-              <td class="p-2 text-xs">${idx+1}</td>
-              <td class="p-2">${winLabels}</td>
-              <td class="p-2 text-xs text-gray-600">${cutSheets}</td>
-              <td class="p-2"><span class="tag">${filmCutInLabel(c.rollWidth, 0)}</span></td>
-              <td class="p-2 font-semibold">${filmCutInLabel(c.cutLengthMm, 1)}</td>
-              <td class="p-2 text-xs">${used}${c.shared ? '<br>несколько листов в один отрез' : ''}</td>
-            </tr>`;
-          }).join('');
-          const totalRows = Object.entries(plan.totals).map(([rw, mm]) =>
-            `<div class="flex justify-between p-2 bg-gray-50 rounded"><span>Рулон ${filmCutInLabel(Number(rw), 0)}:</span><b>${(mm/1000).toFixed(2)} м / ${filmCutInLabel(mm, 1)}</b></div>`
-          ).join('');
-          const unfit = plan.unfit?.length ? `<div class="mt-3 p-2 rounded bg-red-50 text-sm text-red-700 font-semibold">Есть ${plan.unfit.length} лист(а), которые не помещаются на 60"/72". Проверьте деление панели или нужен спец-рулон.</div>` : '';
-          return `
-            <div class="overflow-x-auto">
-              <table class="w-full text-sm">
-                <thead><tr class="text-xs text-gray-500"><th class="text-left p-1">№</th><th class="text-left p-1">Окно / панель</th><th class="text-left p-1">Лист с запасом</th><th class="text-left p-1">Рулон</th><th class="text-left p-1">Отрез</th><th class="text-left p-1">Загрузка ширины</th></tr></thead>
-                <tbody>${rows}</tbody>
-              </table>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mt-3">${totalRows}</div>
-            <div class="mt-3 p-3 bg-blue-50 rounded text-sm flex justify-between flex-wrap gap-2">
-              <span>Стекло: <b>${plan.usefulSqft.toFixed(2)} sqft</b></span>
-              <span>Листы с запасом: <b>${plan.cutSqft.toFixed(2)} sqft</b></span>
-              <span>Расход рулона: <b>${plan.consumedSqft.toFixed(2)} sqft</b></span>
-              <span>Отход: <b class="${plan.wastePct>30?'text-red-600':plan.wastePct>15?'text-amber-600':'text-emerald-700'}">${plan.wastePct.toFixed(1)}%</b></span>
-            </div>
-            ${unfit}
-          `;
-        })()}
-      </div>
-
-      <div class="card">
-        <h3 class="font-semibold mb-3">📊 ${T('pssBreakdown')}</h3>
-        ${(() => {
-          const p = orderPSS(o);
-          const lines = [
-            ['Плёнка (с отходом)', p.film],
-            ['Выплата специалистам по установке', p.installers],
-            ['Бензин', p.gas],
-            ['% менеджера', p.manager],
-            ['% замерщика', p.measurer],
-            ['Расходники', p.consumables],
-            ['Аренда оборудования', p.rent],
-            ['Себест-ть доп.услуг', p.extraServicesCost],
-            ['Доп. расходы (вручную)', p.manual],
-            ['Реклама (доля бюджета месяца)', p.marketing],
-          ];
-          return `<table class="w-full text-sm"><tbody>
-            ${lines.map(([n,v]) => `<tr class="border-t"><td class="p-1.5 text-gray-600">${n}</td><td class="p-1.5 text-right font-mono">${fmtMoney(v)}</td></tr>`).join('')}
-            <tr class="border-t-2 bg-gray-50 font-semibold"><td class="p-2">${T('pss')}</td><td class="p-2 text-right text-red-600">${fmtMoney(p.total)}</td></tr>
-            <tr class="border-t font-semibold"><td class="p-2">${T('revenue')}</td><td class="p-2 text-right text-emerald-600">${fmtMoney(orderRevenue(o))}</td></tr>
-            <tr class="border-t font-bold"><td class="p-2">${T('margin')} (${(orderMarginPct(o)*100).toFixed(1)}%)</td><td class="p-2 text-right ${orderMargin(o)>0?'text-emerald-600':'text-red-600'}">${fmtMoney(orderMargin(o))}</td></tr>
-          </tbody></table>`;
-        })()}
-      </div>
-      ` : ''}
-
-      <!-- Payout breakdown by installer -->
-      ${canSeeMoney && (o.installerIds||[]).length > 0 ? `
-      <div class="card">
-        <h3 class="font-semibold mb-3">${T('payoutSummary')}</h3>
-        <table class="w-full text-sm">
-          <thead><tr class="text-xs text-gray-500 text-left"><th class="p-2">${T('installer')}</th><th class="p-2">${T('installerPayoutPer')}</th></tr></thead>
-          <tbody>
-            ${(o.installerIds||[]).map(id => {
-              const u2 = getUser(id);
-              return `<tr class="border-t"><td class="p-2">${u2?.name || '—'}</td><td class="p-2 font-semibold text-purple-700">${fmtMoney(orderInstallerPayoutPerPerson(o, id))}</td></tr>`;
-            }).join('')}
-          </tbody>
-          <tfoot><tr class="border-t-2 font-semibold"><td class="p-2">${T('installerPayoutTotal')}</td><td class="p-2 text-purple-700">${fmtMoney(orderInstallerPayout(o))}</td></tr></tfoot>
-        </table>
-      </div>` : ''}
-      ` : ''}
-
-      <!-- Photos -->
-      <div class="card">
-        <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
-          <h3 class="font-semibold">${T('photos')} ${(o.photos||[]).length ? `<span class="text-sm text-gray-500 font-normal">(${(o.photos||[]).length})</span>` : ''}</h3>
-          ${(canManage || canMeasure || (u.role==='installer' && (o.installerIds||[]).includes(u.id))) ? `
-            <div class="flex items-center gap-2 flex-wrap">
-              <select id="ph-cat-${o.id}" onchange="setPhotoCategory(this.value)" class="w-auto text-sm">
-                <option value="measurement">${T('photoMeasurement')}</option>
-                <option value="before">${T('photoBefore')}</option>
-                <option value="after">${T('photoAfter')}</option>
-              </select>
-              <button class="btn-primary text-sm" onclick="setPhotoCategory(document.getElementById('ph-cat-${o.id}').value); addOrderPhoto('${o.id}')">📷 ${T('photosAttach')}</button>
-            </div>` : ''}
-        </div>
-        <div class="text-xs text-gray-500 mb-2">${__crmStorageEnabled === false ? 'Хранилище не ответило — фото сожмутся на телефоне' : 'Фото и видео сохраняются в оригинальном качестве'}</div>
-        ${(o.photos||[]).length === 0 ? `<div class="text-sm text-gray-500">${T('photosNone')}</div>` : `
-          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-            ${(o.photos||[]).map(p => `
-              <div class="relative group cursor-pointer" onclick="openPhotoLightbox('${o.id}','${p.id}')">
-                <img src="${p.dataUrl}" class="w-full h-24 object-cover rounded-lg border">
-                ${p.kind === 'video' ? '<div style="position:absolute;top:6px;left:6px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;padding:2px 6px;border-radius:4px;">▶ видео</div>' : ''}
-                <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent text-white text-xs p-1 rounded-b-lg">
-                  ${T('photo' + p.category.charAt(0).toUpperCase() + p.category.slice(1))}
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        `}
-      </div>
-
-      <!-- Timeline -->
-      <div class="card">
-        <div class="flex items-center justify-between gap-2 mb-3">
-          <h3 class="font-semibold">${T('timeline')}</h3>
-          <button class="btn-ghost text-sm" onclick="openOrderCommentModal('${o.id}')">+ Комментарий</button>
-        </div>
-        <div class="space-y-3">
-	          ${visibleTimeline.map(ev => {
-	            const actor = getUser(ev.by);
-	            return `
-            <div class="flex gap-3">
-              <div class="timeline-dot done"></div>
-              <div class="flex-1">
-                <div class="text-sm font-medium">${T(ev.key)}</div>
-                <div class="text-xs text-gray-500">${fmtDateTime(ev.at)} ${actor ? '• ' + actor.name : ''}</div>
-                ${ev.note ? `<div class="text-xs text-slate-600 mt-1 p-2 rounded-lg bg-slate-50 border border-slate-100 text-safe">${academyEsc(ev.note)}</div>` : ''}
-              </div>
-            </div>
-            `;
-          }).join('')}
-        </div>
-      </div>
-    </div>
-
-    <!-- Right: sidebar -->
-    <div class="space-y-4">
-      <div class="card">
-        <h3 class="font-semibold mb-2">${T('client')}</h3>
-        <div class="font-medium">${c.name}</div>
-        <div class="text-sm text-gray-600">📞 ${c.phone}</div>
-        ${c.email ? `<div class="text-sm text-gray-600">✉ ${c.email}</div>` : ''}
-        <div class="text-sm text-gray-600 mt-1">${addressAnchor(projectAddress)}</div>
-        ${o.addressLabel ? `<div class="text-xs text-gray-500 mt-1">Объект: ${academyEsc(o.addressLabel)}</div>` : ''}
-	        <div class="flex gap-1 mt-3 flex-wrap">
-	          <button class="btn-ghost text-sm" onclick="startCall('${c.phone}','${c.id}','${o.id}')">📞</button>
-	          ${canManage ? `<a class="btn-ghost text-sm" href="${whatsappLink(c.phone, `Здравствуйте, ${c.name}! Заказ ${o.number}, статус: ${T(o.status)}. ${clientPortalUrl(o.id)}`)}" target="_blank">💬 WA</a>` : `<a class="btn-ghost text-sm" href="${whatsappLink(c.phone, `Здравствуйте, ${c.name}! Я замерщик RolanPRO по заказу ${o.number}.`)}" target="_blank">💬 WA</a>`}
-	          ${canManage && c.email ? `<a class="btn-ghost text-sm" href="${emailLink(c.email, `Заказ ${o.number}`, `Статус: ${T(o.status)}. Отслеживание: ${clientPortalUrl(o.id)}`)}">✉</a>` : ''}
-	        </div>
-      </div>
-
-      ${renderOrderCommunicationHub(o, c)}
-
-      ${canManage ? renderOrderCommandCenter(o, c) : ''}
-
-      ${canMeasure && o.status === 'measurement_scheduled' ? `
-      <div class="card">
-        <button class="btn-primary w-full" onclick="changeStatus('${o.id}','measurement_done')">✓ ${T('markMeasurementComplete')}</button>
-      </div>` : ''}
-
-      ${u.role === 'installer' && (o.installerIds||[]).includes(u.id) ? `
-      <div class="card">
-        <h3 class="font-semibold mb-2">📋 Приёмка объекта (до работы)</h3>
-        <p class="text-xs text-gray-500 mb-3">Осмотрите стёкла на наличие царапин, сколов, плёнок до начала работ. Сделайте фото!</p>
-        ${(['noScratches','glassClean','clientPresent','correctSize','photoBefore'].map(k => {
-          const labels = { noScratches: 'Нет царапин/сколов на стёклах', glassClean: 'Стёкла можно вымыть на месте', clientPresent: 'Клиент на месте, подтвердил доступ', correctSize: 'Размеры стёкол совпадают с замером', photoBefore: 'Фото «До» загружены' };
-          const checked = o.acceptanceChecklist?.[k];
-          return `<label class="flex items-center gap-2 py-1 cursor-pointer ${checked?'text-emerald-700':''}"><input type="checkbox" ${checked?'checked':''} onchange="toggleAcceptanceCheck('${o.id}','${k}',this.checked)" style="width:18px;height:18px"> ${labels[k]}</label>`;
-        }).join(''))}
-        <textarea rows="2" placeholder="Заметка по приёмке (если есть проблемы)" onchange="getOrder('${o.id}').acceptanceNote=this.value; save();" class="mt-2">${o.acceptanceNote||''}</textarea>
-        ${['installation_accepted','installation_en_route'].includes(o.status) && Object.values(o.acceptanceChecklist||{}).filter(Boolean).length >= 4 ? `<button class="btn-primary w-full mt-3" onclick="changeStatus('${o.id}','installation_in_progress')">▶ Начать монтаж</button>` : ''}
-      </div>
-
-      ${o.status === 'installation_in_progress' || o.status === 'installation_done' ? `
-      <div class="card">
-        <h3 class="font-semibold mb-2">✅ Сдача работы клиенту</h3>
-        ${(['photoAfter','noBubbles','clientApproved','signed','workspaceClean'].map(k => {
-          const labels = { photoAfter: 'Фото «После» загружены', noBubbles: 'Проверено: пузырей нет', clientApproved: 'Клиент принял работу', signed: 'Акт подписан клиентом', workspaceClean: 'Рабочее место убрано' };
-          const checked = o.handoverChecklist?.[k];
-          return `<label class="flex items-center gap-2 py-1 cursor-pointer ${checked?'text-emerald-700':''}"><input type="checkbox" ${checked?'checked':''} onchange="toggleHandoverCheck('${o.id}','${k}',this.checked)" style="width:18px;height:18px"> ${labels[k]}</label>`;
-        }).join(''))}
-        <textarea rows="2" placeholder="Заметка о сдаче (особые случаи)" onchange="getOrder('${o.id}').handoverNote=this.value; save();" class="mt-2">${o.handoverNote||''}</textarea>
-        ${o.status === 'installation_in_progress' && Object.values(o.handoverChecklist||{}).filter(Boolean).length >= 3 ? `<button class="btn-primary w-full mt-3 bg-emerald-600 hover:bg-emerald-700" onclick="changeStatus('${o.id}','installation_done')">✓ Завершить монтаж</button>` : ''}
-      </div>` : ''}
-
-      <div class="card">
-        <button class="btn-primary w-full" onclick="printWorkOrder('${o.id}')">🖨 Распечатать наряд</button>
-        ${projectAddress ? `<a class="btn-ghost w-full text-center mt-2 block" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(projectAddress)}" target="_blank">🧭 Навигация (Google Maps)</a>` : ''}
-        ${projectAddress ? `<a class="btn-ghost w-full text-center mt-2 block" href="http://maps.apple.com/?daddr=${encodeURIComponent(projectAddress)}" target="_blank">🧭 Навигация (Apple Maps)</a>` : ''}
-      </div>
-      ` : ''}
-
-      <div class="card">
-        <h3 class="font-semibold mb-2">${T('installers')}</h3>
-        ${(o.installerIds||[]).length === 0 ? `<div class="text-sm text-gray-500">—</div>` :
-          (o.installerIds||[]).map(id => `<div class="text-sm py-0.5">${getUser(id)?.name}</div>`).join('')
-        }
-      </div>
-    </div>
-  </div>
-  `;
+  if (canManage && typeof projectEnsureDistance === 'function') projectEnsureDistance(o);
+  return editBanner + renderOrderCleanDetails(o, c, u, { canManage, canMeasure, canSeeMoney, visibleTimeline });
 }
 
 function openOrderCommentModal(orderId) {
@@ -41589,6 +41320,7 @@ function updateWin(oid, rid, wid, field, val) {
   const r = o.measurements.rooms.find(x=>x.id===rid);
   const w = r.windows.find(x=>x.id===wid);
   if (field === 'winType') {
+    if (w.winType !== val) delete w.panelCount;
     w[field] = normalizeMeasureWindowTypeForScope(w.measureScope || orderMeasureScope(o), val);
     syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o));
   } else {
@@ -41608,7 +41340,7 @@ const MANAGER_OBJECT_GROUPS = [
     label: 'Окно',
     addLabel: 'Добавить окно',
     baseName: 'Окно',
-    typeKeys: ['single_hung','double_hung','casement_single','casement_double','casement_triple','picture','panoramic','sliding_window','french_window','transom'],
+    typeKeys: ['picture','casement_single','casement_double','casement_triple','single_hung','double_hung','panoramic','sliding_window','french_window','transom'],
   },
   {
     key: 'door',
@@ -41672,7 +41404,7 @@ function managerRoomAddKindValue(rid) {
 }
 function managerRoomAddTypeValue(rid, kind, scopeKey) {
   state._managerAddTypeByRoom = state._managerAddTypeByRoom || {};
-  const selected = normalizeMeasureWindowTypeForScope(scopeKey, state._managerAddTypeByRoom[rid]);
+  const selected = state._managerAddTypeByRoom[rid];
   return managerAllowedTypesForKind(kind, scopeKey).some(t => t.key === selected)
     ? selected
     : managerDefaultTypeForKind(kind, scopeKey);
@@ -42094,8 +41826,10 @@ function managerWindowDefaults(o, room, opts = {}) {
   syncWindowPanelsForType(win, scopeKey);
   return syncSmartWindowPlan(win, room?.name || '');
 }
-function syncWindowPanelsForType(win, scopeKey = '') {
+function syncWindowPanelsForType(win, scopeKey = '', replaceLayout = false) {
   if (!win) return win;
+  // A material or dimension refresh cannot replace glass measured individually.
+  if (!replaceLayout && win.panels?.length && win.panelsAuto !== true) return win;
   const scope = scopeKey || win.measureScope || '';
   win.winType = normalizeMeasureWindowTypeForScope(scope, win.winType);
   if (!managerKindHasType(win.objectKind, win.winType)) {
@@ -42112,10 +41846,8 @@ function syncWindowPanelsForType(win, scopeKey = '') {
     delete win.frenchRows;
     if (info.panelMode === 'sash' || info.panelMode === 'hung' || info.panelMode === 'transom') {
       win.panelCount = info.defaultPanels || 1;
-    } else if (info.panelMode === 'sliding') {
-      win.panelCount = Math.max(2, Math.min(6, parseInt(win.panelCount) || info.defaultPanels || 2));
-    } else if (info.panelMode === 'panoramic') {
-      win.panelCount = Math.max(1, Math.min(6, parseInt(win.panelCount) || info.defaultPanels || 1));
+    } else if (info.panelMode === 'sliding' || info.panelMode === 'panoramic') {
+      win.panelCount = measureDefaultPanelCount(win);
     } else {
       win.panelCount = info.defaultPanels || 1;
     }
@@ -42194,55 +41926,106 @@ function managerWindowTypeCompactHtml(oid, rid, w, scopeKey) {
     </div>
     ${managerWindowPanelSummaryHtml(w)}`;
 }
+// Edit a draft. Nothing reaches the order, quote or cut until Apply.
 function openManagerWindowTypeModal(oid, rid, wid) {
+  const { win } = measureWindowByIds(getOrder(oid),rid,wid);
+  if (!win) return;
+  const original = JSON.stringify(win);
+  state._mmLayout = { oid, rid, wid, original, win:JSON.parse(original) };
+  managerLayoutRender();
+}
+function managerLayoutPick(kind, key, count = null) {
+  const d = state._mmLayout;
+  if (!d) return;
+  const scope = d.win.measureScope || orderMeasureScope(getOrder(d.oid));
+  if (!managerAllowedTypesForKind(kind,scope).some(t => t.key === key)) return;
+  Object.assign(d.win,{objectKind:kind,winType:key,panelCount:count ?? winTypeInfo(key).defaultPanels ?? 1});
+  syncWindowPanelsForType(d.win,scope,true);
+  d.changed = true;
+  d.manual = false;
+  d.invalid = false;
+  managerLayoutRender();
+}
+function managerLayoutAxis(w) {
+  return ['hung','transom'].includes(winTypeInfo(w.winType).panelMode) ? 'height' : 'width';
+}
+// The last pane is always the remainder of the measured opening.
+function managerLayoutSplit(win, values) {
+  const axis = managerLayoutAxis(win);
+  const panels = measureWindowPanels(win);
+  if (panels.length < 2 || values.length !== panels.length-1 || winTypeInfo(win.winType).panelMode === 'french_grid') return null;
+  const parts = values.map(raw => measureParseSize(raw).ok ? measureInputToMm(raw) : NaN);
+  parts.push(Math.round((Number(win[axis])-parts.reduce((a,b) => a+b,0))*100)/100);
+  if (!parts.every(n => Number.isFinite(n) && n > 0)) return null;
+  return panels.map((p,i) => ({...p,[axis]:parts[i]}));
+}
+function managerLayoutResize() {
+  const d = state._mmLayout;
+  if (!d) return;
+  const panels = managerLayoutSplit(d.win, Array.from(document.querySelectorAll('[data-mm-part]'), el => el.value));
+  d.invalid = !panels;
+  document.getElementById('mm-layout-apply').disabled = !panels;
+  const remainder = document.getElementById('mm-layout-last');
+  if (!panels) {
+    remainder.textContent = 'Укажите положительные размеры. Оставьте место для последнего стекла.';
+    return;
+  }
+  d.win.panels = panels;
+  d.win.panelsAuto = false;
+  d.changed = d.manual = true;
+  remainder.textContent = managerPanelDimensionLabel(panels[panels.length-1]);
+  document.getElementById('mm-layout-image').innerHTML = windowSVG(d.win,{maxPx:156,showDims:false});
+}
+function managerLayoutClose(apply = false) {
+  const d = state._mmLayout;
+  if (!d || (apply && d.invalid)) return;
+  state._mmLayout = null;
+  const {oid,rid,wid,win:w} = d;
+  if (!apply || !d.changed) return refreshManagerMeasureModal(oid);
+  if (JSON.stringify(measureWindowByIds(getOrder(oid),rid,wid).win) !== d.original) {
+    alert('Замер изменился. Проверьте актуальные размеры и выберите тип ещё раз.');
+    return refreshManagerMeasureModal(oid);
+  }
+  const count = ['panoramic','sliding'].includes(winTypeInfo(w.winType).panelMode) ? measureWindowPanels(w).length || w.panelCount : null;
+  managerSetExistingWindowType(oid,rid,wid,managerObjectKindForWindow(w),w.winType,count,d.manual ? w.panels : null);
+}
+function managerLayoutRender() {
+  const {oid,rid,win:w,changed} = state._mmLayout;
   const o = getOrder(oid);
-  const r = o?.measurements?.rooms?.find(x => x.id === rid);
-  const w = r?.windows?.find(x => x.id === wid);
-  if (!w) return;
-  const scopeKey = w.measureScope || orderMeasureScope(o);
-  const selected = normalizeMeasureWindowTypeForScope(scopeKey, w.winType);
-  state.modal = `
-    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-      <div class="modal-content workspace-modal p-6" style="max-width: 58rem;" onclick="event.stopPropagation()">
-        <div class="flex items-start justify-between gap-3 mb-4">
-          <div>
-            <div class="text-xs font-black text-blue-700">Window / Door type</div>
-            <h3 class="font-black text-xl">Сменить тип элемента</h3>
-            <div class="text-sm text-gray-500 mt-1">${academyEsc(r.name || '')} · ${academyEsc(w.name || '')}</div>
-          </div>
-          <button class="btn-ghost" onclick="refreshManagerMeasureModal('${oid}')">Назад</button>
-        </div>
-        <div class="space-y-4">
-          ${MANAGER_OBJECT_GROUPS.map(group => {
-            const types = managerAllowedTypesForKind(group.key, scopeKey);
-            if (!types.length) return '';
-            return `
-              <div class="rounded-lg border bg-white p-3">
-                <div class="font-black text-slate-800 mb-2">${group.icon} ${academyEsc(group.label)}</div>
-                <div class="manager-add-type-grid">
-                  ${types.map(t => {
-                    const preview = windowSVG({
-                      id: `change_${w.id}_${t.key}`,
-                      width: Number(w.width) || Math.round(inches_to_mm(40)),
-                      height: Number(w.height) || Math.round(inches_to_mm(group.key === 'skylight' ? 40 : 70)),
-                      winType: t.key,
-                      panelCount: t.defaultPanels || 1,
-                    }, { maxPx: 58, showDims: false });
-                    return `
-                      <button type="button"
-                        class="manager-window-type-btn ${selected === t.key && managerObjectKindForWindow(w) === group.key ? 'active' : ''}"
-                        title="${academyEsc(t.label)}"
-                        onclick="managerSetExistingWindowType('${oid}','${rid}','${wid}','${group.key}','${t.key}')">
-                        <span class="manager-window-type-thumb">${preview}</span>
-                        <span class="manager-window-type-label">${academyEsc(measureWindowTypeShortName(t))}</span>
-                      </button>`;
-                  }).join('')}
-                </div>
-              </div>`;
-          }).join('')}
+  const scope = w.measureScope || orderMeasureScope(o);
+  const type = winTypeInfo(w.winType);
+  const panels = measureWindowPanels(w);
+  const unit = db.settings.inputUnits === 'inches' ? 'in' : 'мм';
+  const axis = managerLayoutAxis(w);
+  const choices = managerObjectGroupsForOrder(o).map(group => {
+    const types = managerAllowedTypesForKind(group.key,scope);
+    if (!types.length) return '';
+    return `<b>${academyEsc(group.label)}</b><div class="mm-layout-choices">${types.map(t => {
+      const chosen = type.key === t.key && managerObjectKindForWindow(w) === group.key;
+      const thumb = { id:'layout_'+group.key+'_'+t.key, width:w.width || 1000, height:w.height || 1400, winType:t.key, panelCount:t.defaultPanels || 1 };
+      return `<button type="button" class="mm-layout-choice" aria-pressed="${chosen}" onclick="managerLayoutPick('${group.key}','${t.key}')">
+        ${windowSVG(thumb,{maxPx:46,showDims:false})}<span>${academyEsc(measureWindowTypeShortName(t))}</span></button>`;
+    }).join('')}</div>`;
+  }).join('');
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) managerLayoutClose()">
+    <div class="modal-content workspace-modal mm-layout" role="dialog" aria-label="Тип и деление окна" data-rp-keep-layout>
+      <h3>Тип и деление · ${academyEsc(measureWindowByIds(o,rid,w.id).room?.name || '')} · ${academyEsc(w.name || 'Окно')}</h3>
+      <div class="mm-layout-body"><div>${choices}</div>
+        <div class="mm-layout-preview">
+          <b>${academyEsc(measureWindowTypeShortName(type))} · ${windowSizeEntered(w) ? measureMmToInput(w.width)+' × '+measureMmToInput(w.height)+' '+unit : 'Без размеров'}</b>
+          <div id="mm-layout-image">${windowSVG(w,{maxPx:156,showDims:false})}</div>
+          ${managerSketchSectionsHtml(w)}
+          ${panels.length>1 && type.panelMode!=='french_grid' ? `
+            <div class="mm-layout-inputs">${panels.slice(0,-1).map((p,i) =>
+              `<label>${axis==='height'?'Высота':'Ширина'} ${i+1}, ${unit}<input data-mm-part type="text" inputmode="decimal" value="${measureMmToInput(p[axis])}" oninput="managerLayoutResize()"></label>`).join('')}</div>
+            <div>Последнее стекло · <b aria-live="polite" id="mm-layout-last">${managerPanelDimensionLabel(panels[panels.length-1])}</b></div>
+          ` : ''}
+          <small>${changed ? 'После применения проверьте замер и раскрой.' : 'Выберите конструкцию для одного проёма. Количество окон останется прежним.'}</small>
         </div>
       </div>
-    </div>`;
+      <div class="mm-layout-actions"><button type="button" class="btn-ghost" onclick="managerLayoutClose()">Отмена</button>
+        <button type="button" class="btn-primary" id="mm-layout-apply" onclick="managerLayoutClose(true)">Применить</button></div>
+    </div></div>`;
   render();
 }
 function renderManagerMaterialPlan(o) {
@@ -43121,6 +42904,7 @@ function managerMeasureSavedHtml(oid, room, win, guided = false) {
   const size = windowSizeEntered(currentWin) ? `${measureMmToField(currentWin.width || 0)} × ${measureMmToField(currentWin.height || 0)}` : 'без размера';
   return `<div class="mm-v2-saved" role="status"><b>${academyEsc(currentWin.name || 'Окно')} сохранено <i class="mm-v2-saved-ok">✓</i></b><span>${academyEsc(currentRoom?.name || '')} · ${academyEsc(size)} · ${windowQtyOf(currentWin) === 0 ? '0 окон' : `${windowQtyOf(currentWin)} шт`} · ${windowActualAreaSqft(currentWin).toFixed(2)} sqft</span>
     <div class="mm-v2-saved-actions"><button type="button" class="more" onclick="${nextAction}">${nextLabel}</button><button type="button" class="done" onclick="managerMeasureSaveAndExit('${oid}')">Готово</button></div>
+    <button type="button" class="mm-v2-same" onclick="openManagerWindowTypeModal('${oid}','${currentRoom.id}','${currentWin.id}')">Изменить эскиз</button>
     <button type="button" class="mm-v2-same" onclick="managerMeasureAddAnother('${oid}', true)">Такое же как предыдущее</button></div>`;
 }
 function managerMeasureContinue(oid, rid, scope, wid) {
@@ -43621,7 +43405,19 @@ function managerWindowRowHtml(oid, o, r, w, number, clientSizes = true) {
             <input id="mm-qty-${w.id}" aria-label="Количество окон" type="text" inputmode="numeric" value="${academyEsc(windowQtyFieldValue(w))}" oninput="managerQtyDraft(${ids},this.value)" onblur="managerCommitWinQty(${ids},this.value)">
             ${managerRowFilmHtml(oid, o, r, w)}
             <span class="mm-cs-row-actions"><button type="button" class="mm-link" aria-expanded="${sketch}" onclick="managerSketchToggle('${oid}','${w.id}')">Эскиз</button><button type="button" class="mm-link" aria-expanded="${open}" title="${gaps.length ? academyEsc(`Осталось: ${gaps.join(', ')}`) : clientSizes ? 'Услуга, стекло, фото, заметки' : 'Доступ, стекло, фото, старая плёнка, заметки'}" onclick="managerClientPanel('${oid}','window','${w.id}')">Ещё${gaps.length ? ` · ${gaps.length}` : ''}</button><button type="button" class="mm-cs-row-del" title="Удалить" aria-label="Удалить ${academyEsc(w.name || `окно ${number}`)}" onclick="managerDeleteWin(${ids})">✕</button></span>
-          </div>${sketch ? `<div class="mm-cs-sketch" id="mm-sketch-${w.id}">${windowSVG({ id: `mini_${w.id}`, width: w.width, height: w.height, winType: w.winType, panelCount: w.panelCount, panels: w.panels, frenchCols: w.frenchCols, frenchRows: w.frenchRows }, { maxPx: 170, showDims: false })}<span>${academyEsc(w.name || `Окно ${number}`)} · ${windowSizeEntered(w) ? `${measureMmToInput(w.width)} × ${measureMmToInput(w.height)}${db.settings.inputUnits === 'inches' ? '″' : ' мм'}` : 'без размеров'}. Этот рисунок монтажник увидит в заказ-наряде.</span></div>` : ''}`;
+          </div>${sketch ? `<div class="mm-cs-sketch" id="mm-sketch-${w.id}">${windowSizeEntered(w) ? windowSVG({ ...w, id: `mini_${w.id}` }, { maxPx: 170, showDims: false }) : ''}<button type="button" class="btn-primary" onclick="openManagerWindowTypeModal(${ids})">Изменить эскиз</button><span>${academyEsc(w.name || `Окно ${number}`)} · ${windowSizeEntered(w) ? `${measureMmToInput(w.width)} × ${measureMmToInput(w.height)}${db.settings.inputUnits === 'inches' ? '″' : ' мм'}` : 'без размеров'}. ${w.panelsAuto && w.panels?.length > 1 ? `Стёкол в одном проёме — ${w.panels.length}. Проверьте деление до раскроя. ` : ''}Этот рисунок монтажник увидит в заказ-наряде.</span></div>` : ''}`;
+}
+function managerSketchSectionsHtml(w) {
+  const type = winTypeInfo(w.winType);
+  if (!['panoramic', 'sliding'].includes(type.panelMode)) return '';
+  const count = measureWindowPanels(w).length || measureDefaultPanelCount(w);
+  const min = type.panelMode === 'sliding' ? 2 : 1;
+  const options = Array.from({ length: 7 - min }, (_, i) => i + min).map(n =>
+    `<option value="${n}" ${count === n ? 'selected' : ''}>${n === 1 ? 'Цельное стекло' : n + (n < 5 ? ' секции' : ' секций') + ' по ширине'}</option>`);
+  if (count < min || count > 6 || (w.panels?.length && w.panelsAuto !== true)) {
+    options.unshift(`<option value="" disabled selected>Сохранённая схема · ${count}</option>`);
+  }
+  return `<label>Деление одного проёма<select aria-label="Деление одного проёма" onchange="managerLayoutPick('${managerObjectKindForWindow(w)}','${type.key}',Number(this.value))">${options.join('')}</select></label>`;
 }
 function managerSketchToggle(oid, wid) {
   state._mmSketch = state._mmSketch === wid ? '' : wid;
@@ -43766,6 +43562,7 @@ function managerQuickAddWindow(oid) {
     && (room.windows || []).includes(waiting) && managerObjectKindForWindow(waiting) === kind;
   const w = fills ? waiting : managerPushNewWindow(o, room);
   if (fills) {
+    delete w.panelCount;
     w.winType = managerRoomAddTypeValue(room.id, kind, w.measureScope || orderMeasureScope(o));
     if (state._mmFrameType) w.frameType = state._mmFrameType;
   }
@@ -43777,6 +43574,8 @@ function managerQuickAddWindow(oid) {
   invalidateProjectEstimate(o, 'Добавлен элемент в замер');
   state._mmNewWindow = null;
   state._mmLastAdded = w.id;
+  // The next opening is independent. Quantity repeats the selected design.
+  if (kind === 'window' && state._managerAddTypeByRoom) delete state._managerAddTypeByRoom[room.id];
   // The redraw keeps the focus where it is now, so it goes back to the width first.
   field('width').focus({ preventScroll: true });
   save();
@@ -44503,31 +44302,48 @@ function managerUpdateSmartRoom(oid, rid, field, val) {
   refreshManagerMeasureModal(oid);
 }
 function managerSetWindowType(oid, rid, wid, typeKey) {
-  const o = getOrder(oid);
-  const r = o?.measurements?.rooms?.find(x => x.id === rid);
-  const w = r?.windows?.find(x => x.id === wid);
+  const w = measureWindowByIds(getOrder(oid), rid, wid).win;
   if (!w) return;
-  const historicalPrice = (typeof historyGeometrySnapshot === 'function' ? historyGeometrySnapshot(o) : null);
-  w.winType = normalizeMeasureWindowTypeForScope(w.measureScope || orderMeasureScope(o), typeKey);
-  syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o));
-  syncSmartWindowPlan(w, r?.name || '');
-  if (windowRemovalRequired(w)) syncOrderWindowRemovalService(o, { preserveHistoricalPrice: !!historicalPrice });
-  if (historicalPrice && !historyRestoreGeometryTotal(o,historicalPrice)) { refreshManagerMeasureModal(oid); return; }
-  invalidateProjectEstimate(o, 'Изменён тип окна в замере');
-  save();
-  refreshManagerMeasureModal(oid);
+  const kind = managerObjectKindForWindow(w);
+  managerSetExistingWindowType(oid, rid, wid, managerKindHasType(kind, typeKey) ? kind : managerObjectKindForType(typeKey), typeKey);
 }
-function managerSetExistingWindowType(oid, rid, wid, objectKind, typeKey) {
+function managerSetExistingWindowType(oid, rid, wid, objectKind, typeKey, sectionCount = null, manualPanels = null) {
+  if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return;
   const o = getOrder(oid);
   const r = o?.measurements?.rooms?.find(x => x.id === rid);
   const w = r?.windows?.find(x => x.id === wid);
   if (!w) return;
   const historicalPrice = (typeof historyGeometrySnapshot === 'function' ? historyGeometrySnapshot(o) : null);
   const kind = managerObjectKindInfo(objectKind).key;
+  if (!managerAllowedTypesForKind(kind, w.measureScope || orderMeasureScope(o)).some(t => t.key === typeKey)) return;
+  const sameType = w.winType === typeKey && managerObjectKindForWindow(w) === kind;
+  const mode = winTypeInfo(typeKey).panelMode;
+  if (sectionCount !== null && (!['panoramic','sliding'].includes(mode) ||
+    !Number.isInteger(sectionCount) || sectionCount < (mode === 'sliding' ? 2 : 1) || sectionCount > 6)) return;
+  if (!manualPanels && sameType && (sectionCount === null || (sectionCount === measureWindowPanels(w).length && w.panelsAuto === true))) {
+    refreshManagerMeasureModal(oid);
+    return;
+  }
+  if (w.actualPanels?.length) {
+    alert('Уже внесены фактические размеры стёкол. Измените их в замере перед сменой конструкции.');
+    refreshManagerMeasureModal(oid);
+    return;
+  }
+  if (w.panelsAuto !== true && w.panels?.length && !confirm('Размеры отдельных стёкол могут быть внесены вручную. Заменить их схемой выбранного типа?')) {
+    refreshManagerMeasureModal(oid);
+    return;
+  }
   w.objectKind = kind;
   w.isSkylight = kind === 'skylight';
   w.winType = normalizeMeasureWindowTypeForScope(w.measureScope || orderMeasureScope(o), typeKey);
-  syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o));
+  // The previous construction's count (e.g. Double hung = 2) has no bearing on this one.
+  w.panelCount = sectionCount ?? winTypeInfo(w.winType).defaultPanels ?? 1;
+  syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o), true);
+  if (manualPanels) {
+    w.panels = manualPanels.map(p => ({...p}));
+    w.panelsAuto = false;
+  }
+  markWindowMeasurementUnverified(w);
   syncSmartWindowPlan(w, r?.name || '');
   if (windowRemovalRequired(w)) syncOrderWindowRemovalService(o, { preserveHistoricalPrice: !!historicalPrice });
   if (historicalPrice && !historyRestoreGeometryTotal(o,historicalPrice)) { refreshManagerMeasureModal(oid); return; }
@@ -44635,7 +44451,7 @@ function managerWindowPhotosHtml(order, room, win) {
       <button type="button" class="btn-primary" onclick="addWindowMeasurementPhoto('${order.id}','${room.id}','${win.id}',true)">Снять фото</button>
       <button type="button" class="btn-ghost" onclick="addWindowMeasurementPhoto('${order.id}','${room.id}','${win.id}')">Из галереи</button>
     </div>
-    ${photos.length ? `<div class="mm-photo-thumbs">${photos.map(photo => photo.dataUrl && photo.kind !== 'video' ? `<img loading="lazy" src="${academyEsc(photo.dataUrl)}" alt="">` : '<span>Фото</span>').join('')}</div>` : ''}
+    ${photos.length ? `<div class="mm-photo-thumbs">${photos.map(photo => photo.kind === 'video' ? '<span>Видео</span>' : projectPhotoImage(photo, 'Фото окна')).join('')}</div>` : ''}
   </section>`;
 }
 function managerUpdateWinDim(oid, rid, wid, field, val, opts = {}) {
@@ -47884,7 +47700,7 @@ async function crmUploadMedia(file, scope) {
     url: json.data.view_url,
     size: file.size,
     mime: type,
-    kind: type.startsWith('video/') ? 'video' : 'image',
+    kind: type === 'application/pdf' ? 'document' : type.startsWith('video/') ? 'video' : 'image',
     dataUrl: thumb || json.data.view_url,
   };
 }
@@ -47932,22 +47748,23 @@ async function managerUploadQueuedPhoto(item) {
     const jpeg = await crmPhotoToJpegFile(item.file, 1600, 0.82);
     item.progress = 35;
     refreshManagerMeasureModal(item.oid);
-    o.photos = o.photos || [];
+    let media;
     if (await crmStorageReady()) {
-      const media = await crmUploadMedia(jpeg, 'order-' + item.oid);
+      media = await crmUploadMedia(jpeg, 'order-' + item.oid);
       item.progress = 90;
-      o.photos.push({
-        id: item.photoId, name: jpeg.name, category: 'measurement', roomId: item.roomId, windowId: item.windowId, ...media,
-        uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
-      });
     } else {
       const dataUrl = await crmShrinkPhoto(jpeg, 1600, 0.8);
       if (!dataUrl) throw new Error('не удалось прочитать фото');
-      o.photos.push({
-        id: item.photoId, name: jpeg.name, category: 'measurement', roomId: item.roomId, windowId: item.windowId, dataUrl,
-        uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
-      });
+      media = {dataUrl};
     }
+    // A workspace sync during upload can replace the order object.
+    const live = getOrder(item.oid);
+    if (!live) throw new Error('Проект больше не доступен');
+    live.photos ||= [];
+    if (!live.photos.some(photo => photo.id === item.photoId)) live.photos.push({
+      id: item.photoId, name: jpeg.name, category: 'measurement', roomId: item.roomId, windowId: item.windowId, ...media,
+      uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
+    });
     item.status = 'done';
     item.progress = 100;
     save();
@@ -47984,29 +47801,32 @@ function addWindowMeasurementPhoto(oid, roomId, windowId, camera = false) {
   };
   inp.click();
 }
-function addOrderPhoto(oid) {
-  if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return; // Owner, 2026-11-22: closed project needs the owner's approval.
-  const cat = state.photoCategory || 'measurement';
+function addOrderPhoto(oid, category, selectedRoomId) {
+  if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return;
+  const cat = category || state.photoCategory || 'measurement';
+  const roomId = selectedRoomId === undefined ? state.photoRoomId || '' : selectedRoomId;
+  const uploadedBy = state.currentUserId;
   const inp = document.createElement('input');
-  inp.type = 'file'; inp.accept = 'image/*,video/*'; inp.multiple = true;
+  inp.type = 'file'; inp.accept = 'image/*,video/*,application/pdf'; inp.multiple = true;
   inp.onchange = async () => {
-    const o = getOrder(oid);
-    if (!o) return;
-    o.photos = o.photos || [];
+    if (!getOrder(oid)) return;
+    let added = [];
     if (await crmStorageReady()) {
-      const added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
-        id: uid(), name: file.name, category: cat, roomId: state.photoRoomId || '', ...media,
-        uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
+      added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
+        id: uid(), name: file.name, category: cat, roomId, ...media,
+        uploadedAt: new Date().toISOString(), uploadedBy,
       }));
-      o.photos.push(...added);
-      save(); render();
-      return;
+    } else {
+      added = await crmPhotoEntriesWithoutStorage(inp.files, (f, dataUrl) => ({
+        id: uid(), name: f.name, category: cat, roomId, dataUrl,
+        uploadedAt: new Date().toISOString(), uploadedBy,
+      }));
     }
-    o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (f, dataUrl) => ({
-      id: uid(), name: f.name, category: cat, roomId: state.photoRoomId || '',
-      dataUrl, uploadedAt: new Date().toISOString(),
-      uploadedBy: state.currentUserId,
-    })));
+    // A background workspace refresh may replace the order while the file uploads.
+    // Append only to the current canonical order after all async work has completed.
+    const live = getOrder(oid);
+    if (!live || !added.length) return;
+    live.photos = [...(live.photos || []), ...added.filter(p => !(live.photos || []).some(old => old.id === p.id))];
     save(); render();
   };
   inp.click();
@@ -48015,6 +47835,9 @@ function setPhotoCategory(cat) { state.photoCategory = cat; }
 function deleteOrderPhoto(oid, pid) {
   if (!confirm(T('deletePhoto'))) return;
   const o = getOrder(oid);
+  const removed = (o?.photos || []).find(p => p.id === pid);
+  if (!removed) return;
+  o.removedProjectFiles = [...(o.removedProjectFiles || []), {...removed, removedAt: new Date().toISOString(), removedBy: state.currentUserId}];
   o.photos = (o.photos || []).filter(p => p.id !== pid);
   save(); render();
 }
@@ -48025,17 +47848,17 @@ function openPhotoLightbox(oid, pid) {
   state.modal = `
     <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
       <div class="modal-content workspace-modal p-2" style="max-width: 90vw;">
-        ${p.url && p.kind === 'video'
+        ${p.kind === 'document' || p.mime === 'application/pdf' ? `<div class="p-4"><a class="btn-primary" target="_blank" rel="noopener noreferrer" href="${academyEsc(/^\/api\/v1\/files\/view\?key=/.test(String(p.url||'')) ? p.url : '#')}">Открыть PDF ↗</a></div>` : p.url && p.kind === 'video'
           ? `<video src="${p.url}" controls playsinline style="max-height: 80vh; max-width: 100%; display: block; margin: auto;"></video>`
-          : `<img src="${p.url || p.dataUrl}" style="max-height: 80vh; max-width: 100%; object-fit: contain; display: block; margin: auto;">`}
+          : `<div class="project-photo-full">${projectPhotoImage(p, 'Фото', true)}</div>`}
         <div class="p-3 flex items-center justify-between">
           <div class="text-sm">
-            <div class="font-medium">${p.name}</div>
+            <div class="font-medium">${academyEsc(p.name)}</div>
             <div class="text-xs text-gray-500">${T('photo' + p.category.charAt(0).toUpperCase() + p.category.slice(1))} • ${fmtDateTime(p.uploadedAt)}</div>
           </div>
           <div class="flex gap-2 flex-wrap">
-            <button class="btn-ghost text-sm" onclick="aiParsePhotoMeasurement('${oid}','${pid}')" style="background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);">✨ Распознать размеры</button>
-            <a class="btn-ghost text-sm" href="${p.url ? p.url + '&download=' + encodeURIComponent(p.name) : p.dataUrl}" download="${p.name}">⬇</a>
+            ${p.kind === 'video' || p.kind === 'document' || p.mime === 'application/pdf' ? '' : `<button class="btn-ghost text-sm" onclick="aiParsePhotoMeasurement('${oid}','${pid}')">✨ Распознать размеры</button>`}
+            <a class="btn-ghost text-sm" href="${p.url ? p.url + '&download=' + encodeURIComponent(p.name) : p.dataUrl}" download="${academyEsc(p.name)}">⬇</a>
             <button class="btn-ghost text-red-600 text-sm" onclick="closeModal(); deleteOrderPhoto('${oid}','${pid}');">${T('delete')}</button>
             <button class="btn-ghost text-sm" onclick="closeModal()">${T('close')}</button>
           </div>
@@ -49961,7 +49784,7 @@ function premiumProposalVariants(orderId) {
     .filter(p => !premiumIsVariant(p) && p.status !== 'Superseded')
     .sort((a, b) => ((b.version || 1) - (a.version || 1)) || (new Date(b.createdAt || 0) - new Date(a.createdAt || 0)))[0];
   if (!main) return [];
-  const options = all.filter(p => p.variantOf === main.id)
+  const options = all.filter(p => p.variantOf === main.id || p.independentScope)
     .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
   return [main, ...options];
 }
@@ -50164,11 +49987,16 @@ async function createPremiumProposalVariant(orderId, opts = {}) {
   if (!order || !orderUserCanViewProposal(order)) { alert('КП доступно только владельцу и назначенному менеджеру'); return null; }
   const main = getPremiumProposalByOrder(orderId);
   if (!main?.canonicalProposalId) { alert('Сначала опубликуйте основное КП проекта — вариант делается из него.'); return null; }
-  if (premiumIsVariant(main) || premiumProposalLocked(main)) { alert('Клиент уже выбрал КП по этому проекту. Новый вариант не нужен.'); return null; }
+  const separate = opts.independentScope === true;
+  if (separate && !String(opts.label || '').trim()) { alert('Укажите номер или название апартамента.'); return null; }
+  if (!separate && (premiumIsVariant(main) || premiumProposalLocked(main))) { alert('Клиент уже выбрал КП по этому проекту. Новый вариант не нужен.'); return null; }
   const rooms = opts.rooms || {};
-  if (!(order.measurements?.rooms || []).some(r => rooms[r.id] !== false)) { alert('Оставьте в варианте хотя бы одну комнату.'); return null; }
+  const includesRoom = r => separate ? rooms[r.id] === true : rooms[r.id] !== false;
+  if (!(order.measurements?.rooms || []).some(includesRoom)) { alert('Оставьте в варианте хотя бы одну комнату.'); return null; }
   const selections = JSON.parse(JSON.stringify(main.selections || premiumDefaultSelections(order)));
-  (order.measurements?.rooms || []).forEach(r => { selections.rooms[r.id] = rooms[r.id] !== false; });
+  selections.rooms = {};
+  if (separate) selections.windows = {};
+  (order.measurements?.rooms || []).forEach(r => { selections.rooms[r.id] = includesRoom(r); });
   // Owner, 2026-12-21: the option's own film on its windows (premiumVariantFilmWindows), and the
   // project's services this option leaves out. Nothing here is required: empty means «as in the main КП».
   const film = opts.filmId ? getCatalogItem(opts.filmId) : null;
@@ -50188,6 +50016,7 @@ async function createPremiumProposalVariant(orderId, opts = {}) {
     orderId,
     version: main.version || 1,
     variantOf: main.id,
+    ...(separate ? { independentScope: true } : {}),
     variantLabel: String(opts.label || '').trim().slice(0, 80) || null,
     priceCoef: premiumVariantCoef({ priceCoef: opts.priceCoef }),
     status: 'Draft',
@@ -50238,11 +50067,11 @@ function premiumApplyChosenVariant(orderId, chosen) {
   const order = getOrder(orderId);
   const group = premiumProposalVariants(orderId);
   if (!order || !chosen || !group.includes(chosen)) return false;
-  if (!premiumIsVariant(chosen)) return false;
+  if (!premiumIsVariant(chosen) || chosen.independentScope) return false;
   if (chosen.variantChosen) return false;
   chosen.variantChosen = true;
   chosen.variantChosenAt = new Date().toISOString();
-  group.forEach(p => { if (p !== chosen && !premiumProposalLocked(p)) { p.status = 'Superseded'; p.supersededAt = chosen.variantChosenAt; } });
+  group.forEach(p => { if (p !== chosen && !p.independentScope && !premiumProposalLocked(p)) { p.status = 'Superseded'; p.supersededAt = chosen.variantChosenAt; } });
   const offRooms = (order.measurements?.rooms || []).filter(r => !premiumRoomIncluded(chosen, r.id)).map(r => r.name).filter(Boolean);
   // Owner, 2026-12-21: the chosen КП's own film goes onto the project's windows, so the crew and the
   // warehouse take the film the client approved (the same way as the client's film choice in the КП).
@@ -50250,6 +50079,8 @@ function premiumApplyChosenVariant(orderId, chosen) {
   if (film) {
     const rate = premiumVariantFilmRate(chosen);
     measureAllWindows(order).forEach(({ win }) => {
+      const room = order.measurements?.rooms?.find(r => r.windows?.includes(win));
+      if (room && !premiumWindowIncluded(chosen, room.id, win.id)) return;
       if (chosen.selections?.products?.[win.id] !== film.id) return;
       win.catalogId = film.id;
       win.filmType = catalogLabel(film);
@@ -51698,14 +51529,16 @@ function premiumCanonicalSnapshot(prop) {
   if (typeof projectProposalOptionItems === 'function') items.push(...projectProposalOptionItems(order));
   // Owner, 2026-11-12: 2–3 film variants become one client choice in the KP.
   // An option with its own film offers that film only, not the project's film choice.
-  if (typeof projectFilmVariantsApply === 'function' && !(premiumIsVariant(prop) && prop.filmId)) projectFilmVariantsApply(order, items, calc, prop);
+  if (typeof projectFilmVariantsApply === 'function' && !order.kpByRoom && !prop.independentScope && !(premiumIsVariant(prop) && prop.filmId)) projectFilmVariantsApply(order, items, calc, prop);
   // Owner, 2026-12-28: options per group of windows (dark mirror or NS 15, smart or plain film) in the same КП.
-  if (typeof projectLineOptionsApply === 'function' && !(premiumIsVariant(prop) && prop.filmId)) projectLineOptionsApply(order, items, calc, prop);
+  if (typeof projectLineOptionsApply === 'function' && !prop.independentScope && !(premiumIsVariant(prop) && prop.filmId)) projectLineOptionsApply(order, items, calc, prop);
   const warranty = typeof premiumVariantWarranty === 'function' ? premiumVariantWarranty(prop) : null;
   let offer = typeof premiumOfferCalc === 'function' ? premiumOfferPromoLines(items, premiumOfferCalc(prop, calc)) : null;
   if (showDiscount) {
     const percent = Math.round(Number(prop.discountPercent) * 100) / 100;
+    const sqft = items.reduce((sum, item) => sum + (item.client_selected ? Number(item.dynamic_fields?.scope_sqft) || 0 : 0), 0);
     offer = {
+      ...(order.kpByRoom && prop.areaDiscount && !prop.variantOf && percent > 0 && sqft > 0 ? { area_discount: { full_sqft: Math.round(sqft * 100) / 100 } } : {}),
       ...(offer || {}),
       film: offer?.film || (typeof premiumOfferFilmName === 'function' ? premiumOfferFilmName(prop, order) : null),
       discount_percent: Number.isFinite(percent) && percent > 0 ? percent : (offer?.discount_percent || null),
@@ -51730,6 +51563,7 @@ function premiumCanonicalSnapshot(prop) {
     // Owner, 2026-12-18: an option of the project points at its main КП; the client sees them side by side.
     ...(prop.variantLabel ? { variant_label: premiumVariantLabel(prop) } : {}),
     ...(premiumIsVariant(prop) ? {
+      ...(prop.independentScope ? { independent_scope: true } : {}),
       variant_of_token: (db.proposals || []).find(p => p.id === prop.variantOf)?.token || null,
       variant_label: premiumVariantLabel(prop),
       ...(warranty ? { warranty_years: warranty.years, warranty_note: warranty.note } : {}),
@@ -56403,12 +56237,16 @@ function renderPayroll() {
   return `
   <div class="card mb-4">
     <div class="flex items-center gap-3 flex-wrap">
-      <h3 class="font-semibold">💰 Зарплата к выплате</h3>
+      <h3 class="font-semibold">Зарплата · остаток с учётом прошлых периодов</h3>
       <div class="flex-1"></div>
-      <div class="text-2xl font-bold text-red-600">${fmtMoney(totalPayroll)}</div>
+      <div class="text-2xl font-bold text-red-600">${fmtMoneyCents(totalPayroll)}</div>
     </div>
     <div class="mt-3">${crmPeriodBar('payroll', { label: 'Заработано за', fallback: 'week', now: payrollLaToday() })}</div>
   </div>
+  ${viewer?.role === 'owner' && bounds.week ? `<details class="card mb-4" ontoggle="if(this.open)payrollFetchZelle('${bounds.startYmd}',this.querySelector('[data-payroll-zelle]'))">
+    <summary>Сверить с Zelle · неделя с ${bounds.startYmd}</summary>
+    <p class="text-sm">Исходящие за 90 дней. Выберите только выплаты за работу. Сумма уменьшит долг за выбранную неделю. Деньги не переводятся.</p>
+    <div data-payroll-zelle></div></details>` : ''}
   ${viewer?.role === 'owner' && typeof earningsPeriodHtml === 'function' ? `<div class="card mb-4" data-payroll-earnings><h3 class="font-semibold mb-3">📊 Итоги за этот период: компания и сотрудники</h3>${earningsPeriodHtml(start, end)}</div>` : ''}
 
   ${payouts.length === 0 ? `
@@ -56424,18 +56262,19 @@ function renderPayroll() {
           <div>
             <div class="font-semibold">${p.user.name}</div>
             <div class="text-xs text-gray-500">${T(p.user.role)} • ${p.breakdown.length} начислений</div>
-            ${p.server && !p.counted ? '' : `<div class="text-xs text-gray-500">К выплате ${fmtMoney(p.accrued)} · Выплачено ${fmtMoney(p.paid)} · ${p.carry < 0 ? `переплата с прошлых недель ${fmtMoney(-p.carry)}` : `с прошлых недель ${fmtMoney(p.carry)}`}</div>`}
+            ${p.server && !p.counted ? '' : `<div class="text-xs text-gray-500">${bounds.startYmd} — ${bounds.endYmd} · Начислено ${fmtMoneyCents(p.accrued)} · Учтено за период ${fmtMoneyCents(p.paid)} · ${p.carry < 0 ? `Переплата на начало ${fmtMoneyCents(-p.carry)}` : `Долг на начало ${fmtMoneyCents(p.carry)}`}</div>`}
             ${typeof payrollCarryNoteHtml === 'function' ? payrollCarryNoteHtml(p.user.id, start, bounds.week ? bounds.startYmd : '') : ''}
           </div>
         </div>
         <div class="flex items-center gap-3">
-          <div class="text-2xl font-bold text-emerald-700">${fmtMoney(p.total)}</div>
+          <div class="font-bold text-emerald-700">Остаток на ${bounds.endYmd} · ${fmtMoneyCents(p.total)}</div>
           ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-employee-card-open onclick="openEmployeeCard('${p.user.id}','payroll',0)">📊 Карточка</button>` : ''}
           ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-payroll-bonus-open onclick="openPayrollBonus('${p.user.id}')">🎁 Бонус</button>` : ''}
-          ${viewer?.role === 'owner' && bounds.week && typeof payrollActiveWeekMark === 'function' && payrollActiveWeekMark(p.user.id, bounds.startYmd) ? `<button class="btn-ghost text-sm" onclick="payrollUndoWeekPaid('${p.user.id}','${bounds.startYmd}')">Снять отметку</button>` : ''}
-          ${viewer?.role === 'owner' && bounds.week && p.total > 0 && !(typeof payrollLaterWeekMark === 'function' && payrollLaterWeekMark(p.user.id, bounds.startYmd)) ? `<button class="btn-primary text-sm" onclick="payrollMarkWeekPaid('${p.user.id}','${bounds.startYmd}')">Отметить выплачено за неделю</button>` : ''}
+          ${viewer?.role === 'owner' && bounds.week && typeof payrollActiveWeekMark === 'function' && payrollActiveWeekMark(p.user.id, bounds.startYmd) ? `<button class="btn-ghost text-sm" onclick="payrollUndoWeekPaid('${p.user.id}','${bounds.startYmd}')">Снять отметку последней выплаты</button>` : ''}
+          ${viewer?.role === 'owner' && bounds.week && p.total > 0 && !(typeof payrollLaterWeekMark === 'function' && payrollLaterWeekMark(p.user.id, bounds.startYmd)) ? `<button class="btn-primary text-sm" onclick="payrollMarkWeekPaid('${p.user.id}','${bounds.startYmd}')" title="Отметить выплачено за неделю">Учесть весь остаток</button>` : ''}
         </div>
       </div>
+      ${viewer?.role === 'owner' && bounds.week && typeof payrollWeekEntryHtml === 'function' ? payrollWeekEntryHtml(p.user, bounds, p.total) : ''}
       ${viewer?.role === 'owner' && typeof payrollUndatedWorkHtml === 'function' ? payrollUndatedWorkHtml(p.user.id) : ''}
       ${typeof managerPayStatementHtml === 'function' ? managerPayStatementHtml(p.user, start, end, p.breakdown) : ''}
       ${typeof payrollWeekStatementHtml === 'function' ? payrollWeekStatementHtml(p.user, p.breakdown, start, end) : (p.breakdown.length ? '' : '<div class="text-sm text-gray-500">За период начислений нет.</div>')}
@@ -58055,7 +57894,7 @@ function buildProductPnL() {
       const cat = windowCatalog(w);
       const id = cat?.id || 'unknown';
       if (!products[id]) products[id] = { catalog: cat, revenue: 0, cogs: 0, sqft: 0, orders: new Set() };
-      products[id].revenue += windowRetailPrice(w, o.complexity || 'standard', o.priceOverridePerSqft);
+      products[id].revenue += projectMeasuredRetailPrice(o, w);
       products[id].cogs += windowFilmCost(w) + windowInstallerPayout(w);
       products[id].sqft += windowActualAreaSqft(w);
       products[id].orders.add(o.id);
@@ -58205,6 +58044,18 @@ function cloudSelectRole(userId) {
   if (!cloudAllowedLegacyIds.includes(userId)) return;
   const user = getUser(userId);
   if (!user) return;
+  if (window.__RP_FIELD_ROLE__ && ['installer','measurer'].includes(user.role) && window.__RP_FIELD_ROLE__ !== user.role) {
+    // Do not abandon an unsaved field edit when switching between two assigned roles.
+    const change = async () => {
+      try {
+        if (!window.__RP_FIELD_PREVIEW__ && typeof cloudHasPendingChanges === 'function' && cloudHasPendingChanges() && (typeof cloudPersistConfirmed !== 'function' || !await cloudPersistConfirmed())) { alert('Изменения ещё не сохранены. Повторите переключение.'); return; }
+        document.cookie = `rp_field_card=${user.role}; path=/; max-age=31536000; SameSite=Lax`;
+        localStorage.setItem('rolanpro_cloud_card', userId);
+        window.top.location.assign('/crm');
+      } catch (_) { alert('Не удалось переключить роль. Повторите попытку.'); }
+    };
+    void change(); return;
+  }
   try { localStorage.setItem('rolanpro_cloud_card', userId); } catch (_) {}
   loginAsUser(user);
   cloudRememberDeviceView();
@@ -58689,7 +58540,7 @@ async function cloudBoot() {
     const serverRoleCodes = Array.isArray(cloudCurrentUser.roles) ? cloudCurrentUser.roles : [];
     const roleCards = serverRoleCodes.length === 1 && authenticatedLegacyRole ? allowedCards.filter(card => card.role === authenticatedLegacyRole) : [];
     const cardChoices = roleCards.length ? roleCards : allowedCards;
-    const firstAllowed = cardChoices.find(card => card.id === rememberedCard) || cardChoices[0];
+    const firstAllowed = cardChoices.find(card => card.role === window.__RP_FIELD_ROLE__) || cardChoices.find(card => card.id === rememberedCard) || cardChoices[0];
     // Multi-role employees have one server-derived card per role; never rewrite their roles here.
     const roleWasSynchronized = Boolean(
       allowedCards.length === 1 && firstAllowed && authenticatedLegacyRole && firstAllowed.role !== authenticatedLegacyRole,

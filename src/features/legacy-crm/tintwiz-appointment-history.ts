@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
 
 type Row = Record<string, unknown>;
@@ -16,6 +17,7 @@ type History = {
   replacesInstallationAt: string | null;
   reviewedAt: string;
   reviewedBy: string;
+  priorReviews?: { reviewedAt:string; reviewedBy:string; eventIds:string[] }[];
 };
 const rows = (x: unknown): Row[] => Array.isArray(x) ? x.filter((r): r is Row => !!r && typeof r === "object" && !Array.isArray(r)) : [];
 const row = (x: unknown): Row => x && typeof x === "object" && !Array.isArray(x) ? x as Row : {};
@@ -85,9 +87,22 @@ export function planTintWizAppointmentHistory(workspace: Row, raw: unknown, now:
       if (str(order[field]) && events.some(e => e.kind === kind && e.scheduledAt !== str(order[field]))) return { error: "existing_visit_conflict" as const, orderId };
     }
     const previous = order.tintwizAppointmentHistory == null ? null : order.tintwizAppointmentHistory as History;
-    // The same input may be replayed but replacing a previously reviewed set requires a separate correction workflow.
-    const unchanged = !!previous && JSON.stringify([previous.sourceCode, previous.events, previous.replacesInstallationAt]) === JSON.stringify([code, events, replacesInstallationAt]);
-    if (previous && !unchanged) return { error: "previous_review_conflict" as const, orderId };
+    // jsonb reorders keys. A reimport may only append previously missing appointments.
+    const proposed = new Map(events.map(e => [e.eventId,e]));
+    if (previous && (previous.sourceCode !== code || previous.replacesInstallationAt !== replacesInstallationAt ||
+        !Array.isArray(previous.events) || previous.events.some(old => !old || !isDeepStrictEqual(old,proposed.get(old.eventId))))) {
+      return { error:"previous_review_conflict" as const, orderId };
+    }
+    const unchanged = !!previous && previous.events.length === events.length;
+    if (!unchanged) {
+      const slots = new Set((previous?.events ?? []).map(e=>e.kind+"|"+e.scheduledAt));
+      for (const e of events) {
+        if (used.has(e.eventId)) continue;
+        const slot = e.kind+"|"+e.scheduledAt;
+        if (slots.has(slot)) return { error:"invalid_or_duplicate_event" as const, orderId };
+        slots.add(slot);
+      }
+    }
     changes.push({ orderId, number: str(order.number), sourceCode: code, existingPaid: Number(order.paid ?? 0), events, replacesInstallationAt, previous, unchanged });
   }
   return { changes };
@@ -102,7 +117,13 @@ export function applyTintWizAppointmentHistory(workspace: Row, changes: NonNulla
   for (const change of changes) {
     if (change.unchanged) continue;
     const order = rows(next.orders).find(o => o.id === change.orderId)!;
-    order.tintwizAppointmentHistory = { sourceCode: change.sourceCode, events: change.events, replacesInstallationAt: change.replacesInstallationAt, reviewedAt, reviewedBy } satisfies History;
+    const prior = change.previous;
+    order.tintwizAppointmentHistory = {
+      sourceCode: change.sourceCode, events: change.events, replacesInstallationAt: change.replacesInstallationAt, reviewedAt, reviewedBy,
+      ...(prior ? { priorReviews:[...(prior.priorReviews ?? []), {
+        reviewedAt:prior.reviewedAt, reviewedBy:prior.reviewedBy, eventIds:prior.events.map(e=>e.eventId),
+      }] } : {}),
+    } satisfies History;
   }
   return next;
 }

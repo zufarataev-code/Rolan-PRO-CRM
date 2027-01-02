@@ -126,7 +126,21 @@ async function main() {
     ]))});
 
     // ---- the installer's phone ----
-    const {context, page} = await signIn(PEOPLE[0].email, true);
+    const {context, page: outerPage} = await signIn(PEOPLE[0].email, true);
+    const frame = async () => {
+      for(let attempt=0;attempt<100;attempt+=1) {
+        const f=outerPage.frames().find((item:any)=>item!==outerPage.mainFrame() && item.url().includes('/legacy-crm'));
+        if (f && await f.evaluate('typeof currentUser === "function" && currentUser()?.role === "installer"').catch(()=>false)) return f;
+        await outerPage.waitForTimeout(200);
+      }
+      throw new Error('installer frame not ready');
+    };
+    const page: any = new Proxy(outerPage,{get(target,key) {
+      if(['locator','getByRole','getByText','getByLabel'].includes(String(key))) return (...args:any[]) => (target.frameLocator('iframe').first() as any)[key](...args);
+      if(['evaluate','waitForFunction'].includes(String(key))) return async (...args:any[]) => ((await frame()) as any)[key](...args);
+      const value=target[key]; return typeof value==='function'?value.bind(target):value;
+    }});
+    const section=async (path:string)=>{ await outerPage.goto(base+path,{waitUntil:'domcontentloaded'}); await frame(); };
     const api = `${base}/api/v1/installer-day`;
     const own = await context.request.get(`${api}?range=month`);
     assert.equal(own.status(), 200, await own.text());
@@ -171,7 +185,7 @@ async function main() {
     for (const question of ['Что взять на ближайший объект?', 'Сколько у меня часов на этой неделе?', 'Как убрать пузыри?']) { const answer = await ask(question); report.push(`${question} → ${answer}`); need(!/Это к Зуфару/.test(answer), `helper refused «${question}»`); }
     assert.equal((await boss.context.request.post(`${base}/api/v1/ai/installer`, {data: {question: 'Как резать?'}})).status(), 403);
 
-    await page.goto(`${base}/legacy-crm`, {waitUntil: 'networkidle'});
+    await section('/crm');
     await page.evaluate("selectAppView('dashboard')");
     await seen(page, 'Монтаж сегодня', 'start');
     await seen(page, 'Смена не закрыта', 'start');
@@ -197,7 +211,7 @@ async function main() {
     await seen(page, 'Закончить день', 'end');
     await shot(page, '07-itog-dnya');
 
-    await page.evaluate("installerDayGo('');selectAppView('payroll')");
+    await section('/crm/section/payroll');
     await seen(page, /К выплате/, 'pay');
     await shot(page, '08-zarplata');
     const payBar = page.locator('#iday [data-rp-period="installer-week"]');
@@ -207,7 +221,7 @@ async function main() {
     await page.waitForFunction((label: string) => document.querySelector('#iday [data-rp-period="installer-week"] [data-period-label]')?.textContent !== label, thisWeek);
     await payBar.getByRole('button', {name: 'Сегодня', exact: true}).click();
     await page.waitForFunction((label: string) => document.querySelector('#iday [data-rp-period="installer-week"] [data-period-label]')?.textContent === label, thisWeek);
-    await page.evaluate("selectAppView('analytics')");
+    await section('/crm/section/analytics');
     await seen(page, 'История заказов', 'stats');
     // The CRM's one period filter: every unit opens, the arrow goes back, the hours chart follows.
     const statsBar = page.locator('#iday [data-rp-period="installer-stats"]');
@@ -228,16 +242,15 @@ async function main() {
     await seen(page, 'Часы за день', 'stats today');
     await seen(page, 'История заказов', 'stats today');
     await shot(page, '09-analitika');
-    await page.evaluate("selectAppView('installerMore')");
-    await page.locator('.installer-more-row', {hasText: 'Документы и налоги'}).click();
+    await section('/crm/section/documents');
     await seen(page, 'Форма W-4', 'papers');
     await shot(page, '11-dokumenty');
-    await page.evaluate("installerDayGo('academy')");
+    await section('/crm/section/academy');
     await seen(page, 'Все материалы академии', 'academy');
     need(!/защит/i.test(await page.locator('#iday .iday-tile h2').first().innerText()), 'the academy offers the safety film lesson for a solar film object');
     need(await page.evaluate("document.querySelector('#iday .iday-head').getBoundingClientRect().top >= document.querySelector('.app-content').getBoundingClientRect().top"), 'the academy does not open from its top');
     await shot(page, '12-akademiya');
-    await page.evaluate("installerDayGo('gena')");
+    await section('/crm/section/gena');
     await seen(page, 'Помогу с работой', 'gena');
     await page.getByRole('button', {name: 'Что взять на ближайший объект?'}).click();
     await seen(page, /На объект Марк/, 'gena answers');
@@ -248,7 +261,7 @@ async function main() {
     need(!(await page.locator('body').innerText()).includes(String(CLIENT_PRICE)), 'the client price is on the installer screen');
 
     // The forgotten day: he says when he finished, the owner decides.
-    await page.evaluate("installerDayGo('');selectAppView('dashboard')");
+    await section('/crm');
     await page.getByText('Смена не закрыта').click();
     await page.locator('#iday input[type=time]').fill('16:40');
     await page.getByRole('button', {name: 'Забыл', exact: true}).click();
@@ -260,25 +273,23 @@ async function main() {
 
     // Light theme, every section.
     await page.evaluate("localStorage.removeItem('rolanpro.crm.theme.v1')");
-    await page.goto(`${base}/legacy-crm`, {waitUntil: 'networkidle'});
-    await page.evaluate("installerDayGo('');selectAppView('dashboard')");
+    await section('/crm');
     await seen(page, /День начат в/, 'light day');
     need(await page.evaluate("getComputedStyle(document.querySelector('.installer-today-hello h1')).backgroundColor") === 'rgb(255, 255, 255)', 'the greeting stays dark on the light theme');
     await shot(page, 'svetlaya-segodnya');
-    await page.evaluate("selectAppView('payroll')");
+    await section('/crm/section/payroll');
     await seen(page, /К выплате/, 'light pay');
     await shot(page, 'svetlaya-zarplata');
-    await page.evaluate("selectAppView('analytics')");
+    await section('/crm/section/analytics');
     await seen(page, 'История заказов', 'light stats');
     await shot(page, 'svetlaya-analitika');
-    await page.evaluate("selectAppView('installerMore')");
-    await page.locator('.installer-more-row', {hasText: 'Документы и налоги'}).click();
+    await section('/crm/section/documents');
     await seen(page, 'Форма W-4', 'light papers');
     await shot(page, 'svetlaya-dokumenty');
-    await page.evaluate("installerDayGo('academy')");
+    await section('/crm/section/academy');
     await seen(page, 'Все материалы академии', 'light academy');
     await shot(page, 'svetlaya-akademiya');
-    await page.evaluate("installerDayGo('gena')");
+    await section('/crm/section/gena');
     await seen(page, 'Помогу с работой', 'light gena');
     await shot(page, 'svetlaya-gena');
     await context.close();

@@ -16,10 +16,8 @@ test("calendar URL restores the exact day, week, month, selected day and filters
     for (const role of ["owner","manager","measurer","installer"] as const) {
       const link=new URL(calendarEventHref({projectId:"p",consultationId:"",leadId:""},role,href),"https://crm.test");
       assert.equal(link.searchParams.get("returnTo"),href);
-      if(role==="installer"||role==="measurer") {
-        assert.equal(link.pathname,"/legacy-crm");
-        assert.equal(link.hash,"#/order/p/card");
-      } else assert.equal(link.pathname,"/crm/projects/p");
+      assert.equal(link.pathname,"/crm/projects/p");
+      assert.equal(link.hash,"");
     }
   }
 });
@@ -31,7 +29,7 @@ test("invalid and unrelated query fields cannot create a calendar filter or a re
     assert.equal(safeCalendarReturnTo(bad),null);
     const link=new URL(calendarEventHref({projectId:"p",consultationId:"",leadId:""},"measurer",bad),"https://crm.test");
     assert.equal(link.searchParams.get("returnTo"),null);
-    assert.equal(link.pathname,"/legacy-crm");
+    assert.equal(link.pathname,"/crm/projects/p");
   }
 });
 

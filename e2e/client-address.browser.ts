@@ -100,7 +100,7 @@ async function main() {
       };
       const opensMaps = async (link: any, address: string, where: string) => {
         const [popup] = await Promise.all([context.waitForEvent('page', {timeout: 15_000}), phone ? link.tap() : link.click()]);
-        await popup.waitForLoadState('domcontentloaded');
+        await popup.waitForURL(MAPS + encodeURIComponent(address), {waitUntil: 'domcontentloaded', timeout: 15_000});
         assert.equal(popup.url(), MAPS + encodeURIComponent(address), `${look}: ${where}: the tap opened ${popup.url()}`);
         await popup.close();
       };
@@ -125,9 +125,11 @@ async function main() {
 
       // 2. The client's own window, opened by a tap on the card.
       await card('Example Plaza').getByRole('button', {name: 'Example Plaza'}).click();
-      await page.waitForURL('**/crm/section/clients', {timeout: 20_000});
-      const section = await crm();
+      // The editor now opens over the client list without a route change.
+      const section = page.frameLocator('.rp-crm-working-section.is-shown iframe[title="Действия с клиентом"]');
       const sheet = section.locator('.workspace-modal:has(#client-contact-phone)');
+      await sheet.waitFor({state: 'visible', timeout: 20_000});
+      assert.equal(new URL(page.url()).pathname, '/crm/clients', `${look}: opening a client left the list`);
       await check(sheet.locator('[data-client-address]').first(), '300 Demo Road, Pasadena, CA 91101', 'the client window');
       await opensMaps(sheet.locator('[data-client-address]').first(), '300 Demo Road, Pasadena, CA 91101', 'the client window');
       await shot('3-client-window');

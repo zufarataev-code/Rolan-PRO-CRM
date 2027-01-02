@@ -119,7 +119,7 @@ test("only the owner sees cost price and profitability next to the lines; manage
 test("the КП window, its send and copy-link and the e-mail send still read the (now empty) cost issues", () => {
   const compose = stages.slice(stages.indexOf("\nfunction proposalWizardHtml("), stages.indexOf("\nfunction proposalWizardHtml(") + 20000);
   assert.match(compose, /const issues = \[\.\.\.estimateIssues, \.\.\.proposalCostLineIssues\(o\)\]/);
-  assert.match(compose, /\$\{proposalCostLinesHtml\(o\)\}\s*\$\{proposalWizardDepositPercentHtml\(o, prop\)\}/);
+  assert.match(compose, /\$\{proposalWizardDepositPercentHtml\(o, prop\)\}.*<\/section><section>.*\$\{proposalCostLinesHtml\(o\)\}/);
   assert.match(compose, /Заполните расходы КП/);
   assert.match(fn(stages, "proposalWizardBuild"), /proposalCostLineIssues\(o\)\.length\) \{ proposalWizardFocusCostLine/);
   assert.match(stages, /async function proposalWizardSendNow\(oid\) \{[\s\S]{0,400}proposalCostLineIssues\(getOrder\(oid\)\)/);

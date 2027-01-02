@@ -153,7 +153,8 @@ test("server keeps exactly one alternative per choice group and counts it in the
 });
 
 test("the CRM wires the variants into the KP wizard, snapshot, client pull and status badges", () => {
-  assert.match(stages, /\$\{projectProposalOptionsHtml\(o\)\}\s*\$\{projectFilmVariantsHtml\(o\)\}/);
+  assert.match(stages, /!o\.kpByRoom && !focusProp\?\.independentScope \? projectFilmVariantsHtml\(o\)/);
+  assert.match(stages, /\$\{projectProposalOptionsHtml\(o\)\}/);
   assert.match(stages, /const filmChosen = projectApplyClientFilmChoice\(fresh, items\);/);
   assert.match(legacy, /projectFilmVariantsApply\(order, items, calc, prop\)/);
   assert.match(legacy, /orderFilmChoiceBadge\(o\)/);

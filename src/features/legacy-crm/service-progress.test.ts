@@ -43,6 +43,7 @@ function load(user: Row) {
     primaryServiceInfo: (id: string) => services.find(item => item.id === id),
     canonicalCatalogCategory: (value: string) => value,
     currentUser: () => user,
+    windowQtyOf: (win:any) => Number(win.qty) || 1,
     getUser: (id: string) => db.users.find((item: Row) => item.id === id),
     usersByRole: (role: string) => db.users.filter((item: Row) => item.role === role),
     getCatalogItem: () => undefined,

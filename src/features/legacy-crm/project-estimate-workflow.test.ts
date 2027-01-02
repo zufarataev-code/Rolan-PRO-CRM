@@ -41,7 +41,8 @@ test("manager prices the proposal without seeing owner-only project economics", 
   assert.match(source, /canSeeInternalEconomics \? `<div><label>Расстояние, км/);
   assert.doesNotMatch(source, /projectEstimateUpdateSetting\([^\n]+['"]marketing['"]/);
   assert.match(source, /Менеджер назначает только цену продажи, которая попадёт в КП/);
-  assert.match(source, /if \(!state\.orderClassicMode \|\| u\.role !== 'owner'\)/);
+  assert.doesNotMatch(source, /orderClassicMode|Все поля \(старая форма\)/);
+  assert.match(source, /canSeeInternalEconomics \? `<div class="project-estimate-quick-card"><span>Плёнка с отходом раскроя/);
 });
 
 test("hidden internal expenses do not block manager proposal readiness", () => {

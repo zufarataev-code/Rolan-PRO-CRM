@@ -183,7 +183,7 @@ test("one event is one SMS when both role cards carry the same phone", () => {
 test("a role opened from inside /crm takes the whole window, and leaving it returns to the current CRM", () => {
   const roles = readFileSync("src/features/legacy-crm/role-testing.ts", "utf8");
   assert.match(roles, /const go = href => \(window\.top \|\| window\)\.location\.assign\(href\)/);
-  assert.match(roles, /go\(payload\.data\.redirectTo \|\| '\/legacy-crm'\)/);
+  assert.match(roles, /go\(payload\.data\.redirectTo \|\| '\/crm'\)/);
   assert.match(roles, /if\(response\.ok\) go\('\/crm'\)/);
   assert.match(readFileSync("app/legacy-crm/route.ts", "utf8"), /rolanpro-preview-exit'\)[\s\S]{0,320}\(window\.top \|\| window\)\.location\.assign\('\/crm\/team'\)/);
 });

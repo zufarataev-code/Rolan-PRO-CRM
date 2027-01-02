@@ -250,7 +250,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
             {card.sum > 0 || card.debt > 0 ? (
               <div className="mt-1 flex flex-wrap gap-x-3 text-xs tabular-nums">
                 {card.sum > 0 ? <span>{moneyShort(card.sum)}</span> : null}
-                {card.debt > 0 ? <span className="text-destructive">Долг {moneyShort(card.debt)}</span> : null}
+                {card.debt > 0 ? <span className="text-destructive">{card.workDone ? "Долг" : "Остаток"} {moneyShort(card.debt)}</span> : null}
               </div>
             ) : null}
             {card.next ? <div className="text-muted-foreground mt-1 text-xs break-words">{card.next}</div> : null}
@@ -278,7 +278,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
             <th className="min-w-[11rem] px-3 py-2 font-medium">Тег</th>
             <th className="px-3 py-2 font-medium">Стадия</th>
             <th className="px-3 py-2 text-right font-medium">Сумма</th>
-            <th className="px-3 py-2 text-right font-medium">Долг</th>
+            <th className="px-3 py-2 text-right font-medium">Остаток</th>
             <th className="min-w-[14rem] px-3 py-2 font-medium">Следующий шаг</th>
             {canArchive ? <th className="px-3 py-2" /> : null}
           </tr>
@@ -454,13 +454,14 @@ export default function CrmProjectsPage() {
   }, [data, query, tagEdits]);
 
   const selected = columns.find((column) => column.id === stage) ?? columns.find((column) => column.count > 0) ?? columns[0];
-  const activeCount = columns.filter((column) => column.id !== "done").reduce((sum, column) => sum + column.count, 0);
+  const activeCount = columns.flatMap(c=>c.cards).filter(card => !card.workDone &&
+    (card.paid > 0 || ["proposal_accepted","production","installation_scheduled","installation_in_progress"].includes(card.stageCode ?? ""))).length;
 
   const canArchive = data?.user.role === "owner";
 
   return (
     <div className="crm-projects-skin" ref={(node) => setRoot(node?.closest<HTMLElement>(".rp-crm") ?? null)}>
-      <PageHeader title="Проекты" sub={data ? `В работе: ${activeCount}` : "Воронка проектов"} loading={loading} onReload={() => void reload()}>
+      <PageHeader title="Проекты" sub={data ? `С авансом или в производстве · ${activeCount}` : "Воронка проектов"} loading={loading} onReload={() => void reload()}>
         <div className="rp-view-desk hidden bg-muted rounded-lg p-0.5 lg:inline-flex" role="tablist" aria-label="Вид">
           <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap", view === "board" ? "bg-card shadow-sm" : "text-muted-foreground")}>
             <LayoutGridIcon className="size-4" /> Доска

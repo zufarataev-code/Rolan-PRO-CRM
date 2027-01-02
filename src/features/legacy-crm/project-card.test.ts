@@ -73,6 +73,7 @@ function load(role = 'owner') {
     alert: (message: string) => calls.push(`alert:${message}`),
     refreshManualFilmNeededBy: (o: Row) => calls.push(`neededBy:${o.id}`),
   });
+  vm.runInContext('const WINDOW_QTY_MAX = 999;' + html.match(/function windowQtyOf\(win\) \{[\s\S]*?\n\}/)![0], context);
   const quickModeStart = html.indexOf('function projectQuickLineIsActive(');
   vm.runInContext(html.slice(quickModeStart, html.indexOf('/** Editable top-level services', quickModeStart)), context);
   const start = html.indexOf('// ---------- УСЛУГИ ВНУТРИ НАПРАВЛЕНИЙ');

@@ -108,6 +108,18 @@ async function main() {
           try { await run(); } catch (error) { failures.push(`${label} ${what}: ${String(error).split('\n').slice(0, 3).join(' ')}`); }
         };
 
+        // Every rendered variant uses the same rectangular skin, not merely the
+        // same colours. A CSS override in a single section must fail the gate.
+        const square = async (bar: any) => {
+          const result = await bar.evaluate((node: HTMLElement) => Array.from(node.querySelectorAll(
+            ".rp-period-label, .rp-period-step, .rp-period-arrow, .rp-period-range i, .rp-period-today, .rp-period-units, .rp-period-units button"
+          )).map(el => ({ part: el.className || el.tagName, radius: getComputedStyle(el).borderRadius, height: Math.round(el.getBoundingClientRect().height) })));
+          assert.ok(result.length >= 5);
+          for (const part of result) {
+            assert.equal(part.radius, "0px", `${part.part} must have the common square corners`);
+            if (["rp-period-step", "rp-period-units", "rp-period-today"].includes(part.part)) assert.equal(part.height, 40, `${part.part} height`);
+          }
+        };
         await page.goto(`${base}/crm/section/proposals`, {waitUntil: 'networkidle'});
         const frame = page.frameLocator('iframe[src*="/legacy-crm"]').first();
         await expect('the registry opens', () => frame.getByRole('heading', {name: 'Реестр КП'}).waitFor({state: 'visible', timeout: 20_000}));
@@ -118,6 +130,7 @@ async function main() {
 
         const bar = frame.locator('[data-rp-period]').first();
         const range = bar.locator('[data-period-label]');
+        await expect('square proposal period', () => square(bar));
         const press = (name: string) => bar.getByRole('button', {name, exact: true}).click({timeout: 5_000});
         const reads = async (unit: string, offset: number, count: number) => {
           await frame.locator('[data-period-label]', {hasText: projectPeriodLabel(unit, offset)}).first().waitFor({state: 'visible', timeout: 5_000});
@@ -164,6 +177,7 @@ async function main() {
             await shot(section.name);
             for (let index = 0; index < section.bars; index += 1) {
               const one = all.nth(index);
+              await square(one);
               const shows = (unit: string, offset: number) => one.locator('[data-period-label]', {hasText: projectPeriodLabel(unit, offset)}).waitFor({state: 'visible', timeout: 6_000})
                 .catch(async () => { throw new Error(`${unit} ${offset}: «${await one.locator('[data-period-label]').innerText()}», not «${projectPeriodLabel(unit, offset)}»`); });
               for (const [title, unit] of UNITS) {
@@ -191,6 +205,7 @@ async function main() {
           const one = page.locator('[data-rp-period]');
           await one.waitFor({state: 'visible', timeout: 20_000});
           assert.equal(await one.count(), 1);
+          await square(one);
           assert.equal(await one.getByRole('button', {name: 'Год', exact: true}).count(), 0);
           assert.equal(await one.getByRole('button', {name: 'Всё', exact: true}).count(), 0);
           const shows = async (unit: string, offset: number) => {
@@ -223,6 +238,7 @@ async function main() {
             await bar.waitFor({state: 'visible', timeout: 20_000});
             await bar.getByRole('button', {name: 'Неделя', exact: true}).click();
             await bar.getByRole('button', {name: 'Сегодня', exact: true}).waitFor({state: 'visible', timeout: 6_000});
+            await square(bar);
             return bar.evaluate((node: HTMLElement) => {
               const parts = ['.rp-period-arrow', '.rp-period-units button[aria-pressed=true]', '.rp-period-units button[aria-pressed=false]', '.rp-period-today'];
               const controls = parts.map((sel) => {

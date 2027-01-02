@@ -23,6 +23,7 @@ type ClientOffer = {
   video: { src: string; poster: string; title: string } | null;
   /** Owner, 2026-12-28: the discount on the client's picks, shown as its own line. */
   discount_label?: string | null;
+  area_discount?: import("@/features/proposals/promo-offer").AreaDiscount;
   discount_percent?: number | null;
   discount_amount?: number | null;
   promo_discount?: number;

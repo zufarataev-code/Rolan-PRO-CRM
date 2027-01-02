@@ -6,6 +6,8 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { startBankReadScheduler } = await import("./src/features/bank/daily-sync");
+    startBankReadScheduler();
     const { startGoogleAdsSyncScheduler } = await import("./src/features/google-ads/sync-cycle");
     startGoogleAdsSyncScheduler();
     const { startMetaCapiSyncScheduler } = await import("./src/features/meta-capi/processor");

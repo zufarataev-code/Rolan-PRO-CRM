@@ -1,3 +1,5 @@
+import { overdraftFee } from "./categories";
+import { availableDeposits } from "./available-deposits";
 import { prisma } from "@/lib/db";
 
 import {
@@ -280,7 +282,7 @@ export type BankOverviewOptions = {
 };
 
 /** The connected banks with each real account in them once: a bank connected twice does not double the money. */
-async function countedConnections(environment: string) {
+export async function countedConnections(environment: string) {
   const all = await prisma.bankConnection.findMany({
     where: { environment },
     include: { accounts: { orderBy: { name: "asc" } } },
@@ -326,6 +328,7 @@ export async function bankMoney(from?: string | null, to?: string | null) {
     mask: account.mask,
     type: account.type,
     current: account.current_balance === null ? null : Number(account.current_balance),
+    available: account.available_balance == null ? null : Number(account.available_balance),
     needsLogin: connection.status === "login_required",
     balanceUpdatedAt: account.balance_updated_at?.toISOString() ?? null,
   })));
@@ -334,7 +337,7 @@ export async function bankMoney(from?: string | null, to?: string | null) {
   const moved = range && accounts.length
     ? await prisma.bankTransaction.findMany({
       where: { account_id: { in: accounts.map((account) => account.accountId) }, removed_at: null, amount: { gt: 0 }, date: { gte: range.gte, lt: range.lt } },
-      select: { amount: true, category_code: true, date: true, pending: true },
+      select: { name:true, review_status:true, amount: true, category_code: true, date: true, pending: true },
     })
     : [];
   // The bank gives only a part of the past: a period before this day is not «nothing was spent».
@@ -344,8 +347,9 @@ export async function bankMoney(from?: string | null, to?: string | null) {
   const groups = new Map<string, { code: string; label: string; total: number; count: number }>();
   const advertisingByDay: Record<string, number> = {};
   for (const row of moved) {
-    const category = BANK_CATEGORIES.find((item) => item.code === row.category_code) ?? null;
-    if (category?.kind === "transfer") continue;
+    const effectiveCode = row.review_status !== "confirmed" && overdraftFee(row.name) ? "BANK_FEES" : row.category_code;
+    const category = BANK_CATEGORIES.find((item) => item.code === effectiveCode) ?? null;
+    if (row.pending || category?.kind === "transfer") continue;
     const code = category?.code ?? "UNSORTED";
     const group = groups.get(code) ?? { code, label: category?.label ?? "Не разобрано", total: 0, count: 0 };
     group.total = cents(group.total + Number(row.amount));
@@ -361,6 +365,7 @@ export async function bankMoney(from?: string | null, to?: string | null) {
     connected: accounts.length > 0,
     test: settings.environment === "sandbox",
     ...accountTotals(accounts),
+    availableCash: availableDeposits(accounts),
     accounts,
     syncedAt: synced.length ? new Date(Math.max(...synced)).toISOString() : null,
     since: first ? first.date.toISOString().slice(0, 10) : null,

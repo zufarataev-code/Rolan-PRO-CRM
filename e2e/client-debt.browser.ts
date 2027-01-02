@@ -74,6 +74,7 @@ async function main() {
     browser = await chromium.launch({headless: true});
     await mkdir(OUT, {recursive: true});
     const owed = PROJECTS.filter(item => item.owes > 0);
+    const finished = owed.filter(item=>item.status === "installation_done").reduce((sum,item)=>sum+item.owes,0);
     const total = owed.reduce((sum, item) => sum + item.owes, 0);
     for (const theme of ['light', 'emerald']) {
       const context = await browser.newContext({viewport: {width: 390, height: 844}, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', isMobile: true, hasTouch: true, deviceScaleFactor: 2});
@@ -151,7 +152,8 @@ async function main() {
       await tile.first().waitFor({state: 'visible', timeout: 45_000});
       const shown = (await tile.first().innerText()).replace(/\s+/g, ' ');
       report[`accounting ${name}`] = shown;
-      if (!sums(`${shown} `).includes(`$${total} `)) failures.push(`«Деньги» ${name}: ${shown}, not $${total}`);
+      const split = (text:string) => [finished,total-finished].every(n=>sums(text).includes(`$${n},00`));
+      if (!split(shown)) failures.push(`«Деньги» ${name}: split missing ${shown}`);
       await tile.first().scrollIntoViewIfNeeded();
       await money.page.waitForTimeout(400);
       await shot(money.page, `accounting-${name}`);
@@ -163,7 +165,7 @@ async function main() {
       await debtors.waitFor({state: 'visible', timeout: 45_000}).catch(() => failures.push(`home ${name}: no figures`));
       const homeText = (await debtors.innerText().catch(() => '')).replace(/\s+/g, ' ');
       report[`home ${name}`] = homeText;
-      if (!sums(`${homeText} `).includes(`$${total} `)) failures.push(`home ${name}: «Клиенты должны» is not $${total}: ${homeText}`);
+      if (!split(homeText)) failures.push(`home ${name}: split missing ${homeText}`);
       const urgent = await home.getByRole('region', {name: 'Срочно сегодня', exact: true}).innerText().catch(() => '');
       if (urgent.includes(CLIENTS[0])) failures.push(`home ${name}: a client who has not agreed is in «Срочно сегодня»`);
       await debtors.scrollIntoViewIfNeeded().catch(() => {});

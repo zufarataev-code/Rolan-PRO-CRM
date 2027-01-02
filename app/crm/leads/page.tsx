@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { ChevronDownIcon, MailIcon, PhoneIcon, PlusIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 
@@ -30,7 +29,7 @@ import { DoNotCallSwitch, type DoNotCallMarks } from "@/features/pwi-phone/do-no
 import type { DoNotCallMark } from "@/features/pwi-phone/service";
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
-import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
+import { openWorkingDialog } from "@/features/crm-shell/working-frame";
 import { cn } from "@/lib/utils";
 
 type LeadsData = { items: ApiLead[]; stages: LeadStage[]; can_import_history?: boolean };
@@ -429,7 +428,6 @@ function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, s
   );
 }
 
-type WorkingWindow = Window & { canonicalLeadRow?: (id: string) => unknown; convertLead?: (id: string) => Promise<void> };
 
 export default function CrmLeadsPage() {
   const leads = useCrmData<LeadsData>("/api/v1/leads", { pollMs: 10000 });
@@ -439,7 +437,6 @@ export default function CrmLeadsPage() {
   const [filter, setFilter] = useState("active");
   const [source, setSource] = useState("");
   const [query] = useCrmSearchQuery();
-  const router = useRouter();
   // #lead=<id>: the working CRM sends a lead here to fill its card before the measurement.
   const [fillId, setFillId] = useState("");
   // #show=<id>: a task sends its lead here to be seen (and called), without opening its form.
@@ -482,22 +479,7 @@ export default function CrmLeadsPage() {
     void links.reload();
   };
 
-  // «Создать проект» is the working CRM's own conversion (client match, project number, reservation of the lead).
-  // It runs in the ONE working CRM of this visit, shown as the leads section, and the new project then opens at
-  // its own address /crm/projects/<id> — not a second CRM in a side panel with a card inside it (Owner, 2026-12-08).
-  const convert = (lead: LeadRow) => {
-    router.push("/crm/section/leads");
-    void runInWorkingCrm<WorkingWindow, void>(
-      // Only once the frame stands on the leads section: switching to it closes any open window, so a
-      // client choice opened earlier would vanish and leave the conversion hanging.
-      (win) => win.document.querySelector(".app-shell")?.getAttribute("data-view") === "leads" && Boolean(win.convertLead && win.canonicalLeadRow?.(lead.id)),
-      (win) => void win.convertLead?.(lead.id),
-      60000,
-    ).then((done) => {
-      // This screen has already given way to the leads section, so the person is told there.
-      if (done === null) window.alert("Рабочая CRM не успела открыться. Нажмите «Создать проект» ещё раз.");
-    });
-  };
+  const convert = (lead: LeadRow) => openWorkingDialog({ section: "leads", id: lead.id, reload });
 
   return (
     <div>

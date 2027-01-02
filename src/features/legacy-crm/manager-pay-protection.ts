@@ -76,6 +76,15 @@ export function protectManagerPay(current: Row, next: Row, owner: boolean, manag
     const previous = before.get(String(order.id));
     if (!owner) {
       keep(order, previous, "costsReviewed");
+      keep(order, previous, "paymentCorrections");
+      // Managers may still record receipts, but cannot rewrite an owner's adjustment.
+      const corrected = new Set(rows(previous?.paymentCorrections).map(item => item.paymentId));
+      if (corrected.size && Array.isArray(order.payments)) {
+        const ledger = new Map(rows(previous?.payments).map(item => [item.id, item]));
+        order.payments = [...rows(order.payments).filter(item => !corrected.has(item.id)),
+          ...[...corrected].map(id => ledger.get(id)).filter(Boolean)];
+        order.paid = Math.round(rows(order.payments).reduce((n, item) => n + (Number(item.amount) || 0), 0) * 100) / 100;
+      }
       const paid = new Map(rows(previous?.payouts).map((item) => [String(item.id), item]));
       for (const payout of rows(order.payouts)) for (const field of ["amount", "label"]) if (paid.has(String(payout.id))) keep(payout, paid.get(String(payout.id)), field);
       keep(order, previous, "installerAdjustments");

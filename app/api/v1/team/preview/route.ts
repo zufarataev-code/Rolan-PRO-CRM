@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
 
 /** Leaves the preview. Allowed for anyone: clearing the cookie is always safe. */
 export async function DELETE() {
-  const response = NextResponse.json({ data: { redirectTo: "/legacy-crm?panel=team" }, meta: {}, errors: [] });
+  const response = NextResponse.json({ data: { redirectTo: "/crm/team" }, meta: {}, errors: [] });
   response.cookies.set(previewCookie("", 0));
   return response;
 }

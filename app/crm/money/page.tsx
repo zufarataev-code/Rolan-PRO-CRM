@@ -41,26 +41,33 @@ function DebtChip({ row, today }: { row: CrmDebtRow; today: string }) {
 
 function Debts({ debt, today }: { debt: CrmMoney["debt"]; today: string }) {
   const [all, setAll] = useState(false);
-  const rows = all ? debt.rows : debt.rows.slice(0, DEBTS_SHOWN);
+  const { finished, future, review } = debt.balances;
+  const group = (done: boolean) => {
+    const entries = debt.rows.filter(row => row.done === done);
+    return <ul className="crm-m-rows">
+      {(all ? entries : entries.slice(0, DEBTS_SHOWN)).map(row => <li key={row.id}>
+        <Link className="crm-m-row" href={projectLink(row.id, HERE)}>
+          <span>{row.client} <DebtChip row={row} today={today} />
+            <small>{row.number} · {row.source} · {moneyExact(row.sum)} − {moneyExact(row.paid)}</small>
+          </span>
+          <span className="crm-m-num">{moneyExact(row.debt)} ›</span>
+        </Link>
+      </li>)}
+    </ul>;
+  };
   return (
-    <MoneyCard title="Нам должны" label="Нам должны">
-      <span className="crm-m-sum">{money(debt.total)}</span>
-      <small>{debt.count} {plural(debt.count, "проект", "проекта", "проектов")}, как в «Ожидают оплаты»</small>
-      {rows.length ? (
-        <ul className="crm-m-rows">
-          {rows.map((row) => (
-            <li key={row.id}>
-              <Link className="crm-m-row" href={projectLink(row.id, HERE)}>
-                <span>{row.client} <DebtChip row={row} today={today} /></span>
-                <span className="crm-m-num">{money(row.debt)} ›</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="crm-m-note">Сейчас никто не должен.</p>}
-      {debt.rows.length > DEBTS_SHOWN ? (
-        <button type="button" className="crm-m-more" onClick={() => setAll(!all)}>{all ? "Свернуть" : `Показать все ${debt.rows.length}`}</button>
-      ) : null}
+    <MoneyCard title="Нам должны · работы завершены" label="Нам должны">
+      <span className="crm-m-sum">{moneyExact(finished.total)}</span>
+      <small>По записям CRM · {finished.count} {plural(finished.count, "проект", "проекта", "проектов")}</small>
+      {group(true)}
+      <h3>Будущие доплаты · {future.count}</h3>
+      <span className="crm-m-sum">{moneyExact(future.total)}</span>
+      <small>Сумма {moneyExact(future.price)} · получено {moneyExact(future.received)} · работы ещё не завершены</small>
+      {group(false)}
+      {Math.max(future.count,finished.count) > DEBTS_SHOWN && <button type="button" className="crm-m-more" onClick={() => setAll(!all)}>{all ? "Свернуть" : `Показать все ${debt.rows.length}`}</button>}
+      {review.length > 0 && <details><summary>Проверить договоры и платежи · {review.length}</summary>
+        {review.map(item => <Link className="crm-m-row" key={item.id} href={projectLink(item.id, HERE)}>{item.client} · {item.number} — {item.reason}</Link>)}
+      </details>}
     </MoneyCard>
   );
 }
@@ -86,7 +93,7 @@ function Spent({ data }: { data: CrmMoney }) {
   return (
     <MoneyCard title={`Ушло за ${periodWord(data.period.period)}`} chip={<MoneyChip tone={bank ? "good" : "warn"}>{bank ? "из банка" : "из CRM"}</MoneyChip>} label="Ушло">
       <span className="crm-m-sum is-bad">{money(total)}</span>
-      <small>{bank ? "Без переводов между своими счетами" : `${data.bank ? "Банк не подключён" : "Банк не ответил"}, показаны расходы из CRM`}</small>
+      <small>{bank ? "Проведённые операции без переводов между своими счетами" : `${data.bank ? "Банк не подключён" : "Банк не ответил"}, показаны расходы из CRM`}</small>
       <Bars tone="bad" rows={rows.map((row, index) => ({ key: row.code, label: row.label, value: shown[index] }))} />
       {late ? <p className="crm-m-note">Операции из банка есть только с {dayText(bank!.since!)}.</p> : null}
     </MoneyCard>
@@ -102,9 +109,9 @@ function Accounts({ bank }: { bank: CrmMoney["bank"] }) {
           <MoneyTile
             key={account.accountId}
             title={`${account.institution} · ${account.name}${account.mask ? ` ••${account.mask}` : ""}`}
-            value={account.current == null ? "нет данных" : moneyExact(account.current)}
+            value={account.type === "depository" ? account.available == null || account.needsLogin ? "нет данных" : moneyExact(account.available) : account.current == null ? "нет данных" : moneyExact(account.current)}
             tone={account.type === "credit" ? "bad" : undefined}
-            note={account.needsLogin ? "нужно снова войти в банк" : account.type === "credit" ? "долг по карте" : undefined}
+            note={account.needsLogin ? "нужно снова войти в банк" : account.type === "credit" ? "долг по карте" : account.type === "depository" ? `Доступно · по проводкам ${account.current == null ? "нет данных" : moneyExact(account.current)}` : undefined}
           />
         ))}
       </div>
@@ -115,15 +122,15 @@ function Accounts({ bank }: { bank: CrmMoney["bank"] }) {
 function Payroll({ payroll }: { payroll: CrmMoney["payroll"] }) {
   const people = payroll.people.filter((person) => person.due > 0);
   return (
-    <MoneyCard title="Зарплата к выплате" label="Зарплата к выплате">
-      <span className="crm-m-sum">{money(payroll.total)}</span>
-      <small>Текущая неделя и остаток прошлых, как в разделе «Зарплата»</small>
+    <MoneyCard title="Зарплата к выплате · расчёт CRM" label="Зарплата к выплате">
+      <span className="crm-m-sum">{moneyExact(payroll.total)}</span>
+      <small>Неделя {payroll.start} — {payroll.end}. Сверьте выплаты с банком</small>
       {people.length ? (
         <ul className="crm-m-rows">
           {people.map((person) => (
             <li key={person.id} className="crm-m-row">
-              <span>{person.name}{person.carry ? <small>из них с прошлых недель {money(person.carry)}</small> : null}</span>
-              <span className="crm-m-num">{money(person.due)}</span>
+              <span>{person.name}<small>С прошлых недель {moneyExact(person.carry)} · начислено {moneyExact(person.accrued)} · выплачено {moneyExact(person.paid)}</small></span>
+              <span className="crm-m-num">{moneyExact(person.due)}</span>
             </li>
           ))}
         </ul>
@@ -178,8 +185,9 @@ export default function CrmMoneyPage() {
           <Segments label="Деньги" items={TABS} value={tab} onChange={(next) => router.replace(next === "overview" ? HERE : `${HERE}?tab=${next}`, { scroll: false })} />
           {tab === "overview" && data ? (
             <div className="crm-m-top-sum">
-              <span>На счетах {bank ? <MoneyChip tone={bank.test ? "warn" : "good"}>{bank.test ? "тестовый банк" : "из банка"}</MoneyChip> : null}</span>
-              <span className="crm-m-sum">{bank ? moneyExact(bank.cash) : "нет данных"}</span>
+              <span>На счетах · доступно {bank ? <MoneyChip tone={bank.test ? "warn" : "good"}>{bank.test ? "тестовый банк" : "из банка"}</MoneyChip> : null}</span>
+              <span className="crm-m-sum">{bank?.availableCash == null ? "нет данных" : moneyExact(bank.availableCash)}</span>
+              {bank && <small>По проводкам {moneyExact(bank.cash)}</small>}
             </div>
           ) : null}
         </div>

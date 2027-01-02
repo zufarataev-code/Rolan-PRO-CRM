@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { FIELD_CARD_COOKIE, fieldCabinet } from "@/features/crm-shell/field-cabinet";
 import { ROLE_CODES, calendarViewerKind } from "@/lib/auth/constants";
 import { applyEmployeeDirectory, loadDirectoryMembers } from "@/features/team/directory";
 import { requireRequestSession } from "@/lib/auth/server";
@@ -38,13 +39,15 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
   // The calendar is open to every signed-in employee. Other screens keep their role gate.
   const auth = await requireRequestSession(request, model.model === "calendar" ? undefined : OWNER_MODELS.has(model.model) ? [ROLE_CODES.OWNER] : CRM_SHELL_ROLES);
   if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "CRM access denied.");
-  const viewerKind = calendarViewerKind(auth.session.roles);
+  const defaultKind = calendarViewerKind(auth.session.roles);
+  const viewerKind = defaultKind === "installer" || defaultKind === "measurer" ? fieldCabinet(auth.session.roles, request.cookies.get(FIELD_CARD_COOKIE)?.value) ?? defaultKind : defaultKind;
   let payload: Record<string, unknown> | undefined;
   let legacyUserIds: string[] = auth.session.user.legacy_user_ids ?? [];
   if (model.model === "calendar") {
     // Do not go through the workspace role gate: a staff login whose role is not
     // one of the four canonical codes must still receive the office calendar.
-    const loaded = await calendarWorkspace(auth.session.user.user_id, auth.session.roles, Boolean(auth.session.preview));
+    const calendarRoles = viewerKind === "installer" ? [ROLE_CODES.INSTALLER] : viewerKind === "measurer" ? [ROLE_CODES.CONSULTANT] : auth.session.roles;
+    const loaded = await calendarWorkspace(auth.session.user.user_id, calendarRoles, Boolean(auth.session.preview));
     if (!loaded) return apiError(404, "workspace_not_initialized", "CRM workspace is not initialized.");
     payload = loaded.payload;
     legacyUserIds = loaded.legacyUserIds;
@@ -100,7 +103,7 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
   if (model.model === "tasks") result = await withLeadPhones(result);
   if (model.model === "overview") result = await withOverviewMoney(result, { owner: auth.session.roles.includes(ROLE_CODES.OWNER), userId: auth.session.user.user_id });
   if (model.model === "money") result = await withBankMoney(result);
-  if (model.model === "analytics") result = await withAnalyticsMoney(result);
+  if (model.model === "analytics") result = await withAnalyticsMoney(result, payload);
   return apiSuccess(result);
 }
 

@@ -9,7 +9,7 @@ import { assertServerUsesTestDatabase } from "./guard";
 // Notes on a lead card stay visible after the lead becomes a project.
 // Phone 390 and desktop 1280, light theme, made-up client only.
 const OUT = "test-results/staff-notes";
-const ART = "/opt/cursor/artifacts";
+const ART = process.env.E2E_ARTIFACTS_DIR || "/opt/cursor/artifacts";
 const BASE = process.env.E2E_BASE_URL || "http://127.0.0.1:3000";
 
 async function main() {

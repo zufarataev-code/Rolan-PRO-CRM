@@ -901,7 +901,13 @@ function expenseSetFault(oid, expenseId, value) {
   if (!option) return;
   if (value) expense.fault = value; else delete expense.fault;
   projectEstimateMarkChanged(o, `Расход «${expense.label || 'без названия'}»: ${option[1].toLowerCase()}`);
-  save(); preservePositionForNextRender(); render();
+  save();
+  // A full render would restore the initial modal HTML, including the wrong tab and fault.
+  if (typeof projectOpenWorkspaceId === 'function' && projectOpenWorkspaceId('project-estimate') === oid) {
+    refreshProjectWorkspaceBody(oid, 'project-estimate', renderProjectEstimateWorkspace, openProjectEstimateWorkspace);
+    return;
+  }
+  preservePositionForNextRender(); render();
 }
 /** Closed = the work is done and the client has paid everything. The date is the later of the two. */
 function managerOrderClosedAt(o) {
@@ -1652,7 +1658,17 @@ function projectDirectionKeyFromScope(scope, offeringId = '') {
 function projectDirectionExcluded(o, directionKey) {
   return (o.excludedProjectDirections || []).includes(directionKey);
 }
+// Keep the original survey intact. Only the signed rooms go to production and payroll.
+function projectAcceptedOrder(o) {
+  if (!Array.isArray(o?.kpDeferredWindowIds) || !o.kpDeferredWindowIds.length) return o;
+  const deferred = new Set(o.kpDeferredWindowIds);
+  const rooms = (o.measurements?.rooms || []).map(room => ({
+    ...room, windows: (room.windows || []).filter(win => !deferred.has(win.id)),
+  })).filter(room => room.windows.length);
+  return { ...o, measurements: { ...o.measurements, rooms } };
+}
 function projectIncludedDirectionOrder(o) {
+  if (o?.kpDeferredWindowIds?.length) o = projectAcceptedOrder(o);
   if (!o || !o.excludedProjectDirections?.length) return o;
   const keep = (scope, offeringId = '') => !projectDirectionExcluded(o, projectDirectionKeyFromScope(scope || o.serviceType, offeringId));
   const included = {
@@ -2003,6 +2019,8 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
     // each direction as one tile; services are added and removed in its window.
     const tone = typeof rpDir === 'function' ? rpDir(direction.key) : null;
     const count = directionLines.length + direction.pending.length;
+    const fold = referenceCompact && manage && directions.length > 1 && count > 0;
+    const showRows = directionLines.some(line => line.key === state.projectCardSelection?.[o.id]);
     const open = `openProjectDirectionWindow('${o.id}','${jsQuote(direction.key)}')`;
     return `<section class="project-direction-card ${excluded?'excluded':''}" data-project-direction="${academyEsc(direction.key)}" style="--direction-color:${academyEsc(tone?.color || '#2563eb')}">
       <button type="button" class="project-direction-tile" onclick="${open}" aria-label="Открыть направление ${academyEsc(direction.title)}">
@@ -2011,7 +2029,9 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
         ${money ? `<span class="project-direction-tile-sum">${fmtMoneyCents(amount('price'))}</span>` : ''}
         <span class="project-direction-tile-arrow">›</span>
       </button>
+      ${fold ? `<details class="project-ref-schedule" data-direction-rows="${academyEsc(direction.key)}" ${showRows || state.openDirectionRows?.[o.id + ':' + direction.key] ? 'open' : ''} ontoggle="if(this.isConnected)(state.openDirectionRows ||= {})['${o.id}:' + this.dataset.directionRows]=this.open"><summary>Услуги и цены</summary>` : ''}
       <div class="project-direction-services">${directionLines.map(row).join('') + direction.pending.map(pendingRow).join('')}${!directionLines.length && !direction.pending.length ? `<button type="button" class="project-direction-line pending" onclick="${open}"><span>Услуг пока нет</span><span>добавить →</span></button>` : ''}</div>
+      ${fold ? '</details>' : ''}
     </section>`;
   }).join('');
   const recommendations = manage ? projectRecommendationsHtml(o) : '';
@@ -2480,7 +2500,7 @@ function projectSignedProposalAmounts(o, items) {
       return;
     }
     let key = typeof fields.project_line_key === 'string' ? fields.project_line_key : '';
-    if (!key && Array.isArray(fields.window_ids)) {
+    if ((!key || !groups.some(group => group.id === key)) && Array.isArray(fields.window_ids)) {
       const keys = [...new Set(fields.window_ids.map(id => byWindow.get(String(id ?? ''))).filter(Boolean))];
       if (keys.length === 1) key = keys[0];
     }
@@ -2981,6 +3001,7 @@ function orderInstallerPayoutBreakdown(o) {
   }
   const installerIds = [...new Set((o?.installerIds || []).filter(Boolean))];
   if (!installerIds.length) {
+    if (typeof orderInstallerBrigadeBase === 'function') return { total: orderInstallerBrigadeBase(o) + adjustments, byInstaller: [], source: 'REFERENCE_DEFAULT' };
     const windows = measureAllWindows(o);
     const typed = typeof projectWindowsTypedPayGroups === 'function' ? projectWindowsTypedPayGroups(o) : [];
     const typedWindows = new Set(typed.flatMap(item => item.group.windows));
@@ -3225,14 +3246,17 @@ function calendarMergeSameVisit(events) {
  * Review names are source evidence, not current employee assignments or worked hours. */
 function calendarImportedAppointmentEvents(o, type) {
   const role = currentUser()?.role || state.crmShellCalendarRole;
-  if (!o || !['owner','manager'].includes(role) || o._importSource !== 'wiz' || !['completed','review_received'].includes(o.status)) return [];
+  if (!o || !['owner','manager'].includes(role) || o._importSource !== 'wiz') return [];
+  const draftHistory = role === 'owner' && o.quickEntryDraft === true && o.historyMode === true &&
+    o._tintWizHistory?.shareCode && o._tintWizHistory.shareCode === o._wizCode;
+  if (!draftHistory && !['completed','review_received'].includes(o.status)) return [];
   const history = o.tintwizAppointmentHistory;
   if (!history || String(history.sourceCode) !== String(o._wizCode || '') || !Array.isArray(history.events)) return [];
   const seen = new Set();
   return history.events.filter(e => e && e.kind === type && /^[a-z0-9]{20,80}$/i.test(String(e.eventId || '')) && !seen.has(e.eventId) && seen.add(e.eventId)).map(e => {
     const dt = calendarEventInstant(e.scheduledAt);
     return {
-      id: `${o.id}_tintwiz_${e.eventId}`, o, kind: type, dt, info: { ...orderEventInfo(type), title: orderEventInfo(type).title + ' · история TintWiz' },
+      id: `${o.id}_tintwiz_${e.eventId}`, o, kind: type, dt, info: { ...orderEventInfo(type), title: orderEventInfo(type).title + (draftHistory ? ' · черновик Tint Wiz' : ' · история TintWiz') },
       historicalSource: true, sourceAssignee: String(e.sourceAssignee || ''),
       sourceEnd: e.scheduledEnd ? calendarEventInstant(e.scheduledEnd) : null,
       note: ['TintWiz · назначено, факт работ отдельно', e.sourceLabel, e.scheduledEnd ? 'до ' + calendarTimeLabel(e.scheduledEnd) + ' PT' : 'окончание не указано'].filter(Boolean).join(' · '),
@@ -3792,6 +3816,7 @@ function proposalVariantDraftCalc(o, draft) {
   if (!main) return null;
   const selections = JSON.parse(JSON.stringify(main.selections || {}));
   selections.rooms = selections.rooms || {};
+  if (draft.independentScope) selections.windows = {};
   (o.measurements?.rooms || []).forEach(r => { selections.rooms[r.id] = draft.rooms[r.id] !== false; });
   // Owner, 2026-12-21: the second КП's own film and services count in its price as the manager picks them.
   const film = draft.filmId ? getCatalogItem(draft.filmId) : null;
@@ -3826,7 +3851,7 @@ function proposalVariantFilmOptions(selectedId) {
 }
 function proposalVariantStatusRu(prop, group) {
   if (prop.variantChosen || (premiumProposalLocked(prop) && prop.status !== 'Superseded')) return '✓ клиент выбрал';
-  if (prop.status === 'Superseded' || group.some(other => other !== prop && (other.variantChosen || premiumProposalLocked(other)))) return 'закрыт — выбран другой';
+  if (prop.status === 'Superseded' || (!prop.independentScope && group.some(other => !other.independentScope && other !== prop && (other.variantChosen || premiumProposalLocked(other))))) return 'закрыт — выбран другой';
   if (prop.status === 'Viewed') return 'клиент открыл';
   if (prop.status && prop.status !== 'Draft') return 'отправлен';
   return prop.canonicalProposalId ? 'ссылка готова' : 'черновик';
@@ -3835,17 +3860,18 @@ function proposalWizardVariantsHtml(o, prop) {
   if (typeof premiumProposalVariants !== 'function') return '';
   if (!prop?.canonicalProposalId) return `<section class="rp-kpwin-variants" data-kp-variants><div class="rp-kpwin-variants-head"><b>КП по проекту</b><small>Сначала соберите основное КП. Потом здесь появится «Ещё КП»: те же комнаты и размеры, другая плёнка и другая цена.</small></div></section>`;
   const group = premiumProposalVariants(o.id);
-  const closed = group.some(p => p.variantChosen || premiumProposalLocked(p));
+  const closed = group.some(p => !p.independentScope && (p.variantChosen || premiumProposalLocked(p)));
   const draft = state._proposalVariantDraft && state._proposalVariantDraft.oid === o.id ? state._proposalVariantDraft : null;
   const rows = group.map((p, index) => {
     const calc = premiumProposalCalc(p);
     const coef = premiumIsVariant(p) ? ` · ×${premiumVariantCoef(p)}` : '';
-    const live = !closed && p.canonicalProposalId && p.status !== 'Superseded';
+    const live = (p.independentScope ? !premiumProposalLocked(p) : !closed) && p.canonicalProposalId && p.status !== 'Superseded';
     const offer = typeof premiumOfferCalc === 'function' ? premiumOfferCalc(p, calc) : null;
-    const promoTotal = offer?.discount > 0 ? Math.max(0, calc.total - offer.discount) : null;
+    if (p.independentScope && p.independentTotal != null) calc.total = p.independentTotal;
+    const promoTotal = p.independentTotal == null && offer?.discount > 0 ? Math.max(0, calc.total - offer.discount) : null;
     const editing = live && state._proposalOfferEdit?.oid === o.id && state._proposalOfferEdit.token === p.token;
     return `<div class="rp-kpwin-variant" data-kp-variant="${academyEsc(p.token)}">
-      <div><b>${academyEsc(premiumVariantLabel(p, index))}</b><small>${Math.round(calc.area)} sq ft${coef} · ${academyEsc(proposalVariantStatusRu(p, group))}</small></div>
+      <div><b>${p.independentScope ? 'Отдельное КП · ' : ''}${academyEsc(premiumVariantLabel(p, index))}</b><small>${Math.round(calc.area)} sq ft${coef} · ${academyEsc(proposalVariantStatusRu(p, group))}</small></div>
       <strong>${promoTotal != null ? `<s class="rp-kpwin-offer-was">${fmtMoney(calc.total)}</s> ${fmtMoney(promoTotal)}` : fmtMoney(calc.total)}</strong>
       ${offer ? `<div class="rp-kpwin-offer-line" data-kp-offer-summary>${academyEsc(proposalOfferSummaryRu(offer))}</div>` : ''}
       ${live ? `<span class="rp-kpwin-variant-actions"><button type="button" onclick="proposalKpFocusSet('${o.id}','${jsQuote(p.token)}')">Цена, плёнка, скидка</button>${premiumIsVariant(p) ? `<button type="button" onclick="proposalVariantCopyLink('${o.id}','${jsQuote(p.token)}')">Ссылка</button><button type="button" onclick="proposalVariantSend('${o.id}','${jsQuote(p.token)}')">Отправить</button>` : ''}<button type="button" data-kp-offer-open onclick="proposalOfferEditStart('${o.id}','${jsQuote(p.token)}')">${offer?.promo_per_sqft ? 'Акция и цена' : '+ Акция и цена'}</button></span>` : ''}
@@ -3853,7 +3879,7 @@ function proposalWizardVariantsHtml(o, prop) {
     </div>`;
   }).join('');
   let editor = '';
-  if (draft && !closed) {
+  if (draft && (!closed || draft.independentScope)) {
     const calc = proposalVariantDraftCalc(o, draft);
     const rooms = (o.measurements?.rooms || []).map(r => {
       const area = (r.windows || []).reduce((sum, w) => sum + (Number(windowActualAreaSqft(w)) || 0), 0);
@@ -3866,10 +3892,11 @@ function proposalWizardVariantsHtml(o, prop) {
       return `<label class="rp-kpwin-variant-room" data-kp-variant-service><input type="checkbox" ${on ? 'checked' : ''} onchange="proposalVariantDraftLine('${o.id}','${jsQuote(line.keys.join('|'))}',this.checked)"> ${academyEsc(line.name)} <small>${fmtMoney(line.price)}</small></label>`;
     }).join('');
     editor = `<div class="rp-kpwin-variant-editor" data-kp-variant-editor>
+      <b>${draft.independentScope ? 'Отдельное КП · отметьте помещения и услуги одного апартамента' : 'Альтернатива · клиент выберет одно КП'}</b>
       <label class="rp-kpwin-variant-field"><span>Название для клиента (по-английски)</span><input type="text" maxlength="80" value="${academyEsc(draft.label)}" placeholder="Option 2 — another film" onchange="proposalVariantDraftSet('${o.id}','label',this.value)"></label>
       <label class="rp-kpwin-variant-field" data-kp-variant-film><span>Плёнка этого КП</span><select onchange="proposalVariantDraftSet('${o.id}','filmId',this.value)">${proposalVariantFilmOptions(draft.filmId)}</select></label>
       ${film ? `<label class="rp-kpwin-variant-field" data-kp-variant-film-price><span>Цена за sq ft для клиента (пусто — по каталогу${Number(film.retailPerSqft) > 0 ? `, $${Number(film.retailPerSqft)}` : ''})</span><input type="number" min="0" step="0.5" value="${draft.filmPrice ?? ''}" placeholder="${Number(film.retailPerSqft) > 0 ? Number(film.retailPerSqft) : ''}" onchange="proposalVariantDraftSet('${o.id}','filmPrice',this.value)"></label>` : ''}
-      <div class="rp-kpwin-variant-rooms"><span>Комнаты — снимите галочку с комнаты, которую убираем</span>${rooms || '<small>В замере нет комнат.</small>'}</div>
+      <div class="rp-kpwin-variant-rooms"><span>Помещения в этом КП</span>${rooms || '<small>В замере нет комнат.</small>'}</div>
       <div class="rp-kpwin-variant-rooms" data-kp-variant-services><span>Услуги — снимите галочку с того, чего нет в этом КП</span>${services || '<small>Кроме плёнки, услуг в проекте нет.</small>'}</div>
       <div class="rp-kpwin-variant-pair">
         <label class="rp-kpwin-variant-field" data-kp-variant-warranty><span>Гарантия, лет (пусто — как в основном КП)</span><input type="number" min="1" max="25" step="1" value="${draft.warrantyYears ?? ''}" placeholder="5" onchange="proposalVariantDraftSet('${o.id}','warrantyYears',this.value)"></label>
@@ -3886,14 +3913,13 @@ function proposalWizardVariantsHtml(o, prop) {
       <div class="rp-kpwin-more"><button type="button" onclick="proposalVariantDraftCancel('${o.id}')">Отмена</button></div>
     </div>`;
   }
-  const add = !closed && !draft ? `<button type="button" class="rp-kpwin-variant-add" onclick="proposalVariantDraftStart('${o.id}')">+ Ещё КП по проекту</button>` : '';
-  const hint = group.length > 1
-    ? (closed ? 'Клиент одобрил одно КП — остальные закрыты.' : 'Каждое КП — полноценное, со своей ссылкой и отправкой; клиент видит только то, что ему отправили. Когда клиент одобрит одно, остальные КП проекта закроются: по проекту один договор.')
-    : 'Нужно второе полноценное КП по этому проекту? Выберите другую плёнку, уберите комнаты или услуги, задайте гарантию — получите отдельное КП со своей ссылкой.';
+  const add = !closed && !draft ? `<button type="button" class="rp-kpwin-variant-add" onclick="proposalVariantDraftStart('${o.id}')">+ Ещё КП по проекту · на выбор</button>` : '';
+  const separate = !draft && o.measurements?.rooms?.length ? `<button type="button" class="rp-kpwin-variant-add" onclick="proposalVariantDraftStart('${o.id}',true)">+ Отдельное КП на апартамент</button>` : '';
+  const hint = 'Для сравнения цен добавьте вариант. Для разных апартаментов создайте отдельные КП. У каждого своя ссылка, их можно принять независимо.';
   return `<section class="rp-kpwin-variants" data-kp-variants>
       <div class="rp-kpwin-variants-head"><b>КП по проекту</b><small>${academyEsc(hint)}</small></div>
+      ${add}${separate}${editor}
       ${rows}
-      ${editor}${add}
     </section>`;
 }
 // Owner, 2026-12-24: «на 8 мил и на 14 мил… базовая цена… если она сейчас закажет… 3 дня… если заезжать до НГ…
@@ -4037,12 +4063,14 @@ async function proposalOfferSave(oid) {
   }
   if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
 }
-function proposalVariantDraftStart(oid) {
+function proposalVariantDraftStart(oid, independentScope = false) {
   const o = getOrder(oid);
   if (!o) return;
   const rooms = {};
-  (o.measurements?.rooms || []).forEach(r => { rooms[r.id] = true; });
-  state._proposalVariantDraft = { oid, label: '', rooms, coef: 1, filmId: '', filmPrice: null, lines: {}, warrantyYears: null, warrantyNote: '', offer: {}, discountKind: '', discountValue: null, saving: false };
+  (o.measurements?.rooms || []).forEach(r => { rooms[r.id] = !independentScope; });
+  const lines = {};
+  if (independentScope) proposalVariantServiceLines(o).forEach(row => row.keys.forEach(key => { lines[key] = false; }));
+  state._proposalVariantDraft = { oid, independentScope, label: '', rooms, coef: 1, filmId: '', filmPrice: null, lines, warrantyYears: null, warrantyNote: '', offer: {}, discountKind: '', discountValue: null, saving: false };
   openProposalWizard(oid, 'send');
 }
 function proposalVariantDraftRoom(oid, roomId, on) {
@@ -4080,7 +4108,7 @@ async function proposalVariantCreate(oid) {
   if (!draft || draft.oid !== oid || draft.saving) return;
   draft.saving = true;
   openProposalWizard(oid, 'send');
-  const variant = await createPremiumProposalVariant(oid, { label: draft.label, rooms: draft.rooms, priceCoef: draft.coef, filmId: draft.filmId, filmPricePerSqft: draft.filmPrice, lines: draft.lines, warrantyYears: draft.warrantyYears, warrantyNote: draft.warrantyNote, offer: draft.offer, discount: draft.discountKind === 'amount' ? draft.discountValue : 0, discountPercent: draft.discountKind === 'percent' ? draft.discountValue : null, discountLabel: draft.discountKind ? 'Discount' : null });
+  const variant = await createPremiumProposalVariant(oid, { independentScope: draft.independentScope, label: draft.label, rooms: draft.rooms, priceCoef: draft.coef, filmId: draft.filmId, filmPricePerSqft: draft.filmPrice, lines: draft.lines, warrantyYears: draft.warrantyYears, warrantyNote: draft.warrantyNote, offer: draft.offer, discount: draft.discountKind === 'amount' ? draft.discountValue : 0, discountPercent: draft.discountKind === 'percent' ? draft.discountValue : null, discountLabel: draft.discountKind ? 'Discount' : null });
   state._proposalVariantDraft = variant ? null : { ...draft, saving: false };
   if (variant && typeof cloudStatus === 'function') cloudStatus(`Вариант «${premiumVariantLabel(variant)}» готов — у него своя ссылка`, 'green');
   if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
@@ -4224,6 +4252,7 @@ function proposalKpDiscountHtml(o, prop, editable) {
       <b>Скидка этого КП</b>
       <label><span>Как считать</span><select onchange="proposalWizardSetDiscount('${o.id}','kind',this.value)"><option value="" ${!kind ? 'selected' : ''}>без скидки</option><option value="percent" ${kind === 'percent' ? 'selected' : ''}>процент</option><option value="amount" ${kind === 'amount' ? 'selected' : ''}>сумма, $</option></select></label>
       ${kind ? `<label><span>${kind === 'percent' ? 'Процент, до 50' : 'Сумма, $'}</span><input type="number" min="0" step="${kind === 'percent' ? '0.5' : '1'}" inputmode="decimal" value="${kind === 'percent' ? (prop.discountPercent || '') : (prop.discount || '')}" onchange="proposalWizardSetDiscount('${o.id}','value',this.value)"></label>` : ''}
+      ${o.kpByRoom && !prop.variantOf && kind === 'percent' ? `<label><input type="checkbox" ${prop.areaDiscount ? 'checked' : ''} onchange="proposalWizardSetDiscount('${o.id}','area',this.checked)"> Скидка по площади · при выборе половины площади ставка скидки уменьшается вдвое</label>` : ''}
       <div class="rp-kpwin-discount-sum"><span>Скидка</span><b>−${fmtMoneyCents(calc.discount)}</b><span>Итого</span><strong>${fmtMoneyCents(calc.total)}</strong></div>
     </div>`;
 }
@@ -4279,7 +4308,10 @@ async function proposalWizardSetDiscount(oid, field, value) {
   const lock = proposalKpEditLock(o, prop);
   if (lock) { alert(lock); return; }
   if (!prop) return;
+  const original = { discount: prop.discount, discountPercent: prop.discountPercent, discountLabel: prop.discountLabel, areaDiscount: prop.areaDiscount };
+  if (field === 'area') prop.areaDiscount = value === true && !!o.kpByRoom && !!prop.discountPercent;
   if (field === 'kind') {
+    prop.areaDiscount = false;
     prop.discountPercent = value === 'percent' ? (prop.discountPercent || 5) : null;
     prop.discount = value === 'amount' ? (Number(prop.discount) || 100) : 0;
     prop.discountLabel = value ? (prop.discountLabel || 'Discount') : null;
@@ -4291,7 +4323,7 @@ async function proposalWizardSetDiscount(oid, field, value) {
   }
   if (prop.canonicalProposalId && !premiumProposalLocked(prop)) {
     try { await premiumPublishCanonicalProposal(prop); }
-    catch (error) { alert('Скидка не сохранилась: ' + (error?.message || error)); }
+    catch (error) { Object.assign(prop, original); alert('Скидка не сохранилась: ' + (error?.message || error)); }
   }
   save();
   openProposalWizard(oid, 'compose');
@@ -4362,14 +4394,14 @@ function proposalWizardHtml(o, step) {
         : '<p class="rp-dirwin-hint">КП ещё не отправлено. Нажмите «Отправить клиенту» — здесь появится «Отправлено».</p>';
     const copied = run?.copiedAt ? `<div class="rp-kpwin-sent" role="status">✓ Ссылка скопирована${sent ? '' : ' · КП отмечено отправленным'}</div>` : '';
     if (prop.canonicalProposalId && (sent || run?.result?.ok)) proposalPhoneDeliveryFetch(o.id, prop.canonicalProposalId);
-    body = `${status}${copied}${prop.canonicalProposalId ? proposalPhoneDeliveryHtml(prop.canonicalProposalId) : ''}
+    body = `<div class="rp-kp-columns"><section>${status}${copied}${prop.canonicalProposalId ? proposalPhoneDeliveryHtml(prop.canonicalProposalId) : ''}
       <div class="rp-kpwin-to"><b>Кому</b>${academyEsc(client.name || 'Клиент')}${contacts ? ' · ' + contacts : ' · <span style="color:#b42318">нет телефона и email</span>'}</div>
       <button type="button" class="rp-kpwin-send" ${run?.sending ? 'disabled' : ''} onclick="proposalWizardSendNow('${o.id}')">${run?.sending ? 'Отправляем…' : sent || run?.result?.ok ? 'Отправить ещё раз' : 'Отправить клиенту'}</button>
       <div class="rp-kpwin-more">
         <button type="button" onclick="proposalWizardCopyLink('${o.id}')">Скопировать ссылку</button>
         <button type="button" onclick="state._proposalWizard=null; openPremiumProposalManagerModal('${prop.token}')">Все настройки КП: оплата, версии</button>
       </div>
-      ${proposalWizardVariantsHtml(o, prop)}`;
+      </section>${proposalWizardVariantsHtml(o, prop)}</div>`;
     foot = `<button type="button" class="btn-primary rp-dirwin-next" onclick="closeProposalWizard()">✓ Готово — к проекту</button>`;
   } else {
     // UI stage 1 (b1): the price is typed right here, through the same projectSetLinePrice as the card.
@@ -4422,7 +4454,7 @@ function proposalWizardHtml(o, step) {
     const totalBar = `<div class="rp-kpwin-total"><div><span>${totals.newTotal !== null ? 'Итого (утверждено)' : 'Итого'}</span><b>${fmtMoneyCents(total)}</b></div>${totals.newTotal !== null ? `<div data-kpwin-new-total><span>Новый расчёт — ждёт подтверждения клиента</span><b>${fmtMoneyCents(totals.newTotal)}</b></div>` : ''}<div><span>${totals.newTotal !== null ? 'Аванс при подписи (от утверждённой суммы)' : 'Аванс при подписи'}</span><b>${fmtMoneyCents(deposit)}</b></div></div>`;
     const hint = `<p class="rp-dirwin-hint">КП собирается из посчитанных направлений. Цену, плёнку и скидку менеджер меняет здесь. Второй вариант — кнопка «Ещё КП»: те же комнаты и размеры, своя плёнка и своя цена.</p>`;
     const missing = issues.length ? `<div class="rp-dirwin-warn">Чего не хватает: ${academyEsc(issues.join(', '))}</div>` : '';
-    body = `${hint}${typeof proposalKpFocusHtml === 'function' ? proposalKpFocusHtml(o) : ''}${kpLock ? `<div class="rp-kpwin-lock" data-kp-lock>${academyEsc(kpLock)}</div>` : ''}${cardTables || '<div class="rp-dirwin-empty">В проекте пока нет услуг.</div>'}${typeof proposalKpDiscountHtml === 'function' ? proposalKpDiscountHtml(o, focusProp || prop, priceEditable) : ''}${projectProposalOptionsHtml(o)}${projectFilmVariantsHtml(o)}${typeof projectLineOptionsHtml === 'function' ? projectLineOptionsHtml(o) : ''}${proposalSmartBaseNoteHtml(o)}${proposalCostLinesHtml(o)}${proposalWizardDepositPercentHtml(o, prop)}${typeof proposalWizardVariantsHtml === 'function' ? proposalWizardVariantsHtml(o, prop) : ''}${missing}`;
+    body = `${hint}${typeof proposalKpFocusHtml === 'function' ? proposalKpFocusHtml(o) : ''}${kpLock ? `<div class="rp-kpwin-lock" data-kp-lock>${academyEsc(kpLock)}</div>` : ''}<div class="rp-kp-columns"><section>${cardTables || '<div class="rp-dirwin-empty">В проекте пока нет услуг.</div>'}${typeof proposalKpDiscountHtml === 'function' ? proposalKpDiscountHtml(o, focusProp || prop, priceEditable) : ''}${proposalWizardDepositPercentHtml(o, prop)}${missing}</section><section>${!focusProp?.variantOf && typeof projectLineOptionsHtml === 'function' ? projectLineOptionsHtml(o) : ''}${!o.kpByRoom && !focusProp?.independentScope ? projectFilmVariantsHtml(o) : ''}${projectProposalOptionsHtml(o)}${proposalSmartBaseNoteHtml(o)}${proposalCostLinesHtml(o)}${typeof proposalWizardVariantsHtml === 'function' ? proposalWizardVariantsHtml(o, prop) : ''}</section></div>`;
     const next = estimateIssues.length
       ? `<button type="button" class="btn-primary rp-dirwin-next" onclick="state._proposalWizard=null; openProjectEstimateWorkspace('${o.id}')">Показать, чего не хватает</button>`
       : issues.length
@@ -4876,8 +4908,8 @@ function premiumClientChoiceStartSweep() {
 function premiumSyncClientVariants(oid) {
   if (typeof premiumProposalVariants !== 'function') return;
   const group = premiumProposalVariants(oid);
-  if (group.length < 2 || group.some(p => p.variantChosen)) return;
-  group.filter(p => premiumIsVariant(p) && p.canonicalProposalId && p.status !== 'Superseded').forEach(variant => {
+  if (group.length < 2) return;
+  group.filter(p => premiumIsVariant(p) && p.canonicalProposalId && p.status !== 'Superseded' && !p.variantChosen && !(p.independentScope && p.status === 'Accepted')).forEach(variant => {
     const requestedId = variant.canonicalProposalId;
     fetch(`/api/v1/proposals/${encodeURIComponent(requestedId)}`, { credentials: 'include' })
       .then(response => (response.ok ? response.json() : null))
@@ -4891,6 +4923,12 @@ function premiumSyncClientVariants(oid) {
         }
         if (server.client_viewed_at && ['Draft', 'Sent'].includes(variant.status)) { variant.status = 'Viewed'; variant.viewedAt = variant.viewedAt || server.client_viewed_at; save(); }
         if (!['agreement_signed', 'approved'].includes(status)) return;
+        if (variant.independentScope) {
+          variant.status = 'Accepted';
+          variant.acceptedAt = server.agreement_signed_at || server.approved_at || new Date().toISOString();
+          if (server.selected_total_amount != null) variant.independentTotal = Number(server.selected_total_amount);
+          save(); render(); return;
+        }
         if (!premiumApplyChosenVariant(oid, variant)) return;
         save();
         premiumApplyServerProposalState(oid, server, requestedId);
@@ -4931,6 +4969,16 @@ function premiumApplyServerProposalState(oid, server, requestedId = '', { backgr
   if (server.client_viewed_at && ['Draft', 'Sent'].includes(prop.status)) {
     prop.status = 'Viewed';
     prop.viewedAt = prop.viewedAt || server.client_viewed_at;
+    changed = true;
+  }
+  if ((kp.signedAt || ['approved','agreement_signed'].includes(server.status)) && Array.isArray(regularItems) && !o.kpRoomScopeAppliedAt && regularItems.some(item => item.dynamic_fields?.deferred_room)) {
+    if (typeof projectApplyClientLineChoices === 'function') projectApplyClientLineChoices(o, regularItems);
+    const deferred = regularItems.filter(item => item.client_selected && item.dynamic_fields?.deferred_room).flatMap(item => item.dynamic_fields.window_ids || []);
+    o.kpDeferredWindowIds = [...new Set(deferred)];
+    prop.selections ||= {};
+    prop.selections.windows ||= {};
+    o.kpDeferredWindowIds.forEach(id => { prop.selections.windows[id] = false; });
+    o.kpRoomScopeAppliedAt = new Date().toISOString();
     changed = true;
   }
   if (kp.signedAt && ['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done', 'proposal_sent'].includes(o.status)) {
@@ -5570,7 +5618,7 @@ function projectFeedHtml(o, c, u, ctx) {
       ${money ? projectFeedBtn('Invoice', `openProjectInvoice('${o.id}')`) : ''}
       ${money && proposal?.canonicalProposalId && proposal.status !== 'Draft' ? projectFeedBtn('Забрать выбор клиента', `premiumApplyClientOptions('${o.id}')`) : ''}
       ${projectFeedBtn('Заказ-наряд', `openWorkOrder('${o.id}')`)}
-      ${projectFeedBtn('ТЗ-лист', `printTechnicalSheet('${o.id}')`)}
+      ${projectFeedBtn('ТЗ-лист', `openTechnicalSheet('${o.id}')`)}
       ${canManage && typeof openContractorJob === 'function' ? projectFeedBtn('Задание подрядчику', `openContractorJob('${o.id}')`) : ''}
       ${o.actSignature ? projectFeedBtn('Акт ✓', `openSignedActDocument('${o.id}')`) : '<span class="project-feed-doc muted">Акт — после монтажа</span>'}
     </div>`;
@@ -5687,13 +5735,13 @@ function renderHistoricalProjectOverview(o, c, u) {
     ['Invoice',invoices.length ? `${invoices.length} сохранено` : 'Счёт не найден','#377cf4','',null],
     ['Размеры',windows.length || inlineCount ? `${windows.length + inlineCount} · открыть` : 'Размеры не внесены','#f7bb37',windows.length ? `openProjectSizes('${o.id}')` : inlineCount && canEditHistory ? `projectEditStart('${o.id}')` : '',null],
     ['Заказ-наряд',lines.length ? 'Открыть документ' : 'Нет состава','#22c55e',lines.length ? `openWorkOrder('${o.id}')` : '',null],
-    ['ТЗ-лист',lines.length ? 'Рабочий документ' : 'Нет состава','#22c55e',lines.length ? `printTechnicalSheet('${o.id}')` : '',null],
+    ['ТЗ-лист',lines.length ? 'Рабочий документ' : 'Нет состава','#22c55e',lines.length ? `openTechnicalSheet('${o.id}')` : '',null],
     ['Акт',o.actSignature ? 'Подписан клиентом' : 'Акт не найден','#94a3b8',o.actSignature ? `openSignedActDocument('${o.id}')` : '',null],
   ];
   const docHtml = historicalDocs.map(([label,hint,hue,action])=>`<div class="project-ref-doc" style="--ref-doc:${hue}"><span class="project-ref-doc-icon">▤</span><span><b>${academyEsc(label)}</b><small>${academyEsc(hint)}</small>${action && label !== 'КП' ? `<button type="button" class="btn-ghost text-xs" onclick="${action}">Открыть →</button>` : ''}</span></div>`);
   const tab = state.projectReferenceTabs?.[o.id] || 'documents';
-  const tabs = [['documents','Документы',Number(!!proposal)+invoices.length+Number(!!o.actSignature)],['notes','Заметки',notes],['calls','Звонки',calls.length],['history','История',timeline.length]];
-  const contents = tab === 'notes' ? (typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : '')
+  const tabs = [['documents','Документы',Number(!!proposal)+invoices.length+Number(!!o.actSignature)],['files','Файлы',(o.photos||[]).length],['notes','Заметки',notes],['calls','Звонки',calls.length],['history','История',timeline.length]];
+  const contents = tab === 'files' ? projectReferenceFilesHtml(o,u) : tab === 'notes' ? (typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : '')
     : tab === 'calls' ? (calls.length ? calls.map(row=>`<div class="project-ref-extra"><b>${academyEsc(row.title || 'Звонок')}</b><div>${academyEsc(row.text || row.note || row.detail || '')}</div></div>`).join('') : '<p>Звонки не найдены</p>')
     : tab === 'history' ? projectFeedHistoryHtml(o,u)
     : `<div class="project-ref-doc-groups">${projectReferenceDocGroups(docHtml,[['Клиенту',2],['Команде',3],['После монтажа',1]])}</div>${invoices.length ? `<details class="project-ref-extra"><summary>Сохранённые счета (${invoices.length})</summary>${invoices.map(inv=>`<div>${academyEsc(inv.number || 'Invoice')} · ${fmtMoneyCents(Number(inv.amount)||0)}</div>`).join('')}</details>` : ''}`;
@@ -5726,9 +5774,35 @@ function renderHistoricalProjectOverview(o, c, u) {
 
 /** Tabs keep the actual existing sections and selected tab through UI re-render. */
 function projectReferenceTab(orderId, key) {
-  if (!['documents','notes','calls','history'].includes(key)) return;
+  if (!['documents','files','notes','calls','history'].includes(key)) return;
   state.projectReferenceTabs = { ...(state.projectReferenceTabs || {}), [orderId]: key };
   preservePositionForNextRender(); render();
+}
+/** One existing project gallery, for both live and historical cards. */
+function projectReferenceFilesHtml(o, u) {
+  const rooms = o.measurements?.rooms || [];
+  const labels = {measurement:'С замера', before:'До монтажа', during:'Во время монтажа', after:'После монтажа'};
+  const files = (o.photos || []).filter(p => p && p.id);
+  const canAttach = u?.role === 'owner' || (u?.role === 'manager' && o.managerId === u.id) || (u?.role === 'measurer' && o.measurerId === u.id) || (u?.role === 'installer' && (o.installerIds || []).includes(u.id));
+  const oid = jsQuote(o.id);
+  const controls = canAttach ? `<div class="flex flex-wrap gap-2 items-end" data-project-file-add>
+    <label>Категория<select id="rp-file-cat-${academyEsc(o.id)}">${Object.entries(labels).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label>
+    <label>Помещение<select id="rp-file-room-${academyEsc(o.id)}"><option value="">Весь объект</option>${rooms.map(r=>`<option value="${academyEsc(r.id)}">${academyEsc(r.name || 'Помещение')}</option>`).join('')}</select></label>
+    <button type="button" class="btn-primary" onclick="addOrderPhoto('${oid}',document.getElementById('rp-file-cat-${oid}').value,document.getElementById('rp-file-room-${oid}').value)">＋ Добавить файлы</button>
+  </div>` : '';
+  const gallery = Object.entries(labels).map(([category,label])=>{
+    const entries = files.filter(p => (labels[p.category] ? p.category : 'measurement') === category);
+    return `<div class="project-ref-extra"><b>${label} · ${entries.length}</b>${entries.length ? `<div class="grid grid-cols-2 gap-2 mt-2">${entries.map(p=>{
+      const room = rooms.find(r => r.id === p.roomId);
+      const preview = projectPhotoSource(p.dataUrl) || projectPhotoSource(p.url);
+      const isPdf = p.kind === 'document' || p.mime === 'application/pdf';
+      const isImage = !isPdf && p.kind !== 'video' && Boolean(preview);
+      return `<button type="button" class="btn-ghost text-left" data-project-file-id="${academyEsc(p.id)}" onclick="openPhotoLightbox('${oid}','${jsQuote(p.id)}')">${isImage ? `<span class="project-file-image">${projectPhotoImage(p,'Фото замера')}</span>` : `<span class="block">${isPdf?'PDF':p.kind==='video'?'▶ Видео':'Файл'}</span>`}<span class="block break-all">${academyEsc(p.name || 'Файл')}</span><small>${academyEsc(room?.name || 'Весь объект')}</small></button>`;
+    }).join('')}</div>` : `<p class="text-xs">Файлов пока нет.</p>`}</div>`;
+  }).join('');
+  const progress = u?.role === 'owner' && typeof projectCabinetHtml === 'function'
+    ? `<details class="project-ref-schedule" ${state.projectProgressOpen === o.id ? 'open' : ''} ontoggle="if(this.isConnected)state.projectProgressOpen=this.open?'${oid}':''"><summary>Ход работ и разметка фото</summary>${projectCabinetHtml(o, getClient(o.clientId), u, { canManage: !projectEditLocked(o,u), canSeeMoney: orderUserCanSeeMoney(o,u) })}</details>` : '';
+  return `<section data-project-files-gallery>${controls}${progress}${gallery}</section>`;
 }
 function projectReferenceDocs(o, proposal, invoices, windows) {
   const proposalStatus = !proposal ? 'КП ещё не собрано' : ({Draft:'Черновик',Sent:'КП отправлено',Viewed:'Просмотр КП зафиксирован',Accepted:'Подписано','Deposit Paid':'Аванс получен','Paid in Full':'Оплачено'})[proposal.status] || proposal.status || 'Статус не указан';
@@ -5739,7 +5813,7 @@ function projectReferenceDocs(o, proposal, invoices, windows) {
     ['Invoice',invoices.length ? `${invoices.length} счёт(а)` : 'Счёт пока не создан','#377cf4',`openProjectInvoice('${o.id}')`,true],
     ['Выбор клиента',selection ? `${selection} выбранных опций` : 'После отправки КП','#18bdf3',`premiumApplyClientOptions('${o.id}')`,Boolean(proposal?.canonicalProposalId && proposal.status !== 'Draft')],
     ['Заказ-наряд',quantity ? `${quantity} ${projectWindowsWord(quantity)}` : 'Размеров нет','#22c55e',`openWorkOrder('${o.id}')`,true],
-    ['ТЗ-лист','Рабочий документ','#22c55e',`printTechnicalSheet('${o.id}')`,true],
+    ['ТЗ-лист','Рабочий документ','#22c55e',`openTechnicalSheet('${o.id}')`,true],
     ['Размеры',quantity ? `${quantity} ${projectWindowsWord(quantity)} · открыть` : 'Размеры не внесены','#ffb52e',`openProjectSizes('${o.id}')`,quantity>0],
     ['Задание подрядчику','Отдельное задание','#a855f7',`openContractorJob('${o.id}')`,typeof openContractorJob === 'function'],
     ['Акт',o.actSignature ? 'Подписан клиентом' : 'После монтажа','#94a3b8',`openSignedActDocument('${o.id}')`,Boolean(o.actSignature)],
@@ -5757,11 +5831,11 @@ function projectReferenceFeedHtml(o,c,u,ctx,{lines,windows,proposal,invoices,tot
   const callsCount = contactRows.filter(row => row.icon === '📞' || /звонок/i.test(row.title || '') || row.channel === 'call').length;
   const historyCount = orderTimelineForUser(o,u).filter(ev=>ev && ev.key !== 'notes' && (u?.role === 'owner' || !String(ev.key || '').startsWith('installer_adjustment_'))).length;
   const tab = state.projectReferenceTabs?.[o.id] || 'documents';
-  const tabs = [['documents','Документы',docs.count],['notes','Заметки',notesCount],['calls','Звонки',callsCount],['history','История',historyCount]];
-  const selectedContent = tab === 'documents' ? `<div class="project-ref-doc-groups">${docs.html}</div>`
+  const tabs = [['documents','Документы',docs.count],['files','Файлы',(o.photos||[]).length],['notes','Заметки',notesCount],['calls','Звонки',callsCount],['history','История',historyCount]];
+  const selectedContent = tab === 'files' ? projectReferenceFilesHtml(o,u) : tab === 'documents' ? `<div class="project-ref-doc-groups">${docs.html}</div>`
     : tab === 'notes' ? (typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : '')
     : tab === 'calls' ? (typeof projectTouchTrackerHtml === 'function' ? projectTouchTrackerHtml(o,c,u,money,{showPulse:false}) : '')
-    : `<div class="project-ref-history-files">${projectFeedBtn('Фото и файлы', "projectCardOpenWorkspace('history')")}</div>${projectFeedHistoryHtml(o,u)}${projectReferenceLinkedTasksHtml(o,u)}`;
+    : `${projectFeedHistoryHtml(o,u)}${projectReferenceLinkedTasksHtml(o,u)}`;
   const serviceSection = showServices ? `<div class="project-feed-services project-ref-ledger" data-project-feed="services">
     <div class="project-feed-head project-ref-band" style="--ref-band:#22c55e"><h3>Состав проекта</h3>${projectSizesBarHtml(o,windows)}${money ? totalView.noteHtml : ''}</div>
     ${renderProjectCardServices(o,{money,economics:ctx.canSeeInternalEconomics,manage:canManage,referenceCompact:true})}</div>` : projectSizesBarHtml(o,windows);
@@ -6161,12 +6235,20 @@ function projectTagsEditable() {
   if (typeof currentUser !== 'function') return true;
   return ['owner', 'manager'].includes(currentUser()?.role);
 }
+function projectSiteTags() {
+  return [
+    { id: 'await_glass', label: 'Ждём стекло для замера', color: '#b45309' },
+    { id: 'await_site', label: 'Ждём доступ на объект', color: '#0369a1' },
+    { id: 'await_install_date', label: 'Согласовать дату монтажа', color: '#0f766e' },
+  ];
+}
 function projectTagDictionary() {
   const own = Array.isArray(db?.settings?.projectTags) ? db.settings.projectTags : null;
   const list = (own && own.length ? own : projectTagDefaults()).filter(tag => tag && tag.id && tag.label);
   // A team that keeps its own list still sees «Повторный», since the CRM sets it itself.
   const withRepeat = list.some(tag => tag.id === 'repeat') ? list : [...list, projectRepeatTag()];
-  return [...withRepeat, ...projectSystemTags().filter(tag => !withRepeat.some(item => item.id === tag.id))];
+  return [...withRepeat, ...[...projectSystemTags(), ...projectSiteTags()].filter(tag =>
+    !withRepeat.some(item => item.id === tag.id || item.label === tag.label))];
 }
 function projectTagInfo(id) {
   return projectTagDictionary().find(tag => tag.id === id) || { id, label: id, color: '#64748b' };
@@ -9778,6 +9860,44 @@ function historyRemoveManualPaymentDuplicate(oid, paymentId) {
   // Reuse the existing owner payment-removal operation with its explicit confirmation.
   deleteOrderPayment(oid, paymentId, { historicalDuplicate: true });
 }
+// Correct an entry in the CRM ledger. Bank and card receipts are reconciled at source.
+function historyEditableReceipt(o, p) {
+  if (!p?.id || !o || currentUser()?.role !== 'owner' || !historyCardEditable(o) || historyIsDraft(o)) return false;
+  if (p.bankTransactionId || p.kpDepositId || p.stripeSessionId || p.stripePaymentIntentId || p.providerChargeId || p.providerPaymentIntentId || p.externalId || p.source || p.refundId) return false;
+  const manualCard = p.method === 'card' && p.recordedBy && p.recordedAt && !p.confirmed && !p.confirmedAt &&
+    !Object.keys(p).some(key => /stripe|checkout|charge|provider|invoice|external|deposit|receipt|intent|gateway|transaction/i.test(key) && p[key]);
+  return (manualCard || ['', 'cash', 'check', 'zelle', 'other', 'transfer'].includes(String(p.method || '').toLowerCase())) &&
+    (Number(p.amount) > 0 || (Number(p.amount) === 0 && p.correctedAt));
+}
+function historyCorrectReceipt(oid, id, expected, raw, reason) {
+  const o = getOrder(oid);
+  const matches = (o?.payments || []).filter(p => p.id === id);
+  const p = matches[0];
+  if (matches.length !== 1 || !historyEditableReceipt(o,p) || Number(p.amount) !== expected) return alert('Запись изменилась или привязана к банку. Проверьте источник платежа.');
+  const value = String(raw).trim().replace(',', '.');
+  const cents = Math.round(Number(value) * 100);
+  const why = String(reason || '').trim().slice(0,240);
+  if (!why || !/^\d+(?:\.\d{1,2})?$/.test(value) || !Number.isSafeInteger(cents) || cents < 0) return alert('Укажите сумму и причину исправления.');
+  const next = cents / 100;
+  const total = Math.round((orderPaidTotal(o) - Number(p.amount) + next) * 100) / 100;
+  if (Math.round(expected * 100) === cents) return;
+  if (total > orderRevenue(o) + .005 && next > expected) return alert('Поступления превысят сумму проекта.');
+  if (!confirm(`${o.number} · исправить ${fmtMoneyCents(expected)} на ${fmtMoneyCents(next)}?\nИтого получено ${fmtMoneyCents(total)}. Остаток ${fmtMoneyCents(Math.max(0,orderRevenue(o)-total))}. Движения денег не будет.`)) return;
+  const at = new Date().toISOString(), by = state.currentUserId;
+  (o.paymentCorrections ||= []).push({ at, by, paymentId:id, previous:expected, amount:next, reason:why, previousPaid:o.paid, date:p.date, method:p.method });
+  p.amount = next;
+  p.correctedAt = at;
+  p.correctedBy = by;
+  o.paid = total;
+  if (total < orderRevenue(o) - .005) {
+    o.paymentCorrections[o.paymentCorrections.length-1].previousPaidAt = o.paidAt;
+    delete o.paidAt;
+  }
+  if (orderPaidBeforeCrm(o) && total < orderRevenue(o) - .005) o.oldOrderStillOwed = { at, by };
+  (o.timeline ||= []).push({at,by,key:'payment_record_corrected',note:'Владелец уточнил сумму поступления'});
+  save();
+  historyRefresh(oid);
+}
 function historySetField(oid, field, value) {
   const o = getOrder(oid);
   if (!historyCardEditable(o)) return;
@@ -9843,7 +9963,7 @@ function historyDone() {
   if (state.view === 'quickEntry') { quickEntryState().openId = ''; render(); return; }
   if (state.plainEditOrderId) {
     const oid = state.plainEditOrderId;
-    if (projectIsHistory(getOrder(oid)) && !orderIsHistoricalDraft(getOrder(oid))) { historyOpenFullCard(oid); return; }
+    if (!orderIsHistoricalDraft(getOrder(oid))) { historyOpenFullCard(oid); return; }
     state.plainEditOrderId = null;
     if (/\/edit\/?$/.test(location.hash) && history.replaceState) history.replaceState(null, '', `${location.pathname}${location.search}`);
   }
@@ -10595,6 +10715,40 @@ function historyClientFieldsHtml(o, client) {
       ${b2b ? `<label class="hist-f">Компания<input value="${academyEsc(client?.companyName || '')}" placeholder="Название компании" onchange="historySetClient('${o.id}','companyName',this.value)"></label>` : ''}
     </div>`;
 }
+// Use the calendar's permission-filtered event projection. A visit date has no
+// clock time. The original appointment remains editable even after a visit.
+// A visit has a date, a scheduled appointment has a time. One project contributes
+// once to the completed-measurements funnel, even with multiple visits.
+function projectMeasuredOn(o) {
+  if (o?.measurementDoneAt) return o.measurementDoneAt;
+  if (o?.historicalMeasurementDate) return o.historicalMeasurementDate;
+  if (!o?.historicalWorkVisits?.length) return '';
+  const visits = calendarActualHistoricalVisitEvents(o, 'measure');
+  return visits.map(event => officeWallParts(event.dt).date).filter(Boolean).sort().pop() || '';
+}
+function projectMeasureDatesHtml(o, edit = false) {
+  const events = typeof calendarEventsForOrder === 'function' ? calendarEventsForOrder(o, 'measure') : [];
+  const dates = new Map();
+  const add = (value, actual) => {
+    if (!value) return;
+    const parts = /^\d{4}-\d{2}-\d{2}$/.test(value) ? { date: value } : officeWallParts(value);
+    if (!parts.date) return;
+    const clock = actual || !parts.time ? '' : ' ' + parts.time;
+    const label = parts.date.split('-').reverse().join('.') + clock;
+    dates.set(`${actual}:${label}`, `<span>${actual ? 'Замер · факт' : 'Замер · план'} <b>${academyEsc(label)}</b></span>`);
+  };
+  for (const event of events) add(event.dt, event.historicalActual === true);
+  if (o.measurementAt) add(o.measurementAt, false);
+  if (o.historicalMeasurementDate) add(o.historicalMeasurementDate, true);
+  if (o.measurementDoneAt) add(o.measurementDoneAt, true);
+  const noVisit = typeof orderClosedWithoutMeasure === 'function' && orderClosedWithoutMeasure(o);
+  if (noVisit && !dates.size) return '<span>Размеры от клиента · без выезда</span>';
+  const change = edit && !noVisit && (o.measurementAt || !dates.size)
+    ? `<button type="button" class="hist-link" onclick="scheduleMeasurementPrompt('${jsQuote(o.id)}')">${o.measurementAt ? 'Изменить назначение' : 'Назначить замер'}</button>` : '';
+  if (!dates.size && !change) return '';
+  return `<div class="project-ref-mini" data-measure-dates>${Array.from(dates.values()).join('')}${change}</div>`;
+}
+
 function renderHistoryEntryCard(o) {
   const owner = currentUser()?.role === 'owner';
   const client = getClient(o.clientId);
@@ -10705,12 +10859,13 @@ function renderHistoryEntryCard(o) {
   const paidShown = draft ? historyDraftPaid(o) : recordedPayments.length ? recordedPayments.reduce((sum,p) => sum + (Number(p.amount) || 0),0) : (Number(o.paid) || 0);
   const issues = draft && editable && typeof projectQuickCompletionIssues === 'function' ? projectQuickCompletionIssues(o) : [];
   const liveEdit = historyLiveEdit(o);
+  const measurement = projectMeasureDatesHtml(o, liveEdit && editable && !closed);
   // Owner, 2026-12-20: «карточка проекта отличается от этапов CRM, мы вообще не применяем овальные окна (поля)… тени».
   // The entry card wears the stage card's own parts: the header panel (kicker «Проект R-…», the client's name,
   // three fact cells) and the same panels below it; the client's fields get their own panel.
   return `<div class="hist-card" data-history-card="${o.id}">
     <div class="hist-hero project-command-hero" data-hist-hero>
-      <div class="project-command-kicker hist-kicker">Проект ${academyEsc(o.number || '')} · ${closed ? 'выполнен' : 'ввод задним числом'} · без этапов · клиенту ничего не уходит</div>
+      <div class="project-command-kicker hist-kicker">Проект ${academyEsc(o.number || '')} · ${liveEdit ? 'редактирование проекта' : (closed ? 'выполнен' : 'ввод задним числом') + ' · без этапов'} · клиенту ничего не уходит</div>
       <h1 class="project-command-title hist-title">${academyEsc(client?.name && client.name !== 'Новый клиент' ? client.name : 'Без клиента')}</h1>
       ${address ? `<div class="project-command-meta">${academyEsc(address)}</div>` : ''}
       <div class="project-command-facts hist-facts">
@@ -10721,7 +10876,8 @@ function renderHistoryEntryCard(o) {
         <div class="project-command-fact hist-fact" data-hist-film-summary><span>Плёнка услуг</span><strong>${filmNames.length ? academyEsc(filmNames.join(' · ')) : 'Не указана'}</strong></div>
       </div>
     </div>
-    ${owner && !draft ? projectOwnerFinanceHtml(o, currentUser(), { historical: true }) : ''}
+    <div class="hist-edit-body">
+    <div class="hist-edit-main" data-workspace-scroll>
     ${o.quickEntry && editable ? `<section class="hist-sec" data-hist-client-sec>
       <h4>Клиент</h4>
       ${historyClientFieldsHtml(o, client)}
@@ -10731,6 +10887,7 @@ function renderHistoryEntryCard(o) {
 
     <section class="hist-sec">
       <h4><span class="hist-num">1</span>Объект и сроки</h4>
+      ${measurement}
       ${historyAddressFieldHtml(o, address, editable)}
       <div class="hist-distance">${distanceLine}</div>
       <div class="hist-g2">
@@ -10746,25 +10903,37 @@ function renderHistoryEntryCard(o) {
     </section>
 
     <section class="hist-sec">
-      <h4><span class="hist-num">2</span>Кто вёл</h4>
+      <h4><span class="hist-num">2</span>Команда и замер</h4>
       <div class="hist-g2">
         <label class="hist-f">Менеджер<select ${dis} onchange="historySetField('${o.id}','managerId',this.value)"><option value="">—</option>${managers.map(user => `<option value="${user.id}" ${o.managerId === user.id ? 'selected' : ''}>${academyEsc(user.name)}</option>`).join('')}</select></label>
         <label class="hist-f">Замерщик<select ${dis} onchange="historySetField('${o.id}','measurerId',this.value)"><option value="">—</option>${measurers.map(user => `<option value="${user.id}" ${o.measurerId === user.id ? 'selected' : ''}>${academyEsc(user.name)}</option>`).join('')}</select></label>
       </div>
-      ${o.measurerId ? `<div class="hist-g2"><label class="hist-f">Дата замера<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${historyDateValue(o.historicalMeasurementDate)}" onchange="if(historyDateOk(this))historySetField('${o.id}','measurementDate',this.value)"></label><span></span></div>` : ''}
+      ${(o.historicalMeasurementDate || (o.measurerId && !liveEdit && !measurement)) ? `<div class="hist-g2"><label class="hist-f">Дата замера · факт<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${historyDateValue(o.historicalMeasurementDate)}" onchange="if(historyDateOk(this))historySetField('${o.id}','measurementDate',this.value)"></label><span></span></div>` : ''}
     </section>
 
+    </div>
+    <div class="hist-edit-detail" data-workspace-scroll>
     <section class="hist-sec">
-      <h4><span class="hist-num">3</span>Услуги</h4>
+      <h4><span class="hist-num">3</span>Направления и услуги
+        ${editable && rows.some(row => row.type === 'windows') ? `<button type="button" class="hist-add" onclick="openManagerMeasureModal('${o.id}', { historyEntry: true })">Все размеры</button>` : ''}</h4>
       ${typeof claimProjectBarHtml === 'function' ? claimProjectBarHtml(o) : ''}
       ${editable && typeof claimCanManage === 'function' && claimCanManage() ? `<div class="hist-add-row"><button type="button" class="hist-add" data-hist-add-claim onclick="claimOpenCreate('${o.id}',true)">+ Рекламация</button></div>` : ''}
       ${typeof projectFilmBarHtml === 'function' ? projectFilmBarHtml(o, projectFilmScopes(o), editable) : ''}
       ${projectCrew}
-      ${rows.length ? rows.map(serviceBlock).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу ниже или внесите размеры.</div>'}
       ${editable ? `<div class="hist-add-row" data-hist-add-measures><button type="button" class="hist-add hist-add-measures" onclick="historyAddMeasuredService('${o.id}')">📐 Добавить замеры</button><button type="button" class="hist-add" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга</button><button type="button" class="hist-add" onclick="historyAddSiliconeService('${o.id}')">+ Силикон</button></div>
       <div class="hist-muted">Есть замеры — «Добавить замеры»: ширина и высота каждого окна, квадратура посчитается сама, плёнка спишется точно. Замеров нет — «+ Услуга» и впишите общую квадратуру.</div>` : ''}
+      ${rows.length ? rows.map((row,index) => {
+        if (!liveEdit) return serviceBlock(row,index);
+        const key = jsQuote(row.key);
+        const expanded = state.editService?.oid === o.id && state.editService.key === row.key;
+        const initial = row.type === 'quick' && !Number(row.qty);
+        return `<details class="hist-edit-service" ${expanded || initial ? 'open' : ''} ontoggle="if(this.isConnected){if(this.open)state.editService={oid:'${o.id}',key:'${key}'};else if(state.editService?.key==='${key}')state.editService=null}">
+          <summary>${row.serviceType ? academyEsc(directionTitle(row.serviceType)) + ' · ' : ''}${academyEsc(row.name || 'Услуга')} <b>${fmtMoney(row.price)}</b></summary>
+          ${serviceBlock(row,index)}</details>`;
+      }).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу или внесите размеры.</div>'}
     </section>
 
+    ${liveEdit ? '<details class="hist-edit-extra" data-edit-section="crew"><summary>Исполнители, часы и дорога</summary>' : ''}
     ${typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
 
     ${(() => { const crewIds = [...new Set(rows.flatMap(row => row.installerIds || []))]; return crewIds.length ? `<section class="hist-sec" data-hist-hours>
@@ -10774,13 +10943,16 @@ function renderHistoryEntryCard(o) {
     </section>` : ''; })()}
     ${typeof projectTravelCompensationHtml === 'function' ? projectTravelCompensationHtml(o, [...new Set(rows.flatMap(row => row.installerIds || []))]) : ''}
 
+    ${liveEdit ? '</details><details class="hist-edit-extra" data-edit-section="payment"><summary>Оплата и расходы</summary>' : ''}
     <section class="hist-sec">
       <h4><span class="hist-num">4</span>Оплата</h4>
+      ${!draft && typeof projectOldDebtToggle === 'function' ? projectOldDebtToggle(o) : ''}
       <div class="hist-g2">
         <label class="hist-f">Оплачено клиентом, $<input ${recordedPayments.length ? 'disabled' : dis} type="number" min="0" step="0.01" value="${paidShown}" onchange="historySetField('${o.id}','paid',this.value)"></label>
         <label class="hist-f">Дата оплаты<input ${recordedPayments.length ? 'disabled' : dis} type="date" ${historyDateAttrs(o.id)} value="${draft ? historyDraftPaidDate(o) : historyDateValue(o.paidAt)}" onchange="if(historyDateOk(this))historySetField('${o.id}','paidAt',this.value)"></label>
       </div>
-      ${recordedPayments.length ? `<div class="hist-note" data-hist-payments-ledger><b>Записанные поступления</b>${recordedPayments.map(p => `<div class="hist-auto"><span>${academyEsc(historyDateValue(p.date) || 'Без даты')} · ${academyEsc(p.method || 'Старый учёт')}</span><b>${fmtMoneyCents(Number(p.amount)||0)}</b>${historyManualPaymentDuplicate(o,p) ? `<button type="button" class="hist-link hist-danger" data-hist-payment-duplicate onclick="historyRemoveManualPaymentDuplicate('${o.id}','${jsQuote(p.id)}')">Убрать ручной дубль</button>` : ''}</div>`).join('')}<small>Итог из поступлений. Не добавляйте повторный платёж вместо исправления старой записи.</small>${Math.abs(paidShown - (Number(o.paid)||0)) >= 0.01 ? '<div class="hist-warn">Сумма в списке отличается от старой отметки оплаты — требуется сверка.</div>' : ''}</div>` : ''}
+      ${recordedPayments.length ? `<div class="hist-note" data-hist-payments-ledger><b>Записанные поступления</b>${recordedPayments.map(p => `<div class="hist-auto"><span>${academyEsc(historyDateValue(p.date) || 'Без даты')} · ${academyEsc(p.method || 'Старый учёт')}</span><b>${fmtMoneyCents(Number(p.amount)||0)}</b>${typeof historyEditableReceipt === 'function' && historyEditableReceipt(o,p) ? `<details><summary>Исправить сумму</summary><form onsubmit="event.preventDefault();historyCorrectReceipt('${jsQuote(o.id)}','${jsQuote(p.id)}',${Number(p.amount)},this.elements.amount.value,this.elements.reason.value)"><input class="input" name="amount" type="number" min="0" step=".01" value="${Number(p.amount).toFixed(2)}" required aria-label="Фактически получено, $"><input name="reason" class="input" required maxlength="240" placeholder="Причина исправления"><button type="submit" class="btn-ghost">Сохранить исправление</button></form></details>` : ''}${historyManualPaymentDuplicate(o,p) ? `<button type="button" class="hist-link hist-danger" data-hist-payment-duplicate onclick="historyRemoveManualPaymentDuplicate('${o.id}','${jsQuote(p.id)}')">Убрать ручной дубль</button>` : ''}</div>`).join('')}<small>Итог из поступлений. Не добавляйте повторный платёж вместо исправления старой записи.</small>${Math.abs(paidShown - (Number(o.paid)||0)) >= 0.01 ? '<div class="hist-warn">Сумма в списке отличается от старой отметки оплаты — требуется сверка.</div>' : ''}</div>` : ''}
+      ${owner && o.paymentCorrections?.length ? `<details><summary>История исправлений</summary>${o.paymentCorrections.map(entry => `<p>${academyEsc(historyDateValue(entry.at))} · ${fmtMoneyCents(entry.previous)} → ${fmtMoneyCents(entry.amount)} · ${academyEsc(entry.reason)}</p>`).join('')}</details>` : ''}
       ${o.quickEntry && !closed ? historyPaymentHtml(o, editable) : ''}
       ${o.quickEntry && !closed && editable && owner ? `<div class="hist-g2">
         <label class="hist-f">Куда пришли деньги${typeof financePaymentAccountSelect === 'function' ? financePaymentAccountSelect('hist-close-account-' + o.id) : ''}</label><span></span>
@@ -10791,6 +10963,10 @@ function renderHistoryEntryCard(o) {
     ${owner || historyServiceCostEditable(o) ? historyExpensesSectionHtml(o, rows, filmUse, 5) : ''}
 
     ${owner ? historyEconomicsHtml(o, editable) : ''}
+    ${owner && !draft ? projectOwnerFinanceHtml(o, currentUser(), { historical: !liveEdit }) : ''}
+    ${liveEdit ? '</details>' : ''}
+    </div></div>
+    <div class="hist-edit-controls">
 
     ${draft && editable ? `<div class="hist-todo ${issues.length ? '' : 'ok'}" data-hist-todo>${issues.length
       ? `Чтобы добавить проект, осталось: ${academyEsc(issues.join(', '))}.`
@@ -10804,6 +10980,7 @@ function renderHistoryEntryCard(o) {
         : draft && editable
         ? `<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button><button type="button" class="btn-primary" data-hist-add onclick="historyAddProject('${o.id}')">✓ Добавить проект</button>`
         : `${!closed && editable ? `<button type="button" class="hist-link" onclick="historyMarkDone('${o.id}')">Выполнен, но оплачен не весь</button>` : ''}<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button>${editable && owner && !draft && !(o.status === 'completed' && Number(o.paid) >= orderRevenue(o) - 0.5) ? `<button type="button" class="btn-primary" data-hist-finish onclick="historyFinish('${o.id}')">✓ Готово: смонтировано и оплачено</button>` : ''}`}</div>
+    </div>
     </div>
   </div>`;
 }
@@ -11717,6 +11894,12 @@ function orderQuickInstallerPayoutForUser(o, user) {
 }
 /** The crew's pay for the work, before the senior bonus and the road. */
 function orderInstallerBrigadeBase(o) {
+  if (typeof projectLines === 'function') {
+    const lines = projectLines(o).filter(line => !line.excluded && !installerLineContractorOnly(line));
+    if (lines.every(line => Number.isFinite(line.installerPay))) {
+      return lines.reduce((cents, line) => cents + Math.round(line.installerPay * 100), 0) / 100;
+    }
+  }
   const piece = typeof payrollPieceRateOn === 'function' && payrollPieceRateOn();
   const k = piece ? 1 : installerComplexityFactor(o);
   const film = measureAllWindows(o).length
@@ -11751,6 +11934,10 @@ function installerVisitExtras(o) {
   const travel = installerTravel(o);
   if (typeof historicalCrewPayComplete === 'function' && historicalCrewPayComplete(o)) return { topUp: 0, travel: { ...travel, perPerson: 0 } };
   if (!crew.length) return { topUp: 0, travel: { ...travel, perPerson: 0 } };
+  if (typeof projectLines === 'function' && typeof installerLineContractorOnly === 'function') {
+    const active = projectLines(o).filter(line => !line.excluded);
+    if (active.length && active.every(installerLineContractorOnly)) return { topUp: 0, travel: { ...travel, perPerson: 0 } };
+  }
   const floor = installerPayRules().minimumPerVisit * installTripCount(o);
   return { topUp: Math.max(0, floor - orderInstallerBrigadeBase(o)), travel };
 }
@@ -13639,16 +13826,20 @@ function projectLineOptionWindowLines(o) {
       // A window the client already picked for keeps its group's key (lineOptionKey), so the pick and the group stay
       // recognised after its film changes; the others group by their film.
       const byKey = new Map();
+      // Smart electrics belong to a bundle. Never duplicate or drop them when splitting a room.
+      const split = o.kpByRoom === true && !projectLineIsSmart(line);
       line.windows.forEach(win => {
-        const key = win.lineOptionKey || `${line.key}~${windowCatalog(win)?.id || 'none'}`;
+        const room = split && o.measurements?.rooms?.find(r => r.windows?.includes(win));
+        const key = win.lineOptionKey || `${line.key}~${windowCatalog(win)?.id || 'none'}${room ? '~room:' + room.id : ''}`;
         if (!byKey.has(key)) byKey.set(key, []);
         byKey.get(key).push(win);
       });
-      if (byKey.size === 1 && !line.windows.some(win => win.lineOptionKey)) return [line];
+      if (!split && byKey.size === 1 && !line.windows.some(win => win.lineOptionKey)) return [line];
       return [...byKey.entries()].map(([key, windows]) => ({
         ...line,
         key,
         parentKey: line.key,
+        byRoom: split,
         windows,
         price: windows.reduce((sum, win) => sum + premiumNum(premiumWindowPrice({ selections: { products: {} } }, o, win).price), 0),
       }));
@@ -13756,12 +13947,32 @@ function projectLineOptions(o, lineKey) {
   const list = Array.isArray(o?.lineFilmOptions?.[lineKey]) ? o.lineFilmOptions[lineKey] : [];
   const seen = new Set();
   return list.filter(opt => opt && getCatalogItem(opt.catalogId) && !seen.has(opt.catalogId) && seen.add(opt.catalogId))
-    .slice(0, projectLineOptionMax()).map(opt => ({ catalogId: opt.catalogId, samePrice: opt.samePrice === true }));
+    .slice(0, projectLineOptionMax()).map(opt => ({ catalogId: opt.catalogId, samePrice: opt.samePrice === true, ...(Number(opt.rate) > 0 ? { rate: Number(opt.rate) } : {}) }));
 }
 function projectLineOptionsOpen(o) {
   return projectLineOptionWindowLines(o).some(line => projectLineOptions(o, line.key).length && projectLineCurrentFilm(line));
 }
-function projectLineOptionSet(oid, lineKey, catalogId, action) {
+async function projectLineOptionsCommit(o, mutate) {
+  const prop = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+  if (typeof proposalKpEditLock === 'function' && proposalKpEditLock(o, prop)) return;
+  if (state._kpChoicesBusy) return;
+  const before = { kpByRoom: o.kpByRoom, lineFilmOptions: o.lineFilmOptions };
+  projectCardEdit(mutate);
+  if (prop?.canonicalProposalId) {
+    state._kpChoicesBusy = true;
+    try { await premiumPublishCanonicalProposal(prop); }
+    catch (error) { Object.assign(o, before); alert('КП не обновилось. ' + (error?.message || error)); }
+    finally { state._kpChoicesBusy = false; }
+  }
+  save();
+  if (typeof openProposalWizard === 'function' && state._proposalWizard?.oid === o.id) openProposalWizard(o.id, 'compose');
+}
+function projectKpRoomMode(oid, on) {
+  const o = getOrder(oid);
+  if (!o || !orderUserCanSeeMoney(o, currentUser()) || Object.keys(o.lineFilmOptionsChosenAt || {}).length) return;
+  return projectLineOptionsCommit(o, () => { o.kpByRoom = on === true; });
+}
+function projectLineOptionSet(oid, lineKey, catalogId, action, rate) {
   const o = getOrder(oid);
   if (!o || !orderUserCanSeeMoney(o, currentUser()) || o.lineFilmOptionsChosenAt?.[lineKey]) return;
   const line = projectLineOptionWindowLines(o).find(row => row.key === lineKey);
@@ -13773,17 +13984,20 @@ function projectLineOptionSet(oid, lineKey, catalogId, action) {
     next = [...next, { catalogId, samePrice: false }];
   } else if (action === 'remove') next = next.filter(opt => opt.catalogId !== catalogId);
   else if (action === 'samePrice') next = next.map(opt => opt.catalogId === catalogId ? { ...opt, samePrice: !opt.samePrice } : opt);
-  projectCardEdit(() => {
+  else if (action === 'rate') {
+    const value = Math.round(Number(rate) * 100) / 100;
+    if (!Number.isFinite(value) || value < 0) return;
+    next = next.map(opt => opt.catalogId === catalogId ? { ...opt, rate: value || null, samePrice: false } : opt);
+  }
+  return projectLineOptionsCommit(o, () => {
     o.lineFilmOptions = { ...(o.lineFilmOptions || {}) };
     if (next.length) o.lineFilmOptions[lineKey] = next; else delete o.lineFilmOptions[lineKey];
   });
-  save();
-  if (typeof openProposalWizard === 'function' && state._proposalWizard?.oid === oid) openProposalWizard(oid, 'compose');
 }
 /** One window of the line priced with another film: the film's service price per sq ft, or the line's own when «та же цена». */
-function projectLineOptionWindowPrice(order, win, catalogId, offering, samePrice) {
+function projectLineOptionWindowPrice(order, win, catalogId, offering, samePrice, override) {
   const film = getCatalogItem(catalogId);
-  const rate = samePrice ? null : (Number(offering?.pricePerSqft) > 0 ? Number(offering.pricePerSqft) : premiumNum(film?.retailPerSqft));
+  const rate = samePrice ? null : Number(override) > 0 ? Number(override) : (Number(offering?.pricePerSqft) > 0 ? Number(offering.pricePerSqft) : premiumNum(film?.retailPerSqft));
   const priced = samePrice ? premiumWindowPrice({ selections: { products: {} } }, order, win)
     : premiumWindowPrice({ selections: { products: { [win.id]: catalogId } } }, order, { ...win, catalogId, pricePerSqft: rate });
   return premiumNum(priced.price);
@@ -13802,10 +14016,10 @@ function projectLineOptionsHtml(o) {
     const optionChips = options.map((opt, index) => {
       const film = getCatalogItem(opt.catalogId);
       const offering = projectLineOptionOffering(line, opt.catalogId);
-      const price = line.windows.reduce((sum, win) => sum + projectLineOptionWindowPrice(o, win, opt.catalogId, offering, opt.samePrice), 0);
+      const price = line.windows.reduce((sum, win) => sum + projectLineOptionWindowPrice(o, win, opt.catalogId, offering, opt.samePrice, opt.rate), 0);
       const optSmart = projectLineIsSmart({ offeringId: offering?.id });
       return `<span class="rp-lineopt-chip" data-line-option="${academyEsc(opt.catalogId)}"><span class="rp-lineopt-letter">${String.fromCharCode(66 + index)}</span>${academyEsc(projectFilmVariantLabel(film))} · ${fmtMoney(price)}${smartBundle ? (optSmart ? ' + та же электрика' : ' · без электрики') : ''}
-        ${chosen ? '' : `<label class="rp-lineopt-same"><input type="checkbox" ${opt.samePrice ? 'checked' : ''} onchange="projectLineOptionSet('${o.id}','${jsQuote(line.key)}','${jsQuote(opt.catalogId)}','samePrice')"> та же цена</label>
+        ${chosen ? '' : `${opt.samePrice ? '' : `<label>$/sq ft <input style="width:6rem" type="number" min="0" step="0.01" placeholder="${Number(offering?.pricePerSqft || film?.retailPerSqft) || ''}" value="${opt.rate || ''}" onchange="projectLineOptionSet('${o.id}','${jsQuote(line.key)}','${jsQuote(opt.catalogId)}','rate',this.value)"></label>`}<label class="rp-lineopt-same"><input type="checkbox" ${opt.samePrice ? 'checked' : ''} onchange="projectLineOptionSet('${o.id}','${jsQuote(line.key)}','${jsQuote(opt.catalogId)}','samePrice')"> та же цена</label>
         <button type="button" class="btn-ghost text-xs" aria-label="Убрать вариант" onclick="projectLineOptionSet('${o.id}','${jsQuote(line.key)}','${jsQuote(opt.catalogId)}','remove')">✕</button>`}</span>`;
     }).join('');
     const candidates = chosen || options.length >= projectLineOptionMax() ? [] : projectLineOptionCandidates(o, line);
@@ -13817,6 +14031,8 @@ function projectLineOptionsHtml(o) {
       </div>`;
   }).join('');
   return `<div class="rp-kpwin-options" data-line-film-options><div class="rp-kpwin-options-head">Варианты по окнам — клиент выбирает в КП</div>
+    <label class="rp-lineopt-same"><input type="checkbox" ${o.kpByRoom ? 'checked' : ''} ${Object.keys(o.lineFilmOptionsChosenAt || {}).length ? 'disabled' : ''} onchange="projectKpRoomMode('${o.id}',this.checked)"> Разделить по комнатам · плёнку можно выбрать или отложить</label>
+    ${o.kpByRoom ? '<div class="rp-dirwin-hint">Для каждой комнаты добавьте нужные плёнки и цены. Смарт с общей электрикой остаётся комплектом. Общие варианты скрыты.</div>' : ''}
     <div class="rp-dirwin-hint">A — рекомендуем, по нему посчитаны сумма, закупка и выплата монтажникам. Клиент выберет одно на каждую группу окон; сумма и выплаты пересчитаются по его выбору, когда вы заберёте выбор клиента. «Та же цена» — вариант стоит столько же, сколько A.</div>
     ${rows}</div>`;
 }
@@ -13830,7 +14046,7 @@ function projectLineOptionsApply(order, items, calc, prop) {
   lines.forEach(line => {
     const options = projectLineOptions(order, line.key);
     const current = projectLineCurrentFilm(line);
-    if (!options.length || !current || order.lineFilmOptionsChosenAt?.[line.key]) return;
+    if ((!options.length && !line.byRoom) || !current || order.lineFilmOptionsChosenAt?.[line.key]) return;
     const lineWindowIds = line.windows.map(win => win.id);
     const filmItems = items.filter(item => item.item_kind === 'film' && item.dynamic_fields?.project_line_key === (line.parentKey || line.key) && !item.dynamic_fields?.choice_group)
       .map(item => line.parentKey ? projectLineOptionSplitItem(order, items, item, lineWindowIds, calc, prop) : item)
@@ -13849,7 +14065,7 @@ function projectLineOptionsApply(order, items, calc, prop) {
     [...filmItems, ...extras].forEach(item => {
       item.is_optional = true;
       item.client_selected = true;
-      item.dynamic_fields = { ...(item.dynamic_fields || {}), choice_group: group, choice_option: `${group}:a`, choice_label: rooms, choice_title: smartBundle ? `${premiumCatalogTitleEn(current)}, ready to switch` : premiumCatalogTitleEn(current), recommended: true };
+      item.dynamic_fields = { ...(item.dynamic_fields || {}), ...(line.byRoom ? { scope_sqft: Number(item.quantity), window_ids: windowIds } : {}), choice_group: group, choice_option: `${group}:a`, choice_label: rooms, choice_title: smartBundle ? `${premiumCatalogTitleEn(current)}, ready to switch` : premiumCatalogTitleEn(current), recommended: true };
     });
     const base = filmItems[0];
     const at = items.indexOf(extras.length ? extras[extras.length - 1] : filmItems[filmItems.length - 1]) + 1;
@@ -13864,7 +14080,7 @@ function projectLineOptionsApply(order, items, calc, prop) {
       const carried = smartBundle && optSmart ? extras : [];
       const option = `${group}:${String.fromCharCode(98 + index)}`;
       const price = opt.samePrice ? Math.round((recLine + (carried.length ? 0 : extrasTotal)) * 100) / 100
-        : Math.round(windows.reduce((sum, win) => sum + projectLineOptionWindowPrice(order, win, opt.catalogId, offering, false), 0) * factor * 100) / 100;
+        : Math.round(windows.reduce((sum, win) => sum + projectLineOptionWindowPrice(order, win, opt.catalogId, offering, false, opt.rate), 0) * factor * 100) / 100;
       const filmSpecs = typeof premiumFilmSpecsList === 'function' ? premiumFilmSpecsList([film]) : [];
       const direction = offering ? offeringServiceType(offering) : line.direction;
       const filmItem = {
@@ -13876,7 +14092,7 @@ function projectLineOptionsApply(order, items, calc, prop) {
         unit_label: 'sq ft',
         line_price: price,
         measurement_snapshot: { windows: filmItems.flatMap(item => item.measurement_snapshot?.windows || []) },
-        dynamic_fields: { project_line_key: line.key, choice_group: group, choice_option: option, choice_label: rooms, choice_title: carried.length ? `${premiumCatalogTitleEn(film)}, ready to switch` : premiumCatalogTitleEn(film), catalog_id: film.id, line_offering_id: offering?.id || null, same_price: opt.samePrice, window_ids: windowIds, materials: [premiumCatalogTitleEn(film)], ...(filmSpecs.length ? { film_specs: filmSpecs } : {}) },
+        dynamic_fields: { project_line_key: line.parentKey || line.key, ...(line.byRoom ? { scope_sqft: area } : {}), ...(opt.rate && !opt.samePrice ? { film_rate: opt.rate } : {}), choice_group: group, choice_option: option, choice_label: rooms, choice_title: carried.length ? `${premiumCatalogTitleEn(film)}, ready to switch` : premiumCatalogTitleEn(film), catalog_id: film.id, line_offering_id: offering?.id || null, same_price: opt.samePrice, window_ids: windowIds, materials: [premiumCatalogTitleEn(film)], ...(filmSpecs.length ? { film_specs: filmSpecs } : {}) },
         item_kind: 'film',
         is_optional: true,
         client_selected: false,
@@ -13889,6 +14105,12 @@ function projectLineOptionsApply(order, items, calc, prop) {
         client_selected: false,
       }));
       return [filmItem, ...services];
+    });
+    if (line.byRoom) alternatives.push({
+      title_en: 'Do this room later', room_name: rooms, service_code: base.service_code,
+      quantity: 1, unit_label: 'room', item_kind: 'service', is_optional: true, client_selected: false, line_price: 0,
+      dynamic_fields: { choice_group: group, choice_option: group + ':later', choice_label: rooms,
+        choice_title: 'Do this room later', deferred_room: true, window_ids: windowIds },
     });
     items.splice(at, 0, ...alternatives);
     applied++;
@@ -13930,7 +14152,7 @@ function projectApplyClientLineChoices(order, items) {
           if (win.offeringId !== offering.id) delete win.offeringInstallerRate;
           win.offeringId = offering.id;
           win.measureScope = offeringServiceType(offering) || win.measureScope;
-          win.pricePerSqft = chosen.dynamic_fields.same_price ? keep : (Number(offering.pricePerSqft) || null);
+          win.pricePerSqft = chosen.dynamic_fields.same_price ? keep : (Number(chosen.dynamic_fields.film_rate) || Number(offering.pricePerSqft) || null);
         }
       });
       const nowSmart = projectLineIsSmart({ offeringId: offering?.id, direction: offering ? offeringServiceType(offering) : line.direction });
@@ -16366,7 +16588,7 @@ function payrollPeriodBounds(mode = 'week', shift = 0, customStart = '', customE
   return { start: payrollLaWall(monday, 0, 0, 0, 0), end: payrollLaWall(sunday, 23, 59, 59, 999), startYmd: monday, endYmd: sunday, week: true };
 }
 function payrollActiveWeekMark(userId, weekStart) {
-  return (db.payrollWeekMarks || []).find(mark => mark.userId === userId && mark.weekStart === weekStart && !mark.undoneAt) || null;
+  return (db.payrollWeekMarks || []).slice().reverse().find(mark => mark.userId === userId && mark.weekStart === weekStart && !mark.undoneAt) || null;
 }
 /** Active week marks of one person whose week starts between two days (YYYY-MM-DD, both included). */
 function payrollWeekMarksBetween(userId, fromYmd, toYmd) {
@@ -16379,7 +16601,7 @@ function payrollWeekMarksBetween(userId, fromYmd, toYmd) {
 function payrollWeekPaid(userId, start, end, weekStart) {
   const recorded = typeof payrollPaidForPeriod === 'function' ? Number(payrollPaidForPeriod(userId, start, end)) || 0 : 0;
   const marks = weekStart
-    ? [payrollActiveWeekMark(userId, weekStart)].filter(Boolean)
+    ? (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && mark.weekStart === weekStart && !mark.undoneAt)
     : payrollWeekMarksBetween(userId, payrollLaYmd(start), payrollLaYmd(end));
   return Number((recorded + marks.reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0)).toFixed(2));
 }
@@ -16507,11 +16729,68 @@ function payrollPeriodDue(userId, start, end, total) {
   const carry = payrollCarryBefore(userId, start);
   return { accrued, paid, carry, total: Math.max(0, Number((accrued + carry - paid).toFixed(2))) };
 }
-function payrollMarkWeekPaid(userId, weekStart) {
+function payrollZelleUsed(tx) {
+  return [...(db.payrollPayments || []), ...(db.payrollWeekMarks || [])].some(m => !m.undoneAt && m.bankTransactionId === tx.id);
+}
+function payrollZelleDuplicate(tx, userId) {
+  return [...(db.payrollPayments || []), ...(db.payrollWeekMarks || [])].some(m =>
+    !m.undoneAt && m.userId === userId && !m.bankTransactionId &&
+    Math.round(Number(m.amount)*100) === Math.round(tx.amount*100) &&
+    Math.abs(Date.parse(m.paidOn || m.paidAt || m.date || m.markedAt) - Date.parse(tx.day)) <= 4*86400000);
+}
+function payrollZelleCandidate(tx) {
+  // Only learn from explicit past links. A merchant name alone cannot settle a week.
+  const recipient = name => String(name || '').trim().toUpperCase().replace(/\s+/g,' ').replace(/\s+(ZELLE|JPM[A-Z0-9]{6,})$/,'');
+  const ids = new Set((db.payrollWeekMarks || []).filter(mark => {
+    const old = (state._zelleFeed || []).find(t => t.id === mark.bankTransactionId);
+    return !mark.undoneAt && old && recipient(old.name) === recipient(tx.name);
+  }).map(m => m.userId));
+  return ids.size === 1 ? [...ids][0] : '';
+}
+function payrollZelleRows(week) {
+  const people = db.users.filter(u => u.active !== false && u.role !== 'owner');
+  const items = (state._zelleFeed || []).filter(tx => !payrollZelleUsed(tx));
+  return items.map(tx => {
+    const known = payrollZelleCandidate(tx);
+    const opts = people.map(u => `<option value="${academyEsc(u.id)}" ${known===u.id?'selected':''}>${academyEsc(u.name)}</option>`).join('');
+    const index = state._zelleFeed.indexOf(tx);
+    return `<div class="flex items-center flex-wrap gap-2 py-1 text-sm"><span>${academyEsc(tx.day)} · ${academyEsc(tx.name)}</span>
+      <b>${fmtMoneyCents(tx.amount)}</b> ${tx.pending ? '<span>В обработке · не учтено</span>' : `<select aria-label="Получатель Zelle"><option value="">Выберите сотрудника</option>${opts}</select>
+      <button type="button" class="btn-ghost" onclick="payrollConfirmZelle('${week}',this.previousElementSibling.value,${index},'${jsQuote(tx.id)}')">Учесть за неделю</button>`}</div>`;
+  }).join('') || 'Новых переводов за 90 дней нет.';
+}
+async function payrollFetchZelle(week, box) {
+  if (currentUser()?.role !== 'owner' || !box?.isConnected) return;
+  box.textContent = 'Сверяю переводы…';
+  try {
+    const result = await fetch('/api/v1/finance/bank/payroll',{credentials:'same-origin',cache:'no-store'});
+    if (!result.ok) throw new Error();
+    const {data} = await result.json();
+    if (!box.isConnected || currentUser()?.role !== 'owner') return;
+    state._zelleFeed = data;
+    box.innerHTML = payrollZelleRows(week);
+  } catch { box.textContent = 'Не удалось сверить переводы. Проверьте подключение банка.'; }
+}
+async function payrollConfirmZelle(week, userId, index, transactionId) {
+  if (currentUser()?.role !== 'owner' || !userId) return alert('Выберите сотрудника.');
+  const tx = state._zelleFeed?.[index];
+  if (!tx || tx.id !== transactionId || tx.pending || payrollZelleUsed(tx)) return alert('Обновите список переводов.');
+  try {
+    const response = await fetch('/api/v1/finance/bank/payroll',{credentials:'same-origin',cache:'no-store'});
+    if (!response.ok) throw new Error();
+    const {data} = await response.json();
+    if (!data.some(item => item.id === tx.id && !item.pending && item.amount === tx.amount && item.day === tx.day && item.name === tx.name)) throw new Error();
+  } catch { return alert('Банк не подтвердил операцию. Обновите список.'); }
+  if (payrollZelleDuplicate(tx,userId)) return alert('Есть ручная выплата на эту сумму рядом с датой перевода. Сверьте её перед повторным учётом.');
+  payrollMarkWeekPaid(userId,week,tx.amount,tx.day,tx);
+}
+function payrollMarkWeekPaid(userId, weekStart, part = null, paidOn = '', tx = null) {
+  if (tx && (tx.pending || !tx.id || tx.amount !== part || tx.day !== paidOn || payrollZelleUsed(tx))) return alert('Перевод недоступен или уже учтён.');
   if (currentUser()?.role !== 'owner') return alert('Отметить неделю может только владелец.');
   const bounds = payrollPeriodBounds('week', 0, '', '', payrollLaWall(weekStart, 12, 0, 0, 0));
   if (bounds.startYmd !== weekStart) return alert('Отметка ставится только на неделю с понедельника.');
-  if (payrollActiveWeekMark(userId, weekStart)) return alert('Эта неделя уже отмечена.');
+  const previous = payrollActiveWeekMark(userId, weekStart);
+  if (previous && !previous.partial) return alert('Эта неделя уже отмечена.');
   // A week before an already marked week: that later mark paid everything owed up to it, so marking
   // this one would pay the same work twice.
   const later = payrollLaterWeekMark(userId, weekStart);
@@ -16519,16 +16798,34 @@ function payrollMarkWeekPaid(userId, weekStart) {
   const accrued = Number(calcUserPayoutForPeriod(userId, bounds.start, bounds.end).total) || 0;
   const paid = payrollWeekPaid(userId, bounds.start, bounds.end, weekStart);
   const carry = payrollCarryBefore(userId, bounds.start);
-  const amount = Number(Math.max(0, accrued + carry - paid).toFixed(2));
-  if (!(amount > 0)) return alert('За эту неделю нечего отмечать.');
-  if (!confirm(`Отметить выплаченным ${fmtMoney(amount)} за неделю ${weekStart}? Деньги никуда не переводятся.`)) return;
+  const due = Math.max(0, Math.round((accrued + carry - paid) * 100));
+  if (!due) return alert('За эту неделю нечего отмечать.');
+  const raw = part == null ? '' : String(part).trim().replace(',', '.');
+  const cents = part == null ? due : /^\d+(?:\.\d{1,2})?$/.test(raw) ? Math.round(Number(raw) * 100) : 0;
+  if (!Number.isSafeInteger(cents) || cents <= 0 || cents > due) return alert('Укажите фактическую выплату в пределах остатка с точностью до цента.');
+  if (part != null && (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || !Number.isFinite(Date.parse(paidOn)) || new Date(paidOn).toISOString().slice(0,10) !== paidOn || paidOn > payrollLaYmd())) return alert('Проверьте дату фактической выплаты.');
+  const amount = cents / 100;
+  const partial = cents < due;
+  if (!confirm(`${getUser(userId)?.name || 'Сотрудник'} · неделя ${weekStart}\nУчесть выплату $${amount.toFixed(2)} с учётом переноса? Остаток $${((due - cents) / 100).toFixed(2)}. Деньги никуда не переводятся.`)) return;
   db.payrollWeekMarks = db.payrollWeekMarks || [];
   db.payrollAudit = db.payrollAudit || [];
   const at = new Date().toISOString();
-  const projects = typeof managerWeekMarkProjects === 'function' ? managerWeekMarkProjects(userId, bounds.end) : [];
-  db.payrollWeekMarks.push({ id: 'wk_' + uid(), userId, weekStart, amount, markedAt: at, markedBy: state.currentUserId, ...(projects.length ? { projects } : {}) });
-  db.payrollAudit.push({ at, by: state.currentUserId, action: 'week_paid', userId, weekStart, amount });
+  const projects = !partial && typeof managerWeekMarkProjects === 'function' ? managerWeekMarkProjects(userId, bounds.end) : [];
+  const markId = 'wk_' + uid();
+  db.payrollWeekMarks.push({ id: markId, userId, weekStart, amount, partial, ...(tx ? { bankTransactionId:tx.id } : {}), paidOn: paidOn || payrollLaYmd(), markedAt: at, markedBy: state.currentUserId, ...(projects.length ? { projects } : {}) });
+  db.payrollAudit.push({ at, by: state.currentUserId, action: partial ? 'week_partial' : 'week_paid', ...(tx ? {bankTransactionId:tx.id} : {}), markId, userId, weekStart, amount, paidOn: paidOn || payrollLaYmd() });
   save(); render();
+}
+function payrollWeekEntryHtml(user, bounds, due) {
+  const id = user.id, week = bounds.startYmd;
+  const marks = payrollWeekMarksBetween(id,week,week);
+  const entries = marks.map(m => `<div class="text-sm">${academyEsc(m.paidOn || payrollLaYmd(new Date(m.markedAt)))} · ${m.bankTransactionId ? 'Zelle' : 'Отметка'} · ${fmtMoneyCents(m.amount)}</div>`).join('');
+  if (!due || payrollLaterWeekMark(id, week) || marks.some(m => !m.partial)) return entries;
+  return entries + `<form class="flex gap-2 items-center flex-wrap mt-2" data-payroll-partial onsubmit="event.preventDefault(); payrollMarkWeekPaid('${jsQuote(id)}','${week}',this.elements.amount.value,this.elements.paidOn.value)">
+    <label>Сумма, $ <input name="amount" type="number" inputmode="decimal" min="0.01" max="${due.toFixed(2)}" step="0.01" required placeholder="${due.toFixed(2)}" class="input" style="width:115px"></label>
+    <label>Дата выплаты <input name="paidOn" type="date" required value="${payrollLaYmd()}" max="${payrollLaYmd()}" class="input" style="width:154px"></label>
+    <button class="btn-primary" type="submit">Учесть выплату</button>
+    <small>Можно указать часть суммы. Только учёт уже выданных денег.</small></form>`;
 }
 function payrollLineKind(line) {
   const name = String(line?.name || '');
@@ -16545,25 +16842,19 @@ function installerLineContractorOnly(line) {
   return Number(line?.contractorPayout) > 0 || (hired.length > 0 && staff.length === 0);
 }
 function installerLineCoefficient(order, line) {
-  const french = (line?.windows || []).some(win => typeof installerFrenchFactor === 'function' && installerFrenchFactor(win) > 1);
-  const complex = Boolean(order?.complexity && order.complexity !== 'standard');
-  return french || complex ? 1.2 : 1;
+  const windows = line?.windows || [];
+  if (windows.length && typeof installerWindowPayFactor === 'function') return installerWindowPayFactor(order, windows[0]);
+  if (line?.unit !== 'sqft' || (line.kind && !['quick', 'windows'].includes(line.kind))) return 1;
+  return typeof installerComplexityFactor === 'function' ? installerComplexityFactor(order) : 1;
 }
 function installerLineRate(line) {
-  if ((line?.windows || []).length && typeof installerRateForWindow === 'function') {
-    const windowRate = Number(installerRateForWindow(null, line.windows[0])) || 0;
-    if (windowRate > 0) return windowRate;
-  }
-  if (typeof installerRateForQuickLine === 'function') {
-    const quickRate = Number(installerRateForQuickLine(null, line)) || 0;
-    if (quickRate > 0) return quickRate;
-  }
-  if (line?.offeringId && typeof serviceOfferingInstallerRate === 'function') {
-    const offeringRate = Number(serviceOfferingInstallerRate(line)) || 0;
-    if (offeringRate > 0) return offeringRate;
-  }
-  const sourceRate = Number(line?.sources?.[0]?.offeringInstallerRate);
-  return sourceRate > 0 ? sourceRate : 0;
+  // Use the source of this service, including a zero or a frozen directory rate.
+  const win = line.windows?.[0];
+  const item = line.sources?.[0] || line;
+  if (win && typeof installerRateForWindow === 'function') return installerRateForWindow(null, win);
+  if ((item.offeringId || item.offeringInstallerRate != null) && typeof serviceOfferingInstallerRate === 'function') return serviceOfferingInstallerRate(item);
+  if ((item.quickProjectLine || line.unit === 'sqft') && typeof installerRateForQuickLine === 'function') return installerRateForQuickLine(null, item);
+  return typeof installerAdditionalWorkRate === 'function' ? installerAdditionalWorkRate(null, item.type) : 0;
 }
 /** One installer share: qty × rate × k ÷ staff on that service. Contractor work pays the installer nothing. */
 function installerServiceShareLines(order, userId) {
@@ -16578,7 +16869,7 @@ function installerServiceShareLines(order, userId) {
   const confirmed = typeof historicalCrewPayComplete === 'function' && historicalCrewPayComplete(order);
   const remainders = new Map();
   return lines.flatMap(line => {
-    if (installerLineContractorOnly(line)) return [];
+    if (line.excluded || installerLineContractorOnly(line)) return [];
     if (!(line.windows || []).length && line.offeringId && windowOfferings.has(line.offeringId)) return [];
     const typed = typedOf(line);
     if (typed && typedPaid.has(typed)) return [];
@@ -16592,9 +16883,11 @@ function installerServiceShareLines(order, userId) {
     const manual = typed ? typed.amount : (typeof projectLineManualInstallerPay === 'function' ? projectLineManualInstallerPay((line.sources || [])[0] || line) : null);
     const coef = manual != null ? 1 : installerLineCoefficient(order, line);
     const rate = manual != null ? (qty > 0 ? Math.round((manual / qty) * 100) / 100 : manual) : installerLineRate(line);
-    const total = manual != null ? Math.round(manual * 100) / 100 : Math.round(qty * rate * coef * 100) / 100;
+    // projectLines already applies the actual panel areas, saved rates, day minima
+    // and each window's own coefficient. Never price a mixed group by its first pane.
+    const total = Math.round((manual ?? line.installerPay ?? (qty * rate * coef)) * 100) / 100;
     let amount = Math.round((total / crew) * 100) / 100;
-    if (confirmed && manual != null) {
+    if (crew > 1) {
       // Preserve every line's sum to the cent; rotate remainder among the same crew
       // so two odd-cent services split exactly rather than each rounding up.
       const sorted = [...crewIds].sort();
@@ -16639,9 +16932,13 @@ function installerPayStatus(order, userId) {
   const amount = work + installerAdjustmentTotal(order, userId);
   // Owner, 2026-12-24: an unclosed project shows no sum to the installer, the same as in his week.
   if (!order?.actSignedAt) return { amount, pending: true, label: 'ожидает закрытия' };
-  const paid = typeof payrollWeekPaid === 'function' && order.installationDoneAt
-    ? payrollWeekPaid(userId, new Date(order.installationDoneAt), new Date(order.installationDoneAt), '') > 0
-    : Boolean(order.installerPaidAt || order.paidAt);
+  const day = order.installationDoneAt || order.actSignedAt;
+  const week = typeof payrollPeriodBounds === 'function' && day && Number.isFinite(Date.parse(day))
+    ? payrollPeriodBounds('week',0,'','',new Date(day)).startYmd : '';
+  const settled = week && typeof payrollActiveWeekMark === 'function' && payrollActiveWeekMark(userId,week);
+  const paid = Boolean(order.installerPaidAt || (settled && !settled.partial) ||
+    (amount > 0 && (order.payouts || []).filter(row => row.userId === userId && row.paidAt)
+      .reduce((sum,row) => sum + Number(row.amount || 0),0) >= amount - .005));
   return { amount, label: `${fmtMoney(amount)} — ${paid ? 'выплачено' : 'начислено'}` };
 }
 function payrollStatementServices(user, order) {
@@ -16816,11 +17113,12 @@ function payrollUndoWeekPaid(userId, weekStart) {
   if (currentUser()?.role !== 'owner') return alert('Снять отметку может только владелец.');
   const mark = payrollActiveWeekMark(userId, weekStart);
   if (!mark) return;
-  if (!confirm('Снять отметку выплаты за эту неделю?')) return;
+  if (mark.bankTransactionId) return alert('Банковскую выплату нужно сверить с операцией Zelle.');
+  if (!confirm(`Отменить последнюю отметку $${Number(mark.amount).toFixed(2)} за неделю ${weekStart}? Другие выплаты сохранятся.`)) return;
   mark.undoneAt = new Date().toISOString();
   mark.undoneBy = state.currentUserId;
   db.payrollAudit = db.payrollAudit || [];
-  db.payrollAudit.push({ at: mark.undoneAt, by: state.currentUserId, action: 'week_paid_undo', userId, weekStart, amount: mark.amount });
+  db.payrollAudit.push({ at: mark.undoneAt, by: state.currentUserId, action: 'week_paid_undo', markId: mark.id, userId, weekStart, amount: mark.amount });
   save(); render();
 }
 

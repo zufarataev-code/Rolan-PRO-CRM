@@ -160,7 +160,7 @@ async function main() {
       await page.waitForTimeout(500);
       const order = (await work.innerText()).replace(/\s+/g, ' ');
       report[`work ${name}`] = order;
-      for (const part of ['QA-WORK', 'заказ на завод', 'Перегородка 1', 'Итого: 2 окна, 2 шт · 56.00 sq ft', 'Раскрой плёнки из рулона']) if (!order.includes(part)) failures.push(`${name}: the work order has no «${part}»`);
+      for (const part of ['QA-WORK', 'заказ на завод', 'Перегородка 1', 'Итого: 2 окна · 56.00 sq ft', 'Раскрой плёнки из рулона']) if (!order.includes(part)) failures.push(`${name}: the work order has no «${part}»`);
       if (/\$|себестоимост/i.test(order)) failures.push(`${name}: the work order shows money`);
       const cut = await work.locator('.wo-cut').innerText();
       if (!cut.includes('Окно 2') || cut.includes('Перегородка')) failures.push(`${name}: the cut is not the roll film only`);

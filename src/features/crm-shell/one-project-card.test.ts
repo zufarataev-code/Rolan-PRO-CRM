@@ -17,7 +17,7 @@ test("/crm/projects/<id> shows the working card itself in the one frame of the v
   assert.equal(crmProjectFrame("/crm/clients"), null);
   const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
   assert.match(shell, /const embedKey = sectionKey === "newProject" \? "" : sectionKey;/);
-  assert.match(shell, /const section = embedKey \? crmSectionSrc\(embedKey, role\) : \(crmProjectFrame\(pathname\) \?\? crmAgentFrame\(pathname\) \?\? crmTeamFrame\(pathname, role, teamOffstaff\) \?\? crmMoneyFrame\(pathname, role, moneyTab\)\);/);
+  assert.match(shell, /const section = isFieldRole\(role\) \? fieldFrame\(role, pathname\) : embedKey \? crmSectionSrc\(embedKey, role\) : \(crmProjectFrame\(pathname\) \?\? crmAgentFrame\(pathname\) \?\? crmTeamFrame\(pathname, role, teamOffstaff\) \?\? crmMoneyFrame\(pathname, role, moneyTab\)\);/);
 });
 
 test("the frame follows only an address inside /crm", () => {
@@ -119,8 +119,10 @@ test("the card shows no second search and no second «+ Проект» above it"
 test("a lead becomes a project in the one working CRM, not in a second CRM inside a side panel", () => {
   const leads = readFileSync("app/crm/leads/page.tsx", "utf8");
   assert.doesNotMatch(leads, /<Sheet|WorkingFrame/);
-  assert.match(leads, /router\.push\("\/crm\/section\/leads"\);\s*void runInWorkingCrm/);
-  assert.match(leads, /getAttribute\("data-view"\) === "leads" && Boolean\(win\.convertLead/, "conversion waits for the leads section, which closes open windows");
+  assert.doesNotMatch(leads, /\/crm\/section\/leads/);
+  assert.match(leads, /openWorkingDialog\(\{ section: "leads", id: lead.id, reload \}\)/);
+  const frame = readFileSync("src/features/crm-shell/working-frame.tsx", "utf8");
+  assert.match(frame, /getAttribute\("data-view"\) !== dialog.section[\s\S]*win\.canonicalLeadRow\?\.\(dialog.id\)[\s\S]*win\.convertLead!\(dialog.id\)/);
 });
 
 test("calendar Back consumes the legacy click and waits for confirmation with a single native return", async () => {

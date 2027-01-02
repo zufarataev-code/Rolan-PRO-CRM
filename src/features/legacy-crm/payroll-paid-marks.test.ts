@@ -74,7 +74,7 @@ test("an earlier week cannot be marked paid once a later week is marked", () => 
 
 test("the payroll page explains «с прошлых недель» and an overpayment", () => {
   assert.match(html, /payrollCarryNoteHtml\(p\.user\.id, start/);
-  assert.match(html, /переплата с прошлых недель/);
+  assert.match(html, /Переплата на начало/);
   assert.match(load("payrollCarryNoteHtml"), /role !== 'owner'/);
 });
 
@@ -94,4 +94,62 @@ test("«с прошлых недель» starts at the first real date: empty da
   });
   vm.runInContext(names.map(load).join("\n"), context);
   assert.equal(context.payrollCarryStart().toISOString(), "2025-07-31T18:00:00.000Z");
+});
+
+test("two partial payments carry only the remainder, reject overpayment and undo just the last one", () => {
+  const c = sandbox([{at:"2026-12-16T12:00:00Z",amount:3000}],[]);
+  const errors: string[] = [];
+  let n = 0;
+  Object.assign(c, { state:{currentUserId:"owner"},currentUser:()=>({role:"owner"}),uid:()=>String(++n),
+    confirm:()=>true,alert:(msg:string)=>errors.push(msg),save:()=>{},render:()=>{} });
+  vm.runInContext(["payrollMarkWeekPaid","payrollUndoWeekPaid"].map(load).join("\n"),c);
+  const mark = (s:string) => c.payrollMarkWeekPaid("u","2026-12-14",s,"2026-12-16");
+  const due = () => c.payrollCarryBefore("u",new Date("2026-12-21T08:00:00Z"));
+  mark("1000.25");
+  mark("300,15");
+  assert.equal(due(),1699.6);
+  for(const invalid of ["1700", "0", "-1", "abc","1.001"]) mark(invalid);
+  assert.equal(errors.length,5);
+  mark("1699.60");
+  assert.equal(due(),0);
+  c.payrollUndoWeekPaid("u","2026-12-14");
+  assert.equal(due(),1699.6);
+  c.currentUser=()=>({role:"manager"});
+  mark("100");
+  assert.equal(due(),1699.6);
+});
+
+test("the owner can correct an imported manual receipt, including unverified manual card marks but never linked receipts", () => {
+  const manual = {id:"pay", amount:3000,method:"zelle",confirmed:true};
+  const order = {payments:[manual],paid:3000,number:"example",timeline:[],paymentCorrections:[]};
+  const c = vm.createContext({getOrder:()=>order,historyCardEditable:()=>true,historyIsDraft:()=>false,currentUser:()=>({role:"owner"}),
+    state:{currentUserId:"owner"},orderPaidTotal:()=>manual.amount,orderRevenue:()=>3000,orderPaidBeforeCrm:()=>false,
+    alert:()=>{},confirm:()=>true,fmtMoneyCents:String,save:()=>{},historyRefresh:()=>{}});
+  vm.runInContext(["historyEditableReceipt","historyCorrectReceipt"].map(load).join("\n"),c);
+  c.historyCorrectReceipt("o","pay",3000,"1200.15","manual entry");
+  assert.equal(order.paid,1200.15);
+  assert.equal(manual.amount,1200.15);
+  assert.equal(order.paymentCorrections.length,1);
+  assert.equal(c.historyEditableReceipt(order,{...manual,bankTransactionId:"t"}),false);
+  assert.equal(c.historyEditableReceipt(order,{...manual,method:"card"}),false);
+  const card = {id:"old",amount:2500,recordedAt:"2026-12-21", recordedBy:"owner",method:"card"};
+  assert.equal(c.historyEditableReceipt(order,card),true);
+  assert.equal(c.historyEditableReceipt(order,{...card,stripeChargeId:"verified"}),false);
+  c.historyCorrectReceipt("o","pay",3000,"0","stale");
+  assert.equal(order.paid,1200.15);
+});
+
+test("Zelle matches only a single confirmed recipient and flags near-date duplicates", () => {
+  const old = {id:"a",name:"ZELLE TO INSTALLER ZELLE",day:"2026-12-15",amount:100};
+  const tx = {...old,id:"b",day:"2026-12-31",name:"ZELLE TO INSTALLER"};
+  const db = { payrollWeekMarks: [{userId:"a",bankTransactionId:"a"}], payrollPayments:[{userId:"a",amount:100,paidOn:"2026-12-30"}] };
+  const c = vm.createContext({db,state:{_zelleFeed:[old,tx]}});
+  vm.runInContext(["payrollZelleDuplicate","payrollZelleCandidate","payrollZelleUsed"].map(load).join("\n"),c);
+  assert.equal(c.payrollZelleCandidate(tx),"a");
+  assert.equal(c.payrollZelleUsed(old),true);
+  assert.equal(c.payrollZelleUsed(tx),false);
+  assert.equal(c.payrollZelleDuplicate(tx,"a"),true);
+  assert.equal(c.payrollZelleDuplicate(tx,"b"),false);
+  db.payrollWeekMarks.push({userId:"b",bankTransactionId:"a"});
+  assert.equal(c.payrollZelleCandidate(tx),"");
 });

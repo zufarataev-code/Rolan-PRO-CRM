@@ -69,6 +69,9 @@ export function rulePatternFor(input: Pick<CategorizeInput, "name" | "merchant_n
   return base.replace(/[#*]?\d[\d\-/.:]*/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
+// A fee may include a merchant name in the bank description. It is a separate charge.
+export const overdraftFee = (name: string) => /^\s*overdraft fee\b/i.test(name);
+
 // Built-in keywords. `sure` assigns the category without review; otherwise it is a suggestion.
 const KEYWORD_RULES: Array<{ pattern: RegExp; code: BankCategoryCode; sure: boolean; direction?: "in" | "out" }> = [
   { pattern: /google\s*\*?\s*ads|\bgoogle ads\b|adwords/, code: "ADVERTISING", sure: true, direction: "out" },
@@ -115,6 +118,7 @@ export function categorizeTransaction(input: CategorizeInput, rules: readonly Ca
     return { category_code: rule.category_code as BankCategoryCode, review_status: "auto", rule_id: rule.rule_id };
   }
 
+  if (!moneyIn && overdraftFee(input.name)) return { category_code:"BANK_FEES", review_status:"auto", rule_id:null };
   // 2. Built-in keywords.
   const keyword = KEYWORD_RULES.find((candidate) =>
     candidate.pattern.test(text) && (!candidate.direction || (candidate.direction === "in") === moneyIn),

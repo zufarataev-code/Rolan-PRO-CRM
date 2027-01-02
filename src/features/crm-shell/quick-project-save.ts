@@ -3,6 +3,21 @@ import type { QuickProjectDraft } from "./quick-project";
 
 type Row = Record<string, unknown>;
 
+// Replays are scoped to the submitting employee. A repeat job is possible even at the exact same site.
+export function projectCreationCheck(orders: Row[], order: Row, formId: string, owner: boolean): { replay?: Row; other?: Row } {
+  if (!formId || !order.managerId) return {};
+  const replay = orders.find(item => item.managerId === order.managerId && item.creationFormId === formId);
+  if (replay) return { replay };
+  const normalize = (value: unknown) => String(value ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  const site = normalize(order.address);
+  if (!order.clientId || !site || order.quickEntryDraft) return {};
+  const closed = new Set(["cancelled", "canceled", "lost", "archived", "installation_done", "act_signed", "payment_received", "completed", "review_received"]);
+  const other = orders.find(item => (owner || item.managerId === order.managerId) &&
+    item.clientId === order.clientId && normalize(item.address) === site && normalize(item.addressUnit) === normalize(order.addressUnit) &&
+    !item.quickEntryDraft && !item.archived && !closed.has(String(item.status)));
+  return other ? { other } : {};
+}
+
 /**
  * The workspace with one new project in it: the new or updated client card and the order, exactly as the
  * shell's form saves them. The form and the CRM gateway both save through here, so a project made by

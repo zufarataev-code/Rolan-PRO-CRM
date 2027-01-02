@@ -3,6 +3,10 @@
 export type CrmShellUser = { id: string; name: string; role: "owner" | "manager" | "installer" | "measurer"; roleLabel: string };
 
 export type CrmProjectCard = {
+  stageCode?: string;
+  workDone?: boolean;
+  measured?: boolean;
+  externalReview?: boolean;
   id: string;
   number: string;
   client: string;
@@ -83,6 +87,7 @@ export type CrmProjectTag = { id: string; label: string; color: string };
 
 export type CrmDirectionMargin = { key: string; title: string; count: number; revenue: number; film: number; installers: number; manager: number; otherDirect: number; direct: number; gross: number; marginPct: number | null; incomplete: number };
 
+export type ServiceJob = { id:string; number:string; day:string; direction:string; service:string; revenue:number; direct:number; manager:number; gross:number };
 export type CrmOverview = {
   user: CrmShellUser;
   activeCount: number;
@@ -103,12 +108,14 @@ export type CrmOverview = {
   owed?: { id: string; number: string; client: string; status: string; sum: number; paid: number; debt: number; done: boolean }[];
   owedTotal?: number;
   owedCount?: number;
+  balances?: CrmBalances;
+  payrollBreakdown?: CrmMoney["payroll"] | null;
   urgent?: { rows: CrmUrgentRow[]; proposalsWaiting: number };
   newLeads?: CrmNewLeads | null;
   /** Owner only: to pay this week, the same figure as «Зарплата». */
   payrollDue?: number | null;
   /** Owner only: money on the company's accounts. */
-  bank?: Pick<CrmBankMoney, "connected" | "test" | "cash" | "syncedAt"> & { needsLogin: boolean; balanceDates?: { institution: string; mask: string | null; updatedAt: string | null; needsLogin: boolean }[]; advertisingByDay?: Record<string, number> } | null;
+  bank?: Pick<CrmBankMoney, "connected" | "test" | "cash" | "availableCash" | "syncedAt"> & { needsLogin: boolean; balanceDates?: { institution: string; mask: string | null; updatedAt: string | null; needsLogin: boolean }[]; advertisingByDay?: Record<string, number> } | null;
   /** Owner only. Null for a manager. Numbers are omitted when the working CRM cannot count them. */
   ownerDesk?: { stockValue: number | null; team: number | null; marginPct: number | null } | null;
   attention: CrmProjectCard[];
@@ -125,6 +132,8 @@ export type CrmOverview = {
     rows: { key: string; label: string; revenue: number; received: number; installs: number; works: number; payroll: number; costs: number; net: number; marginPct: number; advertisingAllocated?: number; advertisingCash?: number; projectFilm?: number; projectInstallers?: number; projectManager?: number; projectOtherDirect?: number }[];
     totals: { revenue: number; received: number; installs: number; works: number; payroll: number; payrollToPay: number; costs: number; net: number; marginPct: number };
     directionMargins?: CrmDirectionMargin[];
+  serviceJobs?: ServiceJob[];
+    conversion?: { measured: number; proposed: number; paid: number; paidSum: number };
     salesLifecycle?: CrmSalesLifecycle | null;
   } | null;
   fixedPulse?: {
@@ -194,8 +203,9 @@ export type CrmBankMoney = {
   connected: boolean;
   test: boolean;
   cash: number;
+  availableCash?: number | null;
   cardDebt: number;
-  accounts: { accountId: string; institution: string; name: string; mask: string | null; type: string; current: number | null; needsLogin: boolean }[];
+  accounts: { accountId: string; institution: string; name: string; mask: string | null; type: string; current: number | null; available?: number | null; needsLogin: boolean }[];
   syncedAt: string | null;
   /** The first day the bank has operations for. */
   since: string | null;
@@ -206,13 +216,18 @@ export type CrmMoneyGroup = { code: string; label: string; total: number; count:
 export type CrmPeriodId = "day" | "week" | "month" | "quarter" | "year" | "all";
 /** `last` is the last day of the period, `end` the first day after it. */
 export type CrmPeriodView = { period: CrmPeriodId; shift: number; start: string; last: string; end: string };
-export type CrmDebtRow = { id: string; number: string; client: string; status: string; sum: number; paid: number; debt: number; done: boolean; doneAt: string; installationAt: string };
+export type CrmBalances = {
+  finished: { count: number; total: number };
+  future: { count: number; total: number; received: number; price: number };
+  review: { id: string; number: string; client: string; reason: string }[];
+};
+export type CrmDebtRow = { id: string; number: string; client: string; status: string; sum: number; paid: number; debt: number; source?: string; done: boolean; doneAt: string; installationAt: string };
 
 /** «Деньги»: what we have, who owes, what came, what left, what is due to the team. */
 export type CrmMoney = {
   user: CrmShellUser;
   period: CrmPeriodView;
-  debt: { rows: CrmDebtRow[]; total: number; count: number };
+  debt: { balances: CrmBalances; rows: CrmDebtRow[]; total: number; count: number };
   income: { total: number; count: number; methods: { label: string; total: number; count: number }[]; undated: { count: number; total: number } };
   payroll: { people: { id: string; name: string; role: string; accrued: number; carry: number; paid: number; due: number }[]; total: number; start: string; end: string };
   spentInCrm: CrmMoneyGroup[];
@@ -243,11 +258,13 @@ export type CrmAnalytics = {
   noRoad: number;
   revenue: number;
   profit: CrmProfit;
+  operating?: ReturnType<typeof import("./owner-home").ownerPeriodCosts>;
   rows: NonNullable<CrmOverview["periodPulse"]>["rows"];
   totals: NonNullable<CrmOverview["periodPulse"]>["totals"];
   managers: { id: string; name: string; count: number; sum: number }[];
   directions: { key: string; title: string; count: number; sum: number }[];
   directionMargins?: CrmDirectionMargin[];
+  serviceJobs?: ServiceJob[];
   films: { label: string; area: number }[];
   fixedPulse: CrmOverview["fixedPulse"];
   /** Null when leads could not be read. */
@@ -326,6 +343,7 @@ export type CrmLeadLink = {
 export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, CrmLeadLink> };
 
 export type CrmCalendarEvent = {
+  tentative?: boolean;
   id: string;
   kind: "consultation" | "measure" | "install" | "complaint" | "task";
   /** Paint metadata only; not part of the existing work filters. */

@@ -85,3 +85,19 @@ test("the CRM follows the client's pick: the chosen option becomes the project's
   assert.match(sync, /premiumApplyServerProposalState/);
   assert.match(sync, /'Superseded'/);
 });
+
+test("separate apartments remain independently available after a sibling is approved", () => {
+  const { ctx } = calcWorld();
+  vm.runInContext(["premiumProposalVariants", "premiumApplyChosenVariant"].map(name => fnOf(html, name)).join(""), ctx);
+  const main = { id: "m", orderId: "o", status: "Sent", version: 1 };
+  const apartments = ["a", "b", "c"].map(id => ({ ...main, id, variantOf: "m", independentScope: true }));
+  ctx.db.proposals.push(main, ...apartments);
+  apartments[0].status = "Approved";
+  assert.equal(ctx.premiumApplyChosenVariant("o", apartments[0]), false);
+  assert.equal(ctx.premiumProposalsForOrder("o")[0], main);
+  assert.deepEqual(Array.from(ctx.premiumProposalVariants("o"), (p: any) => p.status), ["Sent", "Approved", "Sent", "Sent"]);
+  const calc = (living: boolean) => ctx.premiumProposalCalc({ ...apartments[1],
+    selections: { rooms: { living, facade: !living }, windows: {}, products: {}, services: {} } });
+  assert.equal(calc(true).total, 1000);
+  assert.equal(calc(false).total, 500);
+});

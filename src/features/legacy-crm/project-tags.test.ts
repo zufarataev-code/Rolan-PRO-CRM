@@ -45,8 +45,8 @@ test("the list, the kanban card and the filter carry the tags", () => {
   assert.match(html, /if \(state\.projectTagFilter && !\(o\.statusTags \|\| \[\]\)\.includes\(state\.projectTagFilter\)\) return false;/);
 });
 
-test("the project cabinet and the new /crm cards show the tags", () => {
-  assert.match(readFileSync("private/legacy/project-cabinet.js", "utf8"), /<div data-cabinet-tags>\$\{projectTagsHtml\(o\)\}<\/div>/);
+test("the shared project card and the new /crm cards show the tags", () => {
+  assert.match(readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8"), /function projectReferenceHeaderHtml[\s\S]*?projectTagsHtml\(o\)/);
   assert.match(readFileSync("private/legacy/crm-shell-models.js", "utf8"), /tags: \(Array\.isArray\(o\.statusTags\)/);
   assert.match(readFileSync("src/features/crm-shell/project-card.tsx", "utf8"), /data-project-tags/);
 });
@@ -156,3 +156,13 @@ test("«Новый проект» of the /crm projects screen opens the short fo
   assert.equal(run("#/section/orders", "manager").opened, 0);
 });
 
+
+test("site waiting reasons are available in a custom dictionary and do not change payment or measurement status", () => {
+  const c=load();
+  c.db.settings.projectTags=[{id:"other",label:"Custom"}];
+  c.order.paid = 100;
+  const result=c.projectTagsSet("o1",["await_glass"]);
+  assert.equal(result.tags[0].label, "Ждём стекло для замера");
+  assert.equal(c.order.paid,100);
+  assert.equal(c.order.measurements,undefined);
+});

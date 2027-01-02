@@ -92,5 +92,5 @@ test("the owner sees the ad budget rule in the project and in the company cost m
   assert.match(html, /Постоянные расходы и реклама делятся между проектами месяца по выручке/);
   assert.match(html, /<span>Бюджет рекламы месяца<\/span>/);
   assert.match(html, /\$\{companyAdBudgetHint\(\)\}/);
-  assert.match(html, /\['Реклама \(доля бюджета месяца\)', p\.marketing\]/);
+  assert.match(html, /Реклама — доля бюджета месяца .*pss\.marketing/);
 });

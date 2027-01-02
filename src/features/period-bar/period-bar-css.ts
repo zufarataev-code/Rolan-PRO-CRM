@@ -58,8 +58,11 @@ ${BAR} .rp-period-label {
   color: var(--rpb-soft) !important;
   -webkit-text-fill-color: var(--rpb-soft) !important;
   /* Its own ground: on the desktop the dark theme shows a photograph behind the page. */
+  display: flex !important;
+  align-items: center;
+  min-height: 28px;
   padding: 5px 9px !important;
-  border-radius: 8px !important;
+  border-radius: 0 !important;
   background: var(--rpb-face) !important;
 }
 ${BAR} .rp-period-step {
@@ -68,7 +71,7 @@ ${BAR} .rp-period-step {
   min-width: 0;
   height: 40px;
   border: 1px solid var(--rpb-line) !important;
-  border-radius: 10px;
+  border-radius: 0 !important;
   background: var(--rpb-face) !important;
   overflow: hidden;
 }
@@ -97,7 +100,7 @@ ${BAR} button {
 }
 ${BAR} button::before, ${BAR} button::after { content: none !important; }
 ${BAR} button:focus-visible, ${TILES} button:focus-visible { outline: 2px solid var(--rpb-on) !important; outline-offset: -2px !important; }
-${BAR} .rp-period-arrow { flex: 0 0 44px !important; padding: 0 !important; }
+${BAR} .rp-period-arrow { flex: 0 0 38px !important; padding: 0 !important; }
 ${BAR} .rp-period-arrow svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 ${BAR} .rp-period-arrow:hover:not(:disabled), ${BAR} .rp-period-units button:hover:not([aria-pressed="true"]) { background: var(--rpb-track) !important; }
 ${BAR} .rp-period-arrow:disabled { opacity: .35 !important; cursor: default; }
@@ -124,7 +127,7 @@ ${BAR} .rp-period-range b {
 ${BAR} .rp-period-range i {
   min-width: 24px;
   padding: 2px 7px;
-  border-radius: 999px;
+  border-radius: 0 !important;
   font-size: 12px !important;
   font-style: normal !important;
   font-weight: 700 !important;
@@ -136,26 +139,29 @@ ${BAR} .rp-period-range i {
   background: var(--rpb-track) !important;
 }
 ${BAR} .rp-period-today {
-  height: 28px !important;
+  height: 40px !important;
+  width: 90px !important;
+  flex: 0 0 90px !important;
   padding: 0 10px !important;
-  border-radius: 8px !important;
+  border: 1px solid var(--rpb-line) !important;
+  border-radius: 0 !important;
   font-size: 13px !important;
   background: var(--rpb-face) !important;
-  text-decoration: underline !important;
-  text-underline-offset: 3px;
+  text-decoration: none !important;
 }
 ${BAR} .rp-period-today[data-off] { visibility: hidden !important; }
 ${BAR} .rp-period-units {
   display: flex !important;
-  gap: 2px;
+  gap: 0;
   height: 40px;
-  margin-left: auto;
-  padding: 3px;
-  border-radius: 10px;
+  margin-left: 0;
+  padding: 0;
+  border-radius: 0 !important;
   border: 1px solid var(--rpb-line) !important;
   background: var(--rpb-track) !important;
 }
-${BAR} .rp-period-units button { height: auto !important; padding: 0 14px !important; border-radius: 7px !important; font-size: 14px !important; }
+${BAR} .rp-period-units button { height: auto !important; flex: 0 0 76px !important; padding: 0 6px !important; border-radius: 0 !important; font-size: 14px !important; }
+${BAR} .rp-period-units button + button { border-left: 1px solid var(--rpb-line) !important; }
 ${BAR} .rp-period-units button[aria-pressed="true"], ${BAR} .rp-period-units button[aria-pressed="true"]:hover {
   background: var(--rpb-on) !important;
   color: var(--rpb-on-ink) !important;
@@ -210,11 +216,11 @@ ${TILES} button[aria-pressed="true"] {
   ${BAR} .rp-period-today { grid-column: 2; }
   ${BAR} .rp-period-step { grid-column: 1; grid-row: 2; }
   ${BAR} .rp-period-today { grid-row: 2; align-self: center; height: 40px !important; }
-  ${BAR} .rp-period-arrow { flex-basis: 35px !important; }
+  ${BAR} .rp-period-arrow { flex-basis: 38px !important; }
   ${BAR} .rp-period-range { min-width: 0; gap: 4px; }
   ${BAR} .rp-period-range b { white-space: normal; text-align: center; font-size: 13px !important; }
   ${BAR} .rp-period-units { grid-column: 1 / -1; grid-row: 3; margin-left: 0; margin-top: 4px; }
-  ${BAR} .rp-period-units button { flex: 1 1 auto !important; padding: 0 4px !important; font-size: 13.5px !important; }
+  ${BAR} .rp-period-units button { flex: 1 1 0 !important; padding: 0 4px !important; font-size: 13.5px !important; }
 } /* utilities: phone period bar */
   ${TILES} { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

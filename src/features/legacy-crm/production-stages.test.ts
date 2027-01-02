@@ -717,3 +717,33 @@ test('an owner who also works as installer can be put on a stage and a service',
   plainNext.orders[0].productionStages = crew2;
   assert.match(prepareProductionStages(plain, plainNext, false, ['m'])!, /действующих специалистов/, 'an owner without the extra role is still refused');
 });
+
+test('one service budget survives employee overrides, zero quantities, custom complexity and manual crew pay', () => {
+  const data = plan(), o = data.orders[0], win = o.measurements.rooms[0].windows[0];
+  data.users[1].payConfig.ratePerSqft = 99;
+  data.users[2].payConfig.ratesByCategory = { protective: 71 };
+  o.complexity = 'lift';
+  data.settings.complexityCoefs.lift = 1.5;
+  delete win.offeringInstallerRate;
+  data.settings.serviceOfferings[0].installerRatePerSqft = 2.5;
+  const budget = () => serviceLaborBudget(data, o, 'offering:film');
+  assert.equal(budget(), 375);
+  const request = structuredClone(o);
+  request.kpDeferredWindowIds = [win.id];
+  assert.equal(serviceLaborBudget(data,request,'offering:film'),375);
+  o.kpDeferredWindowIds = [win.id];
+  assert.equal(serviceLaborBudget(data,request,'offering:film'),0);
+  delete o.kpDeferredWindowIds;
+  assert.deepEqual(stagePayroll(data,o,o.productionStages[0]).map(p => p.amount), [112.5,112.5]);
+  win.qty = 0;
+  assert.equal(budget(), 0);
+  win.qty = 1;
+  win.actualQty = 0;
+  assert.equal(budget(), 0);
+  delete win.actualQty;
+  win.offeringInstallerRate = 0;
+  assert.equal(budget(), 0);
+  o.windowsInstallerPayManual = { 'offering:film': 301 };
+  assert.equal(budget(), 301);
+  assert.deepEqual(stagePayroll(data,o,o.productionStages[0]).map(p => p.amount), [90.3,90.3]);
+});

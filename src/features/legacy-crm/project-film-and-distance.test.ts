@@ -238,7 +238,7 @@ test("a failed map lookup no longer passes as found, and the distance is counted
   assert.deepEqual({ ...site }, { lat: 34.08, lon: -118.34 }, "the free Photon lookup answers when OpenStreetMap does not");
   assert.match(fn(stages, "historyComputeDistance"), /await projectGeocode\(address\)/);
   assert.match(fn(html, "renderProjectEstimateWorkspace"), /projectEnsureDistance\(o\)/);
-  assert.match(fn(cabinet, "projectCabinetHtml"), /projectEnsureDistance\(o\)/);
+  assert.match(fn(html, "renderOrderDetails"), /projectEnsureDistance\(o\)/);
   assert.match(fn(html, "projectEstimateUpdateSetting"), /o\.distanceSource = 'manual'/);
 });
 

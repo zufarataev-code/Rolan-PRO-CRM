@@ -9,7 +9,7 @@ test("historical project defaults to one overview; explicit edit or unconfirmed 
   assert.match(f,/\(plainEditOpen \|\| \(orderIsHistoricalDraft\(o\)/);
   assert.match(f,/historyCardEditable\(o\) && !\(typeof projectEditLocked === 'function' && projectEditLocked\(o,u\)\)/);
   assert.match(f,/projectIsHistory\(o\) && !orderIsHistoricalDraft\(o\) && canSeeMoney && \['owner','manager'\].includes\(u.role\)/);
-  assert.ok(f.indexOf("renderHistoricalProjectOverview(o, c, u)")<f.indexOf("projectCabinetHtml(o, c, u"));
+  assert.ok(f.indexOf("renderHistoricalProjectOverview(o, c, u)")<f.indexOf("renderOrderCleanDetails(o, c, u"));
 });
 test("historical overview reads existing economics and project facts, and has no live stage / sync commands",()=>{
   const f=fn(stages,"renderHistoricalProjectOverview");

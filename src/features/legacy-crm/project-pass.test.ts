@@ -72,7 +72,7 @@ test("the visit on the card is the coming one, not the electrician who was there
 test("the next step and the work order name the same visit as the card", () => {
   assert.match(fn(html, "orderPrimaryNextAction"), /projectNextInstallPlan\(/);
   assert.match(fn(html, "renderWorkOrderHtml"), /projectNextInstallPlan\(/);
-  assert.match(cabinet, /<section class="rpc-card project-command-hero">\$\{projectPassHtml\(o, c\)\}/, "the overview opens with the same card");
+  assert.match(fn(html, "projectReferenceHeaderHtml"), /projectPassHtml\(o, c, \{ showVisit: false, stageHue \}\)/);
   assert.match(fn(html, "renderProjectCommandHeader"), /\$\{projectPassHtml\(o, c, \{ showVisit: !office \}\)\}\s*\$\{notices\.trim\(\)/, "the card first, then what is missing");
 });
 
@@ -80,7 +80,7 @@ test("«Скачать PDF» makes a file; on an iPhone «Печать» goes th
   const open = fn(html, "openWorkOrder");
   assert.match(open, /data-work-order-pdf onclick="saveWorkOrderPdf\(/);
   assert.match(open, /rpPdfOpensPhoneMenu\(\) \? `saveWorkOrderPdf/);
-  assert.match(fn(html, "renderWorkOrderHtml"), /p\.url \|\| p\.dataUrl \|\| p/, "photos kept in the CRM are in the file too");
+  assert.match(fn(html, "renderWorkOrderHtml"), /workOrderPhotosHtml\(photos, printMode\)/, "photos kept in the CRM are in the file too");
   const phone = (navigator: Row | undefined) => { const c: any = vm.createContext({ navigator }); vm.runInContext(fn(html, "rpPdfOpensPhoneMenu"), c); return c.rpPdfOpensPhoneMenu(); };
   assert.equal(phone({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", share: () => undefined }), true);
   assert.equal(phone({ userAgent: "Mozilla/5.0 (iPhone)" }), false, "no menu in this browser: the file is saved");

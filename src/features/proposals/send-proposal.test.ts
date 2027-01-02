@@ -238,3 +238,18 @@ test("with no SMS number and the window closed, WhatsApp is reported as not sent
   assert.deepEqual(result.delivery.failed, ["whatsapp"]);
   assert.match(result.delivery.summary, /^email \(client@example\.com\) \(не ушло: WhatsApp\)$/);
 });
+
+test("PDF is saved on delivery only, and a resend keeps the original bytes", async () => {
+  const world = fakeWorld("draft");
+  const service = await loadService(world.client);
+  const failed = { ...world.delivery, sendPrimaryGmail: async () => { throw new Error("offline"); } };
+  await assert.rejects(service.sendProposal(owner, "p1", failed as any));
+  const writes = () => world.calls.filter(c => c.model === "proposalPdf" && c.method === "createMany");
+  assert.equal(writes().length, 0);
+  await service.sendProposal(owner,"p1",world.delivery as any);
+  const bytes = writes()[0].args.data[0].content;
+  assert.equal(Buffer.from(bytes).subarray(0,5).toString(), "%PDF-");
+  world.row.sent_pdf = { proposal_id:"p1" };
+  await service.sendProposal(owner,"p1",world.delivery as any);
+  assert.equal(writes().length, 1);
+});

@@ -34,7 +34,7 @@ test("in «Редактировать проект» a tap on the service opens 
   assert.match(cabinet, /✏️ Изменить ›/);
   assert.match(cabinet, /📐 Окна и размеры/);
   assert.doesNotMatch(cabinet, />размеры в замере</);
-  assert.match(cabinet, /function projectEditorOpenService\(oid, key\) \{[\s\S]*?state\.projectCabinetBypass = oid;[\s\S]*?state\.projectCardSelection = \{[\s\S]*?\[oid\]: key \};[\s\S]*?scrollIntoView/);
-  assert.match(html, /projectCabinetEnabled\(u\) && state\.projectCabinetBypass !== o\.id\) return editBanner/);
+  assert.match(cabinet, /function projectEditorOpenService\(oid, key\) \{[\s\S]*?state\.projectCardSelection = \{[\s\S]*?\[oid\]: key \};[\s\S]*?scrollIntoView/);
+  assert.doesNotMatch(html, /projectCabinetEnabled|orderClassicMode/);
   assert.match(stages, /data-service-row="\$\{academyEsc\(line\.key\)\}"/);
 });

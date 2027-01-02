@@ -278,3 +278,14 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .is-owner-home .crm-owner-period
 .rp-crm .crm-sale-project-data { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; font-size:.85rem; }
 .rp-crm .crm-sale-project-data b { display:block; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 @media(max-width:420px) { .rp-crm .crm-sale-indicators { grid-template-columns:1fr; } .rp-crm .crm-sale-project-data { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+/* Compact shared charts also work inside the owner grid and narrow mobile cards. */
+.rp-comparison {display:grid; gap:14px; padding:12px 2px; max-height:390px; overflow:auto; font-variant-numeric:tabular-nums}
+.rp-row {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; overflow-wrap:anywhere}
+.rp-row select {max-width:100%; color:var(--m-ink); background:var(--m-cell); border:1px solid var(--m-line); border-radius:6px; padding:7px}
+.rp-row b {white-space:nowrap}
+.rp-track {margin:5px 0; height:8px; overflow:hidden; border-radius:4px; background:var(--m-track)}
+.rp-track i {display:block; height:100%; border-radius:4px; background:var(--m-fill)}
+.rp-track .rp-red {background:var(--m-fill-bad)}
+.rp-comparison small {color:var(--m-muted); line-height:1.45}
+.rp-comparison a {text-decoration:underline; text-underline-offset:3px}

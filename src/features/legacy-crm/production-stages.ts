@@ -1,4 +1,5 @@
-import { canonicalFilmCategory, directionMoveAllowed, projectDirectionMoves, rekeyDirectionRecords, serviceGroupIds, serviceGroupScope, serviceGroupName, projectServicesFinished } from './service-solutions';
+import { installerComplexityCoefficient, isFrenchWindowType } from './installer-service-pay';
+import { includedServiceWindows, canonicalFilmCategory, directionMoveAllowed, projectDirectionMoves, rekeyDirectionRecords, serviceGroupIds, serviceGroupScope, serviceGroupName, projectServicesFinished } from './service-solutions';
 import { scopeApprovalServiceIds, serviceScopeApproved } from './service-scope-approvals';
 import { createHash } from 'node:crypto';
 
@@ -67,34 +68,51 @@ export function stageAssignments(order: Row, serviceId: string): Row | null {
 }
 
 function windowArea(win: Row): number {
+  const quantity = (value: unknown, fallback: number) => value != null && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0
+    ? Math.min(999, Math.floor(Number(value))) : fallback;
+  const qty = quantity(win.qty, 1);
   if (rows(win.panels).length && win.actualPanels == null) {
-    return rows(win.panels).filter(panel => Number(panel.width) > 0 && Number(panel.height) > 0).reduce((sum, panel) => sum + Number(panel.width || 0) * Number(panel.height || 0) / 92903.04, 0) * Number(win.qty || 1);
+    return rows(win.panels).filter(panel => Number(panel.width) > 0 && Number(panel.height) > 0).reduce((sum, panel) => sum + Number(panel.width || 0) * Number(panel.height || 0) / 92903.04, 0) * qty;
   }
   return Number(Number(win.actualWidth) > 0 ? win.actualWidth : win.width || 0) * Number(Number(win.actualHeight) > 0 ? win.actualHeight : win.height || 0)
-    * Number(Number(win.actualQty) > 0 ? win.actualQty : win.qty || 1) / 92903.04;
+    * quantity(win.actualQty, qty) / 92903.04;
 }
 
 /** Existing service rate and saved dimensions, never a submitted payroll total. */
-export function serviceLaborBudget(payload: Row, order: Row, serviceId: string, user?: Row): number {
+export function serviceLaborBudget(payload: Row, order: Row, serviceId: string, _user?: Row): number {
   const settings = payload.settings || {};
-  const pc = user?.payConfig || {};
-  const windows = rows(order.measurements?.rooms).flatMap(room => rows(room.windows)).filter(win =>
+  // Employee settings determine eligibility, never the price of the same service.
+  const savedOrder = rows(payload.orders).find(value => value.id === order.id);
+  // Freeze against the server's last saved scope. Stage requests cannot change
+  // the accepted rooms, dimensions or complexity on the way to payroll.
+  if (savedOrder) order = savedOrder;
+  const savedItems = [...rows(savedOrder?.extraServices), ...rows(savedOrder?.measurements?.rooms).flatMap(room => rows(room.windows))];
+  const manual = serviceId.startsWith('line:')
+    ? rows(savedOrder?.extraServices).find(item => 'line:' + item.id === serviceId)?.installerPayManual
+    : savedOrder?.windowsInstallerPayManual?.[serviceId];
+  const windows = includedServiceWindows(order).map(({ win }) => win).filter(win =>
     (win.offeringId ? `offering:${win.offeringId}` : `direction:${win.measureScope || order.serviceType || 'solar_film'}`) === serviceId);
   const lines = rows(order.extraServices).filter(line => `line:${line.id}` === serviceId);
+  if (!windows.length && !lines.length) return 0;
+  if (manual != null && manual !== '' && Number.isFinite(Number(manual)) && Number(manual) >= 0) return money(Number(manual));
   const amountFor = (item: Row, sqft: boolean) => {
     const offering = rows(settings.serviceOfferings).find(value => value.id === item.offeringId);
     const film = rows(settings.catalog).find(value => value.id === item.catalogId);
     const category = canonicalFilmCategory(film?.category || item.measureScope || item.serviceType || order.serviceType);
     const code = ({ solar: 'SOLAR_FILM', smart: 'SMART_FILM', protective: 'SAFETY_FILM', decorative: 'DECORATIVE_FILM', privacy: 'PRIVACY_FILM' } as Row)[category];
-    const savedOrder = rows(payload.orders).find(value => value.id === order.id);
-    const savedItem = [...rows(savedOrder?.extraServices), ...rows(savedOrder?.measurements?.rooms).flatMap(room => rows(room.windows))].find(value => value.id === item.id);
-    const own = Number(savedItem?.offeringInstallerRate ?? offering?.installerRatePerSqft) || 0;
-    const rate = own > 0 ? own : sqft
-      ? Number(pc.ratesByCategory?.[category] || pc.ratePerSqft || settings.installerRates?.serviceTypes?.[code]
-        || settings.installerRates?._defaults?.[category] || settings.installerRates?._defaults?.other || 2.5)
-      : Number(pc.ratesByWorkType?.[item.type] || settings.installerRates?.workTypes?.[item.type] || 0);
+    const savedItem = savedItems.find(value => value.id === item.id && value.offeringId === item.offeringId);
+    const legacy = settings.installerRates;
+    const fallback = sqft ? legacy?.serviceTypes?.[code] ?? legacy?._defaults?.[category] ?? legacy?._defaults?.other
+      : legacy?.workTypes?.[item.type];
+    // Read the server's saved service snapshot (including zero). A new service
+    // uses the directory. Only older lines without an offering use direction rates.
+    const raw = savedItem?.offeringInstallerRate ?? offering?.installerRatePerSqft ?? (item.offeringId ? 0 : fallback);
+    const rate = Math.max(0, Number(raw) || 0);
     const quantity = windows.includes(item) ? windowArea(item) : Number(item.qty) || 0;
-    const coefficient = sqft ? Number(settings.complexityCoefs?.[order.complexity || 'standard'] ?? 1) : 1;
+    const factor = Number(settings.complexityCoefs?.[order.complexity || 'standard']);
+    const coefficient = windows.includes(item) && settings.automations?.payrollPieceRate === true
+      ? installerComplexityCoefficient(isFrenchWindowType(item.winType || item.type))
+      : sqft && Number.isFinite(factor) && factor > 0 ? factor : 1;
     return quantity * rate * coefficient;
   };
   return money(windows.reduce((sum, win) => sum + amountFor(win, true), 0)
@@ -103,12 +121,12 @@ export function serviceLaborBudget(payload: Row, order: Row, serviceId: string, 
 
 export function stagePayroll(payload: Row, order: Row, stage: Row): Row[] {
   const ids: string[] = [...new Set<string>(stage.installerIds || [])].sort();
+  const budgetCents = Math.round(serviceLaborBudget(payload, order, stage.serviceId) * 100);
   return ids.map((userId, index) => {
     const user = rows(payload.users).find(value => value.id === userId);
     if (user?.payConfig?.type !== 'per_sqft') return { userId, amount: 0 };
     const stages = productionStages(order, stage.serviceId).sort((a,b) => a.id.localeCompare(b.id));
     const before = stages.slice(0, stages.findIndex(item => item.id === stage.id)).reduce((sum,item) => sum + item.laborSharePct,0);
-    const budgetCents = Math.round(serviceLaborBudget(payload, order, stage.serviceId, user) * 100);
     const totalCents = Math.round(budgetCents * (before + stage.laborSharePct) / 100) - Math.round(budgetCents * before / 100);
     // Round the entire stage budget first; deterministic cent allocation.
     return { userId, amount: (Math.floor(totalCents / ids.length) + (index < totalCents % ids.length ? 1 : 0)) / 100 };

@@ -3,6 +3,7 @@
  * A missing source stays null: the screen says «нет данных» instead of a made-up zero.
  */
 
+import { googleLead } from "./advertising";
 import { breakEvenMeter, fixedCostsForPeriod, monthlyFixedTotal, periodOwnerProfit, type FixedCost } from "@/features/legacy-crm/fixed-profit";
 import { leadSourceRows } from "@/features/crm-shell/lead-sources";
 import { formatProjectPeriodStart } from "@/features/crm-shell/project-period";
@@ -98,10 +99,6 @@ function inRange(day: string, range: { start: string; end: string }) {
   return !!day && day >= range.start && day < range.end;
 }
 
-function paymentDay(payment: { date?: string; paidAt?: string }) {
-  return dayOf(payment.paidAt || payment.date);
-}
-
 /** A cash total can include several differently dated account snapshots. The newest
  * connection sync cannot establish the freshness of all the balances. */
 export function ownerBankSnapshotNote(bank: NonNullable<CrmOverview["bank"]>) {
@@ -109,35 +106,32 @@ export function ownerBankSnapshotNote(bank: NonNullable<CrmOverview["bank"]>) {
   const range = dates.length ? dates[0] === dates.at(-1) ? dates[0] : `${dates[0]} — ${dates.at(-1)}` : "даты неизвестны";
   const missing = (bank.balanceDates ?? []).filter(account => account.needsLogin).map(account => `${account.institution}${account.mask ? ` •${account.mask}` : ""}`);
   const incomplete = dates.length !== (bank.balanceDates ?? []).length || !dates.length;
-  return `Последние остатки: ${range}. ${missing.length ? `Нужен вход: ${missing.join(", ")}. ` : bank.needsLogin ? "Нужен повторный вход в банк. " : ""}${incomplete ? "Не все даты подтверждены. " : ""}Не доступный остаток.`;
+  return `Последние остатки: ${range}. ${missing.length ? `Нужен вход: ${missing.join(", ")}. ` : bank.needsLogin ? "Нужен повторный вход в банк. " : ""}${incomplete ? "Не все даты подтверждены. " : ""}${bank.availableCash == null ? "Не доступный остаток." : ""}`.trim();
 }
 
 export function ownerFunnel(input: {
   leads: { createdAt: Date | string }[];
-  orders: OwnerOrder[];
+  conversion: NonNullable<NonNullable<CrmOverview["periodPulse"]>["conversion"]>;
   range: { start: string; end: string };
 }) {
   const leads = input.leads.filter((lead) => inRange(dayOf(typeof lead.createdAt === "string" ? lead.createdAt : lead.createdAt.toISOString()), input.range)).length;
-  const measured = input.orders.filter((order) => !order.archived && inRange(dayOf(order.measurementDoneAt), input.range)).length;
-  const proposed = input.orders.filter((order) => !order.archived && inRange(dayOf(order.proposalSentAt), input.range)).length;
-  const paidOrders = input.orders.filter((order) => !order.archived && (order.payments ?? []).some((payment) => inRange(paymentDay(payment), input.range) && Number(payment.amount) > 0));
-  const paidSum = paidOrders.reduce((sum, order) => sum + (order.payments ?? []).filter((payment) => inRange(paymentDay(payment), input.range)).reduce((part, payment) => part + (Number(payment.amount) || 0), 0), 0);
+  const { measured, proposed, paid, paidSum } = input.conversion;
   const rate = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
   return {
     leads,
     measured,
     proposed,
-    paid: paidOrders.length,
+    paid,
     leadToMeasure: rate(measured, leads),
     measureToProposal: rate(proposed, measured),
-    proposalToPay: rate(paidOrders.length, proposed),
-    averageCheck: paidOrders.length ? money(paidSum / paidOrders.length) : null,
+    proposalToPay: rate(paid, proposed),
+    averageCheck: paid ? money(paidSum / paid) : null,
   };
 }
 
 export function ownerSources(leads: { id: string; code: string; detail: string | null }[], spend: number | null): { rows: CrmLeadSourceRow[]; spend: number | null; cpl: number | null } {
   const rows = leadSourceRows(leads, {});
-  const count = rows.reduce((sum, row) => sum + row.leads, 0);
+  const count = leads.filter(lead => googleLead(lead.code)).length;
   return { rows, spend, cpl: spend != null && count > 0 ? money(spend / count) : null };
 }
 
@@ -208,7 +202,7 @@ export function ownerPeriodCosts(input: {
 }) {
   const fixed = ownerFixedByDay(input.opex, input.range);
   const bucket = (day: string) => input.pulse.period === "month" ? mondayOf(day) :
-    input.pulse.period === "quarter" || input.pulse.period === "year" ? day.slice(0, 7) : day;
+    input.pulse.period === "all" ? day.slice(0,4) : input.pulse.period === "quarter" || input.pulse.period === "year" ? day.slice(0, 7) : day;
   const sumBuckets = (days: Record<string, number> | null) => {
     const result: Record<string, number> = {};
     for (const [day, amount] of Object.entries(days ?? {})) {
@@ -219,8 +213,7 @@ export function ownerPeriodCosts(input: {
     return result;
   };
   // Delivery date, bank posting date and manually entered cash are distinct evidence.
-  // None proves complete period coverage or transaction-level matching. Never select a
-  // source for the whole period, combine them, or replace the project budget with cash.
+  // They may overlap. Only one source can be used in the provisional result.
   const google = sumBuckets(input.googleByDay);
   const bank = sumBuckets(input.bankByDay);
   const fixedBuckets = sumBuckets(fixed);
@@ -249,8 +242,11 @@ export function ownerPeriodCosts(input: {
   // is a provisional view, never an independently certified all-channel total.
   const directCosts = money(input.pulse.totals.costs - allocation);
   const grossBeforeAdvertising = money(input.pulse.totals.revenue - directCosts);
-  const adSource = bankPosted != null ? "bank" : crmRecorded != null ? "crm" : googleDelivery != null ? "google" : null;
-  const recordedAdvertising = bankPosted ?? crmRecorded ?? googleDelivery;
+  // Marketing is incurred on delivery. A card settlement in another month remains a cash movement.
+  const adSource = googleDelivery != null ? "google" : crmRecorded != null ? "crm" : bankPosted != null ? "bank" : null;
+  const recordedAdvertising = googleDelivery ?? crmRecorded ?? bankPosted;
+  const coverageDays = Object.keys(input.googleByDay ?? {}).filter(d=>inRange(d,input.range)).length;
+  const calendarDays = Math.round((Date.parse(input.range.end)-Date.parse(input.range.start))/86400000);
   const recordedProfit = fixedCosts == null || recordedAdvertising == null ? null :
     periodOwnerProfit(money(grossBeforeAdvertising - recordedAdvertising), fixedCosts, input.taxPercent ?? 25);
   const film = knownTotal(input.pulse.rows.map(row => row.projectFilm ?? null));
@@ -261,7 +257,7 @@ export function ownerPeriodCosts(input: {
   return {
     allocation, googleDelivery, bankPosted, crmRecorded, incompleteAdvertising: true,
     fixedCosts, directCosts, grossBeforeAdvertising, film, installers, manager, otherDirect,
-    adSource, recordedAdvertising, recordedProfit,
+    adSource, recordedAdvertising, recordedProfit, coverageDays, calendarDays, taxPercent: input.taxPercent ?? 25,
     contribution: money(rows.reduce((sum, row) => sum + row.contribution, 0)),
     rows,
   };
@@ -288,11 +284,12 @@ export function ownerClaims(orders: OwnerOrder[], clients: OwnerClient[], slaHou
   return rows.sort((a, b) => (a.hoursLeft ?? 0) - (b.hoursLeft ?? 0)).slice(0, 8);
 }
 
-export function ownerCashflow(input: { owed: number | null; payroll: number | null; materials: number | null }) {
-  if (input.owed == null && input.payroll == null && input.materials == null) return null;
+export function ownerCashflow(input: { available?: number | null; owed: number | null; payroll: number | null; materials: number | null }) {
+  if (input.available == null && input.owed == null && input.payroll == null && input.materials == null) return null;
   const incoming = input.owed ?? 0;
   const outgoing = (input.payroll ?? 0) + (input.materials ?? 0);
   return {
+    afterKnown: input.available == null || input.payroll == null ? null : money(input.available - outgoing),
     owed: input.owed,
     payroll: input.payroll,
     materials: input.materials,
@@ -304,7 +301,8 @@ export function pendingMaterials(orders: OwnerOrder[]): number | null {
   let seen = false;
   let sum = 0;
   for (const order of orders) {
-    const value = order.materialsPending ?? order.materialCost;
+    if (order.archived || ["cancelled","canceled","lost","archived"].includes(order.status ?? "")) continue;
+    const value = order.materialsPending;
     if (value == null || !Number.isFinite(Number(value))) continue;
     seen = true;
     sum += Math.max(0, Number(value));

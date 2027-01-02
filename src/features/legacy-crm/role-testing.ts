@@ -43,7 +43,7 @@ export const ROLE_TESTING_HTML = String.raw`
     const response = await fetch('/api/v1/team/preview', { method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({userId,role}) });
     const payload = await response.json();
     if(!response.ok) return alert(payload.errors?.[0]?.message || 'Не удалось открыть роль');
-    go(payload.data.redirectTo || '/legacy-crm');
+    go(payload.data.redirectTo || '/crm');
     } catch(error) { alert('Не удалось открыть роль. Повторите попытку.'); }
   };
   window.leaveRoleTesting = async function() {

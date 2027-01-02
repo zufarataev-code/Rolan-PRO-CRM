@@ -1,5 +1,7 @@
 "use client";
 
+import { crmPortalHost } from "./dialog-surface";
+
 import { useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 
@@ -88,7 +90,8 @@ export function NewLeadButton({ onCreated }: { onCreated: () => void }) {
         ? createPortal(
             <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" onClick={close}>
               <form
-                className="bg-card text-foreground grid w-full max-w-md gap-3 rounded-xl border p-4 shadow-xl"
+                role="dialog" aria-label="Новый лид" aria-modal="true"
+                className="bg-card text-foreground grid max-h-full overflow-y-auto w-full max-w-md gap-3 rounded-xl border p-4 shadow-xl"
                 onClick={(event) => event.stopPropagation()}
                 onSubmit={(event) => void submit(event)}
               >
@@ -130,7 +133,7 @@ export function NewLeadButton({ onCreated }: { onCreated: () => void }) {
                 </button>
               </form>
             </div>,
-            document.body,
+            crmPortalHost(),
           )
         : null}
     </>

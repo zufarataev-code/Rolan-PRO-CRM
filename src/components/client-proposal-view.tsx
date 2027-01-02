@@ -7,10 +7,10 @@ import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
 
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
 import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
-import { choiceLabelOfFields, choiceOptionOfFields, pickChoiceOption } from "@/features/proposals/choice-groups";
+import { allRoomsDeferred, choiceLabelOfFields, choiceOptionOfFields, pickChoiceOption } from "@/features/proposals/choice-groups";
 import { OfferDiscountLines, ProposalOfferBlock, offerPrintNote } from "./proposal-offer-block";
 import { ProposalScenarioTotals } from "./proposal-scenario-totals";
-import { promoLineDollars } from "@/features/proposals/promo-offer";
+import { promoLineDollars, selectedVolume } from "@/features/proposals/promo-offer";
 import { proposalScenarioTotals } from "@/features/proposals/scenario-totals";
 import { SmartPrintDeck, SmartProposalStory, type SmartStoryLine } from "./smart-proposal-story";
 import { smartBaseLines } from "@/features/proposals/smart-base";
@@ -610,7 +610,9 @@ export function ClientProposalView({
     0,
   );
   // Owner, 2026-12-24: the lines keep the regular price; while the promo runs the total drops by its discount.
-  const clientOffer = (proposal.offer ?? null) as ComponentProps<typeof ProposalOfferBlock>["offer"];
+  const savedOffer = (proposal.offer ?? null) as ComponentProps<typeof ProposalOfferBlock>["offer"];
+  const volume = savedOffer?.area_discount ? selectedVolume(savedOffer.area_discount, proposal.items) : null;
+  const clientOffer = savedOffer && volume ? { ...savedOffer, ...volume, discount_label: `Volume discount ${volume.discount_percent}%` } : savedOffer;
   const clientOptions = (Array.isArray(proposal.options) ? proposal.options : []) as ComponentProps<typeof ProposalOfferBlock>["options"];
   // Owner, 2026-12-28: a discount on the client's picks follows the picks: the per-sq-ft promo first, then
   // the percent or the flat discount, recounted here as he picks (the server counts the same way).
@@ -627,6 +629,9 @@ export function ClientProposalView({
     : 0;
   const promoDiscount = Math.round((promoOnly + pickDiscount) * 100) / 100;
   const effectiveTotal = Math.round((localSelectedTotal - promoDiscount) * 100) / 100;
+  if (volume && clientOffer) Object.assign(clientOffer, {
+    base_total: localSelectedTotal, total: effectiveTotal, discount: promoDiscount, client_discount: pickDiscount, promo_discount: promoOnly,
+  });
   const scenarioTotals = proposalScenarioTotals(proposal.items, clientOffer);
   const smartPicked = proposal.items.some((item: any) => item.client_selected && item.dynamic_fields?.choice_group && (item.dynamic_fields?.smart_role || /smart/i.test(String(item.service_type?.service_code ?? ""))));
   const offerBlock = (
@@ -751,9 +756,14 @@ export function ClientProposalView({
   const isFilmStory = isSolarStory || Boolean(filmStory);
 
   function pickChoice(itemId: string) {
+    const items = pickChoiceOption(proposal.items, itemId);
+    if (allRoomsDeferred(items)) {
+      setMessage(ru ? "Оставьте хотя бы одну комнату." : "Please keep at least one room in the proposal.");
+      return;
+    }
     setSelectionDirty(true);
     // Owner, 2026-12-28: one tap picks the whole option (smart film is four lines) in its window or room.
-    setProposal((current: any) => ({ ...current, items: pickChoiceOption(current.items, itemId) }));
+    setProposal((current: any) => ({ ...current, items }));
   }
 
   function toggleItem(itemId: string, selected: boolean) {
@@ -1294,10 +1304,7 @@ export function ClientProposalView({
                           name={`choice-${choiceGroup(item)}`}
                           checked={Boolean(item.client_selected)}
                           disabled={isLocked || saving}
-                          onChange={() =>
-                            // Alternatives: picking one releases the others of the same group; a bundle goes together.
-                            setProposal((current: any) => ({ ...current, items: pickChoiceOption(current.items, item.proposal_item_id) }))
-                          }
+                          onChange={() => pickChoice(item.proposal_item_id)}
                         />
                         <span>{ru ? "Выбрать этот вариант" : "Choose this option"}</span>
                       </label>

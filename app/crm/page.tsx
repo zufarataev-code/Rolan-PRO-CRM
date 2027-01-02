@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { money, moneyExact, plural } from "@/features/crm-shell/format";
 import { MoneyCard, MoneyChip, MoneyTile, projectLink, weekText } from "@/features/crm-shell/money-ui";
@@ -10,6 +10,7 @@ import type { CrmOverview, CrmUrgentRow } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
+import { useCrmRole } from "@/features/crm-shell/shell";
 import { OwnerHome } from "@/features/crm-shell/owner-home-view";
 
 import "./three-sections.css";
@@ -119,8 +120,8 @@ function FigureCard({ children }: { children: ReactNode }) {
 /** The owner sees the four figures of the company; a manager sees the clients' debts and the work, not the company's money. */
 function Figures({ data }: { data: CrmOverview }) {
   const owner = data.user.role === "owner";
-  const count = data.owedCount ?? 0;
-  const owed = <MoneyTile title="Клиенты должны" value={money(data.owedTotal ?? 0)} note={`${count} ${plural(count, "проект", "проекта", "проектов")}`} href={owner ? "/crm/money" : "/crm/projects"} />;
+  const count = data.balances?.finished.count ?? 0;
+  const owed = <MoneyTile title="Клиенты должны · работы завершены" value={data.balances ? moneyExact(data.balances.finished.total) : "нет данных"} note={`${count} ${plural(count, "проект", "проекта", "проектов")}`} href={owner ? "/crm/money" : "/crm/projects"} />;
   if (!owner) {
     return (
       <FigureCard>
@@ -138,8 +139,8 @@ function Figures({ data }: { data: CrmOverview }) {
     <FigureCard>
       <div className="crm-m-tiles">
         <MoneyTile
-          title="На счетах"
-          value={bank ? moneyExact(bank.cash) : "нет данных"}
+          title="На счетах · доступно"
+          value={bank?.availableCash == null ? "нет данных" : moneyExact(bank.availableCash)}
           chip={bank ? <MoneyChip tone={bank.test ? "warn" : "good"}>{bank.test ? "тестовый банк" : "из банка"}</MoneyChip> : undefined}
           note={!bank ? "Банк не подключён" : bank.needsLogin ? "Нужно снова войти в банк" : synced ? `обновлено ${synced}` : undefined}
           href={bank && !bank.needsLogin ? "/crm/money" : "/crm/money?tab=accounts"}
@@ -157,12 +158,19 @@ function Figures({ data }: { data: CrmOverview }) {
  * the money in «Деньги», the tables in «Аналитика» (owner, 2026-12-25).
  */
 export default function CrmHomePage() {
+  const role = useCrmRole();
+  if (role === "installer" || role === "measurer") return null;
+  return <OfficeHomePage />;
+}
+
+function OfficeHomePage() {
+  const [revision, refresh] = useState(0);
   const { data, error, loading, reload } = useCrmData<CrmOverview>("/api/v1/crm-ui/overview?period=week&shift=0");
   const today = useViewerToday();
   const owner = data?.user.role === "owner";
   return (
     <div className="crm-m-page">
-      <PageHeader title={owner ? "Пульт владельца" : "Главная"} loading={loading} onReload={() => void reload()}>
+      <PageHeader title={owner ? "Пульт владельца" : "Главная"} loading={loading} onReload={() => { void reload(); if (owner) refresh(value => value+1); }}>
         <QuickProjectButton className="rp-create">
           <span className="rp-create-long">+ Создать проект</span>
           <span className="rp-create-short">+ Проект</span>
@@ -170,7 +178,7 @@ export default function CrmHomePage() {
       </PageHeader>
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
-      {data && owner ? <OwnerHome /> : null}
+      {data && owner ? <OwnerHome key={revision} /> : null}
       {data && !owner ? (
         <div className="crm-m-grid is-home">
           <Urgent data={data} today={today} />

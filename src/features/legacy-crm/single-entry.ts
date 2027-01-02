@@ -1,3 +1,4 @@
+import { OFFICE_ROUTES as REDRAWN } from "../crm-shell/section-routes";
 /**
  * One entrance for the office (owner, 2026-12-02).
  *
@@ -11,14 +12,29 @@
  * in /crm, on the same screen: a project stays that project, a section stays
  * that section. Nothing else changes:
  *   - inside the new frame the working CRM is an iframe and is never moved;
- *   - measurers and installers keep /legacy-crm as their workspace;
+ *   - field employees keep their existing working functions inside the same /crm frame;
  *   - the previous look has no address any more (Owner, 2026-12-11: «удали старый дизайн»):
  *     /legacy-crm?classic=1 is treated as any other address;
  *   - an address the new frame does not know is left where it is.
  */
 
-/** Sections the new frame has redrawn: their own page, not /crm/section/<key>. */
-const REDRAWN: Record<string, string> = { orders: "/crm/projects", leads: "/crm/leads", calendar: "/crm/calendar", clients: "/crm/clients", tasks: "/crm/tasks" };
+/** Legacy bookmarks are compatibility entry points, not a second field cabinet. */
+export function fieldEntryHtml(paths: Record<string, string>) {
+  return `<script id="rolanpro-field-entry">
+(() => {
+  try {
+    if (window.top !== window.self) return;
+    const paths = ${JSON.stringify(paths)};
+    const hash = String(window.location.hash || '').replace(/\\/+$/, '');
+    const order = /^#\\/order\\/([^/?#]+)/.exec(hash);
+    const visit = /^#\\/consultation\\/([^/?#]+)$/.exec(hash);
+    let returnTo = '';
+    try { const raw = new URLSearchParams(location.search).get('returnTo') || ''; if (raw.length <= 1800 && /^\\/crm\\/calendar(?:\\?[A-Za-z0-9_=&-]+)?$/.test(raw)) returnTo = '?returnTo=' + encodeURIComponent(raw); } catch (_) {}
+    window.location.replace((Object.prototype.hasOwnProperty.call(paths, hash) ? paths[hash] : null) || (order ? '/crm/projects/' + order[1] + returnTo : visit ? '/crm/visits/' + visit[1] + returnTo : '/crm'));
+  } catch (error) { /* a failed navigation keeps the working screen */ }
+})();
+</script>`;
+}
 
 /** Addresses the working CRM opens without #/section/. */
 const OWN: Record<string, string> = { "#/service-pricing": "/crm/section/servicePricing", "#/installer-operations": "/crm/section/installerOps" };
@@ -32,7 +48,7 @@ export function singleEntryTarget(hash: string, sections: readonly string[]): st
   if (order) return `/crm/projects/${order[1]}`;
   const section = /^#\/section\/([A-Za-z0-9_-]+)$/.exec(value);
   if (section) {
-    if (REDRAWN[section[1]]) return REDRAWN[section[1]];
+    if (Object.hasOwn(REDRAWN, section[1])) return REDRAWN[section[1]];
     if (sections.includes(section[1])) return `/crm/section/${section[1]}`;
   }
   return null;
@@ -56,7 +72,7 @@ export function singleEntryHtml(sections: readonly string[]) {
     if (hash === '' || hash === '#' || hash === '#/') target = '/crm';
     else if (OWN[hash]) target = OWN[hash];
     else if (order) target = '/crm/projects/' + order[1];
-    else if (section && REDRAWN[section[1]]) target = REDRAWN[section[1]];
+    else if (section && Object.hasOwn(REDRAWN, section[1])) target = REDRAWN[section[1]];
     else if (section && sections.includes(section[1])) target = '/crm/section/' + section[1];
     if (target) window.location.replace(target);
   } catch (error) { /* stay in the working CRM */ }
@@ -94,11 +110,11 @@ export function directProjectExitHtml(sections: readonly string[]) {
         if (view === undefined || view === 'orders') return '/crm/projects';
         if (view === 'orderDetails') return null;
         if (view === 'dashboard') return '/crm';
-        if (REDRAWN[view]) return REDRAWN[view];
+        if (Object.hasOwn(REDRAWN, view)) return REDRAWN[view];
         return sections.includes(view) ? '/crm/section/' + view : null;
       }
       if (OWN[hash]) return OWN[hash];
-      if (section && REDRAWN[section[1]]) return REDRAWN[section[1]];
+      if (section && Object.hasOwn(REDRAWN, section[1])) return REDRAWN[section[1]];
       if (section && sections.includes(section[1])) return '/crm/section/' + section[1];
       return null;
     };

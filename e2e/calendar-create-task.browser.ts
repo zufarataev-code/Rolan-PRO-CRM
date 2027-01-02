@@ -9,7 +9,7 @@ import { assertServerUsesTestDatabase } from "./guard";
 // The calendar creates a task into the same «Задачи» store: one linked to a
 // project, one outside a project. Both stay visible for the owner and a manager.
 const OUT = "test-results/calendar-create-task";
-const ARTIFACTS = "/opt/cursor/artifacts";
+const ARTIFACTS = process.env.E2E_ARTIFACTS_DIR || "/opt/cursor/artifacts";
 const BASE = process.env.E2E_BASE_URL || "http://127.0.0.1:3000";
 const ADDRESS = "100 Test Street, Los Angeles, CA 90017";
 

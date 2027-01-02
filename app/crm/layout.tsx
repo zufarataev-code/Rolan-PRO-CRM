@@ -6,6 +6,9 @@ import type { ReactNode } from "react";
 
 import { calendarViewerKind } from "@/lib/auth/constants";
 import { getRequestSession } from "@/lib/auth/server";
+import { FIELD_CARD_COOKIE, fieldCabinet } from "@/features/crm-shell/field-cabinet";
+import { fieldMayOpen } from "@/features/crm-shell/field-sections";
+import { CRM_SURFACE_CSS } from "@/features/crm-shell/dialog-surface";
 import { CrmShell } from "@/features/crm-shell/shell";
 import { PERIOD_BAR_CSS } from "@/features/period-bar/period-bar-css";
 
@@ -25,19 +28,18 @@ export default async function CrmLayout({ children }: { children: ReactNode }) {
   if (!session) redirect("/login");
   // A manager who also has a measurer or installer flag stays office. Only a
   // login whose roles are solely field roles is sent to the field cabinet.
-  const kind = calendarViewerKind(session.roles);
-  const office = kind === "owner" || kind === "manager";
-  const field = kind === "installer" || kind === "measurer";
+  const defaultKind = calendarViewerKind(session.roles);
+  const field = defaultKind === "installer" || defaultKind === "measurer" ? fieldCabinet(session.roles, cookieList.get(FIELD_CARD_COOKIE)?.value) : null;
+  const kind = field ?? defaultKind;
   if (session.user.must_change_password && !session.preview) redirect("/change-password");
   const path = headerList.get("x-pathname") || headerList.get("next-url") || "";
-  const onCalendar = !path || path.startsWith("/crm/calendar");
-  if (!office && !onCalendar) redirect("/legacy-crm");
-  if (!office && !field && !onCalendar) redirect("/legacy-crm");
+  if (field && path.startsWith("/crm") && !fieldMayOpen(field, path.split("?")[0])) redirect("/crm");
 
   return (
     <CrmShell role={kind} userName={session.user.full_name} preview={Boolean(session.preview)}>
       <link rel="preload" as="image" href="/brand/bg-ocean-1280.webp" media="(max-width: 1023px)" />
       <link rel="preload" as="image" href="/brand/bg-ocean-2560.webp" media="(min-width: 1024px)" />
+      <style dangerouslySetInnerHTML={{ __html: CRM_SURFACE_CSS }} />
       <style dangerouslySetInnerHTML={{ __html: PERIOD_BAR_CSS }} />
       {children}
     </CrmShell>

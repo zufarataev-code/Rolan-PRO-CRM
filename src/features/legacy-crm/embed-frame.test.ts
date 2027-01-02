@@ -4,7 +4,7 @@ import vm from "node:vm";
 
 import { readFileSync } from "node:fs";
 
-import { EMBED_FRAME_CSS, EMBED_FRAME_HEAD_HTML, EMBED_FRAME_SCRIPT } from "./embed-frame";
+import { EMBED_FRAME_CSS, EMBED_FRAME_HEAD_HTML, EMBED_FRAME_SCRIPT, EMBED_LOOK_CSS } from "./embed-frame";
 
 function run(top: boolean, parentPath: string) {
   const attrs: Record<string, string> = {};
@@ -99,4 +99,14 @@ test("the early embed part goes into <head>, ahead of the working CRM's own scri
   const head = /const headUi = `([^`]*)`/.exec(route)?.[1] ?? "";
   assert.ok(head.includes("${EMBED_FRAME_HEAD_HTML}"), head);
   assert.ok(head.indexOf("${EMBED_FRAME_HEAD_HTML}") < head.indexOf("${deviceViewUi}"));
+});
+
+test("shared field iframe keeps the document and dark measurer headings legible without the installer navigation palette", () => {
+  assert.match(EMBED_LOOK_CSS, /data-rp-crm-theme="emerald".*role-measurer :is\(\.field-section-head h3, h3\[data-measurer-pay-head\], \.field-task-card h3\) \{[\s\S]*?color: #eaf7f1/);
+  assert.match(EMBED_LOOK_CSS, /@media \(max-width: 767px\) \{[\s\S]*?role-measurer \.field-task-card h3 \{[\s\S]*?color: #14362f/);
+  assert.match(EMBED_LOOK_CSS, /@media \(max-width: 767px\) \{[\s\S]*?:not\(\[data-rp-crm-theme="emerald"\]\).*role-measurer \.order-clean-topbar \.order-clean-heading \{[\s\S]*?color: #14362f/);
+  assert.match(EMBED_LOOK_CSS, /role-installer \.order-clean-shell \.order-clean-stage-sub \{[\s\S]*?color: #475569/);
+  assert.match(EMBED_LOOK_CSS, /role-installer \.tech-sheet \.tech-window > div:first-child \{[\s\S]*?background: #fff/);
+  assert.match(EMBED_LOOK_CSS, /role-installer \.tech-sheet \.tech-window \.tag\[style\*="#d97706" i\] \{[\s\S]*?color: #92400e/);
+  assert.match(EMBED_LOOK_CSS, /role-installer \.tech-sheet \.tech-window \{[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/);
 });

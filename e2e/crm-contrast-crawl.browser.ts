@@ -51,8 +51,8 @@ const ROUTES = [
 ];
 
 /** What an installer opens on the phone. */
-const INSTALLER_ROUTES = ['/crm', '/crm/calendar', '/legacy-crm', '/legacy-crm#/more', '/legacy-crm#/payroll', '/legacy-crm#/order/contrast-closed'];
-const MEASURER_ROUTES = ['/legacy-crm', '/legacy-crm#/payroll', '/field/measure', '/crm/calendar'];
+const INSTALLER_ROUTES = ['/crm', '/crm/calendar', '/crm/section/profile', '/crm/section/payroll', '/crm/section/documents', '/crm/section/tasks', '/crm/projects/contrast-closed'];
+const MEASURER_ROUTES = ['/crm', '/crm/section/payroll', '/field/measure', '/crm/calendar'];
 const MANAGER_ROUTES = ['/crm', '/crm/projects', '/crm/calendar', '/legacy-crm'];
 
 /** Windows of the working CRM, opened by the same functions as its buttons. */
@@ -441,7 +441,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
           if (!(el instanceof HTMLElement) || !el.checkVisibility({checkVisibilityCSS: true})) continue;
           const box = el.getBoundingClientRect();
           if (box.width < 2 || box.height < 2) continue;
-          if (box.right > limit && !scrolls(el)) return (el.className && String(el.className).slice(0, 40)) + ' ' + Math.round(box.right);
+          if (box.right > limit && !scrolls(el)) return el.tagName.toLowerCase() + (el.className ? '.' + String(el.className).slice(0, 80) : '') + (el.id ? '#' + el.id : '') + ' (parent ' + (el.parentElement?.className || el.parentElement?.tagName || '') + ', style ' + (el.getAttribute('style') || 'none').slice(0, 100) + ') right=' + Math.round(box.right);
         }
         // The week on a phone shows all seven day columns of cards at once (Owner, 2026-12-20 and 26): the week
         // fits the screen, nothing in it scrolls sideways, and each of the seven day columns is at least 30px wide.
@@ -497,16 +497,13 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     const routes = role === 'measurer' ? MEASURER_ROUTES : role === 'manager' ? MANAGER_ROUTES : INSTALLER_ROUTES;
     for (const path of routes) await step(path, async () => {
       await open(path);
-      // The shell sends an installer from /crm to /legacy-crm with location.replace: measure only after that page has drawn.
-      if (role === 'installer' && path === '/crm') {
-        await page.waitForURL(/\/legacy-crm/, {timeout: 45_000});
-        await page.locator('.installer-today-hello h1').first().waitFor({state: 'visible', timeout: 45_000});
+      if ((role === 'installer' || role === 'measurer') && path.startsWith('/crm') && path !== '/crm/calendar') {
+        const frame=await crmFrame(page);
+        await frame.locator('.app-content').first().waitFor({state:'visible',timeout:45000});
+        if (role==='installer' && path==='/crm') await frame.locator('.installer-today-hello h1').first().waitFor({state:'visible',timeout:45000});
+        if (role==='installer' && path==='/crm/section/payroll') await frame.getByText('К выплате').first().waitFor({state:'visible',timeout:45000});
+        if (role==='installer' && path.startsWith('/crm/projects/')) await frame.locator('.order-action-card').first().waitFor({state:'visible',timeout:45000});
       }
-      if (role === 'installer' && path === '/legacy-crm') await page.locator('.installer-today-hello h1').first().waitFor({state: 'visible', timeout: 45_000});
-      if (role === 'installer' && path === '/legacy-crm#/more') await page.locator('.installer-more-row', {hasText: 'Профиль'}).waitFor({state: 'visible', timeout: 45_000});
-      if (role === 'installer' && path.includes('#/order/')) await page.locator('.order-action-card').first().waitFor({state: 'visible', timeout: 45_000});
-      if (role === 'installer' && path === '/legacy-crm#/payroll') await page.getByText('К выплате').first().waitFor({state: 'visible', timeout: 45_000});
-      if (role === 'measurer') await page.locator('h1, .field-day-hero, .app-shell').first().waitFor({state: 'visible', timeout: 45_000});
       if (path === '/field/measure') await page.locator('[data-slot="item"], [data-slot="empty"]').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'manager' && path === '/crm') await page.locator('.crm-week-card, .rp-crm').first().waitFor({state: 'attached', timeout: 45_000});
     });
@@ -556,10 +553,13 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     // The first server answer can redraw the card and close the editor: open it again until it stays.
     for (let i = 0; i < 5; i++) {
       await frame.evaluate(`projectEditStart('${P}')`);
+      // A service can be folded in the live editor. Open it through the same control as the manager.
+      const summaries = frame.locator('.hist-edit-service:not([open]) > summary');
+      for (let n = 0; n < 6 && await summaries.count(); n++) await summaries.first().click();
       // The film list is folded behind «Поменять»: open every one before the chips are measured.
       await frame.locator('[data-film-change]').first().waitFor({state: 'visible', timeout: 15_000}).catch(() => {});
-      for (let n = 0; n < 6 && await frame.locator('[data-film-change][aria-expanded="false"]').count(); n++) {
-        await frame.locator('[data-film-change][aria-expanded="false"]').first().click();
+      for (let n = 0; n < 6 && await frame.locator('[data-film-change][aria-expanded="false"]:visible').count(); n++) {
+        await frame.locator('[data-film-change][aria-expanded="false"]:visible').first().click();
       }
       await chosen.waitFor({state: 'visible', timeout: 15_000}).catch(() => {});
       await settle(page);

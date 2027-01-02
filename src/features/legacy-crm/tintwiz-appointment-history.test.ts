@@ -114,3 +114,20 @@ test("assigned field worker receives ordinary project facts but not imported off
   assert.equal(field.orders.length,1);
   assert.equal((field.orders[0] as Record<string,unknown>).tintwizAppointmentHistory,undefined);
 });
+
+test("replaying jsonb is harmless, appending a missing event keeps reviewed visits intact",()=>{
+  const plan=planTintWizAppointmentHistory(workspace,[candidate],now);
+  const saved=applyTintWizAppointmentHistory(workspace,plan.changes!,now.toISOString(),"original");
+  const previous=(saved.orders as any[])[0].tintwizAppointmentHistory;
+  previous.events[0]=Object.fromEntries(Object.entries(previous.events[0]).reverse());
+  assert.ok(planTintWizAppointmentHistory(saved,[candidate],now).changes?.[0].unchanged);
+  const more={...event,eventId:eventId+"b",scheduledAt:"2026-11-05T12:00:00-08:00"};
+  const append={...candidate,events:[event,more]};
+  const next=planTintWizAppointmentHistory(saved,[append],now);
+  assert.equal(next.changes?.[0].unchanged,false);
+  const result=applyTintWizAppointmentHistory(saved,next.changes!,now.toISOString(),"second");
+  assert.equal((result.orders as any[])[0].tintwizAppointmentHistory.priorReviews[0].reviewedBy,"original");
+  assert.equal(planTintWizAppointmentHistory(result,[candidate],now).error,"previous_review_conflict");
+  assert.equal(planTintWizAppointmentHistory(saved,[{...candidate,events:[event,{...event,eventId:eventId+"c"}]}],now).error,"invalid_or_duplicate_event");
+  assert.ok(planTintWizAppointmentHistory(result,[append],now).changes?.[0].unchanged);
+});

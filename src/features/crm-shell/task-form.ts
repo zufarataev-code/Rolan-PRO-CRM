@@ -127,6 +127,7 @@ export function taskFormDue(dueAt: string, title = "") {
 }
 
 export type TaskFormInput = {
+  tentative?: unknown;
   title?: unknown;
   date?: unknown;
   time?: unknown;
@@ -140,6 +141,7 @@ export type TaskFormInput = {
 export type TaskFormPerson = { id: string; name: string; role: string };
 
 export type PlannedTask = {
+  tentative?: boolean;
   id: string;
   title: string;
   dueAt: string | null;
@@ -181,6 +183,8 @@ export function planOfficeTask(
   const dueAt = date ? taskDueAt(date, text(input.time, 5)) : null;
   if (date && !dueAt) return { ok: false, message: "Проверьте дату и время." };
 
+  if (input.tentative === true && !dueAt) return { ok: false, message: "Укажите предварительную дату." };
+
   const outside = input.outsideProject === true || text(input.projectId, 80) === "" || text(input.projectId, 80) === "outside";
   const projectId = outside ? "" : text(input.projectId, 80);
   const orders = Array.isArray(payload.orders) ? payload.orders.filter((item): item is Row => Boolean(item) && typeof item === "object") : [];
@@ -205,6 +209,7 @@ export function planOfficeTask(
     task: {
       id: existing ? text(existing.id, 80) : options.id || `t_${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
       title,
+      ...(typeof input.tentative === "boolean" ? { tentative: input.tentative } : {}),
       dueAt,
       teamIds: keptTeamIds(existing, responsibleId),
       responsibleId,

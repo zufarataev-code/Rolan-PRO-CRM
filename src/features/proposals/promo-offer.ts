@@ -33,6 +33,7 @@ export type PromoOffer = {
    * selected total, or a flat amount, with the English line the client reads. It may be set after the
    * КП was sent (same link) and follows the same end date as the promo.
    */
+  area_discount?: AreaDiscount;
   discount_percent: number | null;
   discount_amount: number | null;
   discount_label: string | null;
@@ -72,10 +73,23 @@ export function promoDollarsForItems(offer: PromoOffer | null | undefined, items
   return round2(items.reduce((sum, item) => sum + (item.client_selected ? promoLineDollars(item, offer.promo_per_sqft) : 0), 0));
 }
 
-/** The offer with its promo dollars counted for the lines the client keeps. */
+export type AreaDiscount = { full_sqft: number; percent: number };
+
+/** Only the chosen film contributes footage. Its extras and deferred rooms carry no scope_sqft. */
+export function selectedVolume(rule: AreaDiscount, items: PromoLineItem[]) {
+  const sqft = round2(items.reduce((sum, item) => {
+    const value = Number((item.dynamic_fields as Record<string, unknown> | null)?.scope_sqft);
+    return item.client_selected && Number.isFinite(value) && value > 0 ? sum + value : sum;
+  }, 0));
+  const share = rule.full_sqft > 0 ? Math.min(1, sqft / rule.full_sqft) : 0;
+  return { area_sqft: sqft, discount_percent: round2(rule.percent * share) };
+}
+
 export function offerForSelection(offer: PromoOffer | null, items: PromoLineItem[] | null | undefined): PromoOffer | null {
-  if (!offer?.by_line || !Array.isArray(items)) return offer;
-  return { ...offer, discount: promoDollarsForItems(offer, items) };
+  if (!offer || !Array.isArray(items)) return offer;
+  if (!offer.by_line && !offer.area_discount) return offer;
+  return { ...offer, discount: promoDollarsForItems(offer, items),
+    ...(offer.area_discount ? selectedVolume(offer.area_discount, items) : {}) };
 }
 
 /** Videos by film type, served from public/ (the page loads only the poster until the client taps play). */
@@ -131,6 +145,10 @@ export function normalizePromoOffer(input: unknown): PromoOffer | null {
   if (Number.isFinite(percent) && percent > 0 && percent <= MAX_DISCOUNT_PERCENT) offer.discount_percent = percent;
   // A percent wins over a flat amount: the manager picked one of the two.
   else offer.discount_amount = money(raw.discount_amount);
+  const full = Number((raw.area_discount as Record<string, unknown> | null)?.full_sqft);
+  if (offer.discount_percent && Number.isFinite(full) && round2(full) > 0) {
+    offer.area_discount = { full_sqft: round2(full), percent: offer.discount_percent };
+  }
   offer.discount_label = clientEnglish(typeof raw.discount_label === "string" ? raw.discount_label.trim().slice(0, 60) : "", "") || null;
   // A promo price at or above the base is no promo.
   if (offer.base_per_sqft && offer.promo_per_sqft && offer.promo_per_sqft >= offer.base_per_sqft) {
@@ -148,7 +166,7 @@ export function normalizePromoOffer(input: unknown): PromoOffer | null {
 
 /** Whether the offer takes anything off: the per-sq-ft promo, or the discount on the client's picks. */
 export function offerHasDiscount(offer: PromoOffer | null | undefined) {
-  return Boolean(offer && (offer.discount > 0 || offer.by_line || offer.discount_percent || offer.discount_amount));
+  return Boolean(offer && (offer.discount > 0 || offer.by_line || offer.area_discount || offer.discount_percent || offer.discount_amount));
 }
 
 /** The discount on the client's picks, from the total left after the per-sq-ft promo. */
@@ -238,6 +256,7 @@ export type ClientPromoOffer = {
   video: { src: string; poster: string; title: string } | null;
   /** The discount on the client's picks: its line («Holiday discount 5%») and its dollars. */
   discount_label: string | null;
+  area_discount?: AreaDiscount;
   discount_percent: number | null;
   discount_amount: number | null;
   /** The per-sq-ft promo dollars, and the discount on the picks, while they run. */
@@ -296,6 +315,7 @@ export function clientPromoOffer(
     discount_label: offer.discount_percent || offer.discount_amount
       ? [offer.discount_label || "Your discount", offer.discount_percent ? `${offer.discount_percent}%` : ""].filter(Boolean).join(" ")
       : null,
+    ...(offer.area_discount ? { area_discount: offer.area_discount } : {}),
     discount_percent: offer.discount_percent,
     discount_amount: offer.discount_amount,
     promo_discount: promoDollars,
@@ -333,12 +353,13 @@ export function publicValidThrough(
  */
 export function clientScenarioTotal(
   items: PromoLineItem[],
-  offer: { active: boolean; promo_discount?: number; discount_percent?: number | null; discount_amount?: number | null; by_line?: boolean; line_promo_per_sqft?: number | null } | null,
+  offer: { active: boolean; area_discount?: AreaDiscount; promo_discount?: number; discount_percent?: number | null; discount_amount?: number | null; by_line?: boolean; line_promo_per_sqft?: number | null } | null,
 ) {
   const base = round2(items.reduce((sum, item) => sum + (Number(item.line_price) || 0), 0));
   const promo = offer?.active && offer.by_line
     ? round2(items.reduce((sum, item) => sum + promoLineDollars(item, offer.line_promo_per_sqft), 0))
     : offer?.promo_discount ?? 0;
-  const counted = clientTotalWithOffer(base, offer ? { active: offer.active, promo_discount: promo, discount_percent: offer.discount_percent ?? null, discount_amount: offer.discount_amount ?? null } : null);
+  const volume = offer?.area_discount ? selectedVolume(offer.area_discount, items.map(item => ({ ...item, client_selected: true }))) : null;
+  const counted = clientTotalWithOffer(base, offer ? { active: offer.active, promo_discount: promo, discount_percent: volume?.discount_percent ?? offer.discount_percent ?? null, discount_amount: offer.discount_amount ?? null } : null);
   return { before: base, discount: round2(base - counted.total), after: counted.total };
 }

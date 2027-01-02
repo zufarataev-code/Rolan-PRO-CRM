@@ -284,7 +284,7 @@ test("a manager's own browser asks the server for his numbers, the owner's count
   await new Promise((done) => setTimeout(done, 5));
   const { total: due, accrued, paid, carry, counted } = ctx.managerPayOwnCalc(manager, ...month(2027, 0));
   assert.deepEqual([due, accrued, paid, carry, counted], [777, 700, 23, 100, true]);
-  assert.match(html, /p\.server && !p\.counted \? '' : `<div class="text-xs text-gray-500">К выплате/); // no zeros while the server counts
+  assert.match(html, /p\.server && !p\.counted \? '' : `<div class="text-xs text-gray-500">\$\{bounds.startYmd\}.*Начислено/); // no zeros while the server counts
   assert.equal(asked.length, 1);
   assert.match(asked[0], /^\/api\/v1\/crm-ui\/my-pay\?from=/);
   // A newer workspace is asked again while the last numbers stay on the screen.

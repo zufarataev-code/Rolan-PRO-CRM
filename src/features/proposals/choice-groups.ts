@@ -75,3 +75,9 @@ export function pickChoiceOption<T extends { proposal_item_id: string; client_se
       : item,
   );
 }
+
+/** Refuse an empty scope even if the client submits radio choices directly. */
+export function allRoomsDeferred(items: Array<{ dynamic_fields?: unknown; client_selected?: boolean | null }>) {
+  const declined = items.filter(item => item.client_selected && (item.dynamic_fields as Fields)?.deferred_room === true);
+  return declined.length > 0 && !items.some(item => item.client_selected && Number((item.dynamic_fields as Fields)?.scope_sqft) > 0);
+}

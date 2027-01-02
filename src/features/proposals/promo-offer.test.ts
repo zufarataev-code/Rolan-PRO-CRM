@@ -139,7 +139,9 @@ test('valid through: 5 days from the first send, a later promo end wins, no date
 
 test('valid_until is written once, on the first send; the page hides «Valid through» without a date', () => {
   const service = readFileSync("src/features/proposals/service.ts", "utf8");
-  assert.match(service, /sent_at: proposal\.sent_at \?\? new Date\(\),\s*\/\/[^\n]*\n\s*\.\.\.\(proposal\.sent_at \? \{\} : \{ valid_until: proposalValidUntil\(new Date\(\)\) \}\),/);
+  assert.match(service, /const sentAt = proposal\.sent_at \?\? new Date\(\);/);
+  assert.match(service, /valid_until: proposal\.sent_at \? proposal\.valid_until : proposalValidUntil\(sentAt\)/);
+  assert.match(service, /sent_at: sentAt,\s*\/\/[^\n]*\n\s*\.\.\.\(proposal\.sent_at \? \{\} : \{ valid_until: snapshot\.valid_until \}\),/);
   assert.match(service, /valid_through: publicValidThrough\(proposal\),/);
   const view = readFileSync("src/components/client-proposal-view.tsx", "utf8");
   assert.doesNotMatch(view, /formatDate\(proposal\.expires_at/);
