@@ -40160,6 +40160,7 @@ function closeQuickProjectAsCompleted(oid) {
  */
 function closeQuickProjectAsCompletedWith(o, { requestedPaid = 0, paidDate = '', method = 'zelle', accountId = null, confirmed = false } = {}) {
   if (!o || currentUser()?.role !== 'owner') return;
+  if (typeof historyExistingImportedWiz === 'function' && historyExistingImportedWiz(o)) return alert('Для старого проекта используйте подтверждение исторического окончания.');
   const range = projectQuickDateRange(o);
   const revenue = orderRevenue(o);
   paidDate = projectQuickDateValue(paidDate || range.endDate);

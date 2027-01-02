@@ -520,7 +520,10 @@ test("«Редактировать» on a live project only saves edits: no «Г
   const other = sandbox(done);
   other.ctx.state.plainEditOrderId = done.id;
   assert.equal(other.ctx.historyLiveEdit(done), false);
-  assert.match(other.ctx.renderHistoryEntryCard(done), /data-hist-finish/);
+  assert.match(other.ctx.renderHistoryEntryCard(done), /data-hist-imported-close/, "existing TintWiz records use the no-post historical review");
+  const ordinary={...done,_importSource:undefined,_imported:false,historyMode:true};
+  const normal=sandbox(ordinary);normal.ctx.state.plainEditOrderId=ordinary.id;
+  assert.match(normal.ctx.renderHistoryEntryCard(ordinary),/data-hist-finish/,"the ordinary historical entry keeps its existing close workflow");
 });
 
 test("a quick-entry project that is installed but not fully paid can be marked done, not only «Готово: оплачено»", () => {
