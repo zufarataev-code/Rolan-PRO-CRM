@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { createHash } from "node:crypto";
 
 import { canonicalFilmCategory } from "@/features/legacy-crm/service-solutions";
 import { reserveRollCode, rollCodePeriod } from "@/features/warehouse/roll-codes";
@@ -195,6 +196,17 @@ function catalogLabel(item: Row) {
   return [...new Set([text(item.filmCategory, 60) || CATEGORY_TITLES[canonicalFilmCategory(item.category)] || "", text(item.fullName, 160) || text(item.productName, 160) || text(item.model, 160), text(item.shortName, 40)].filter(Boolean))].join(" · ");
 }
 
+/** A shared family label is not a film model. Never choose the first tint in a range. */
+export function stockReceiptCatalogMatches(catalog: Row[], line: ReceiptLine): Row[] {
+  const family = catalog.filter(item => item.archived !== true &&
+    canonicalFilmCategory(item.category) === line.category && same(item.brand, line.brand) &&
+    [item.model, item.productName, item.fullName].some(value => same(value, line.film)));
+  if (!line.shortName) return family;
+  const normalizeCode = (v: unknown) => text(v, 100).toLowerCase().replace(/[\s-]+/g, "");
+  const want = normalizeCode(line.shortName);
+  return family.filter(item => [item.shortName, item.modelCode, item.model].some(v => normalizeCode(v) === want));
+}
+
 export type ReceivedRoll = { roll_code: string; film: string; width_mm: number; length_m: number; cost: number; cost_per_sqft: number };
 
 /**
@@ -228,9 +240,9 @@ export function applyStockReceipt(payload: Row, receipt: ParsedReceipt, codes: s
   let index = 0;
   for (const line of receipt.lines) {
     const catalog = settings.catalog as Row[];
-    let film = catalog.find(
-      (item) => item.archived !== true && canonicalFilmCategory(item.category) === line.category && same(item.brand, line.brand) && [item.model, item.productName, item.fullName].some((value) => same(value, line.film)),
-    );
+    const matches = stockReceiptCatalogMatches(catalog, line);
+    if (matches.length > 1) throw new Error("Ambiguous film model: supply its exact model or unique short code.");
+    let film = matches[0];
     if (!film) {
       film = {
         id: id("film_"), brand: line.brand, model: [line.film, line.shortName].filter(Boolean).join(" "), fullName: line.film, shortName: line.shortName,
@@ -322,6 +334,12 @@ export async function addStockReceipt(args: Row, input: { actorUserId: string; s
     if (before.length) {
       return { ok: true, added: false, ...summary, rolls: earlierRolls(payload, before), supplier_added: false, films_added: [] };
     }
+    const catalog = rows((payload.settings as Row | undefined)?.catalog);
+    for (const line of receipt.lines) {
+      const matches = stockReceiptCatalogMatches(catalog, line);
+      if (matches.length > 1) return {ok:false,code:"ambiguous_film",message:"Several films match this model; identify an exact short code."};
+      if (!matches.length && line.shortName && stockReceiptCatalogMatches(catalog,{...line,shortName:""}).length) return {ok:false,code:"unknown_film_variant",message:"The family exists but the supplied model code does not match; verify the catalog before receiving."};
+    }
     // Codes come from the same server counter as «Принять рулон»; reserved once and kept across retries.
     const seen = seenRollMax(payload, receipt.date);
     while (codes.length < receipt.rollCount) codes.push(await reserveRollCode(receipt.date, seen));
@@ -337,4 +355,56 @@ export async function addStockReceipt(args: Row, input: { actorUserId: string; s
     // Someone saved in between: read again and plan again.
   }
   return { ok: false, code: "revision_conflict", message: "CRM data kept changing; try again." };
+}
+
+// Correct only an unused, exactly identified gateway receipt. A spent roll is not safe to relabel.
+export function planStockReceiptCatalogCorrection(payload: Row, args: Row) {
+  const rollId=text(args.roll_id,80), reference=text(args.invoice_number,80),
+    fromId=text(args.expected_catalog_id,80), toId=text(args.target_catalog_id,80);
+  const expectedTotal=num(args.expected_total);
+  const fail=(message:string)=>({ok:false as const,message});
+  if(!rollId||!reference||!fromId||!toId||fromId===toId||!Number.isFinite(expectedTotal)||expectedTotal<=0)
+    return fail("Exact roll, invoice, source and target catalog IDs and receipt total are required.");
+  const inv=rows(payload.inventory), rr=rows(payload.warehouseReceipts), mm=rows(payload.inventoryMovements);
+  const matching=inv.filter(r=>r.id===rollId);
+  const receipts=rr.filter(r=>r.inventoryId===rollId && r.kind==="film");
+  const moves=mm.filter(r=>r.itemId===rollId && r.kind==="film");
+  if(matching.length!==1||receipts.length!==1||moves.length!==1) return fail("Roll must have exactly one receipt and one stock movement.");
+  const roll=matching[0],receipt=receipts[0],move=moves[0];
+  if(!same(receipt.reference,reference)||!String(receipt.source??"").startsWith("ai_gateway_")||
+    cents(num(receipt.total))!==cents(expectedTotal)||cents(num(roll.costTotal))!==cents(expectedTotal)||
+    move.direction!=="receipt"||move.orderId||rows(roll._consumed).length||
+    num(roll.remainingLengthM)!==num(roll.originalLengthM)||num(move.qty)!==num(roll.originalLengthM)||
+    roll.status!=="available")
+    return fail("Receipt, quantity, cost or stock usage changed; correction requires manual review.");
+  const catalog=rows((payload.settings as Row | undefined)?.catalog);
+  const target=catalog.find(c=>c.id===toId && c.archived!==true);
+  const prior=catalog.find(c=>c.id===fromId && c.archived!==true);
+  if(!target||!prior||canonicalFilmCategory(target.category)!==canonicalFilmCategory(prior.category)||!same(target.brand,prior.brand))
+    return fail("Target and source must be existing active films of the same brand and direction.");
+  const label=catalogLabel(target);
+  if(roll.catalogId===toId&&receipt.itemName===label&&move.itemName===label)
+    return {ok:true as const,changed:false,token:"already_corrected",next:payload,roll_code:roll.rollCode,from:catalogLabel(prior),to:label};
+  if(roll.catalogId!==fromId||receipt.itemName!==catalogLabel(prior)||move.itemName!==catalogLabel(prior))
+    return fail("Existing roll or linked labels do not match the expected source model.");
+  const token=createHash("sha256").update(JSON.stringify({roll,receipt,move,fromId,toId,label})).digest("hex");
+  const next=structuredClone(payload);
+  const nextRoll=rows(next.inventory).find(r=>r.id===rollId)!;
+  const nextReceipt=rows(next.warehouseReceipts).find(r=>r.id===receipt.id)!;
+  const nextMove=rows(next.inventoryMovements).find(r=>r.id===move.id)!;
+  nextRoll.catalogId=toId; nextReceipt.itemName=label; nextMove.itemName=label;
+  return {ok:true as const,changed:true,token,next,roll_code:roll.rollCode,from:catalogLabel(prior),to:label};
+}
+export async function correctStockReceiptCatalog(args:Row,input:{actorUserId:string;scope:string[]|null}) {
+  if(input.scope) return {ok:false as const,message:"Stock corrections require the owner's key."};
+  const ws=await readWorkspace();
+  if(!ws) return {ok:false as const,message:"CRM workspace unavailable."};
+  const plan=planStockReceiptCatalogCorrection(ws.payload,args);
+  if(!plan.ok)return plan;
+  const {next, ...result}=plan;
+  if(!plan.changed||args.dry_run!==false)return {...result,applied:false};
+  if(text(args.review_token,128)!==plan.token)return {ok:false as const,message:"Preview token required; run dry_run first."};
+  const revised=await prisma.legacyWorkspace.updateMany({where:{workspace_id:WORKSPACE_ID,revision:ws.revision},data:{payload:next as Prisma.InputJsonValue,revision:{increment:1},updated_by:input.actorUserId}});
+  if(revised.count!==1)return {ok:false as const,message:"Workspace changed; preview again."};
+  return {...result,applied:true};
 }

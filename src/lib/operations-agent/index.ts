@@ -33,7 +33,7 @@ import { replaceCrmProjectWindows } from "@/lib/operations-agent/crm-project-win
 import { createCrmProposal, editCrmProjectWindow, setCrmProjectFilm, updateCrmProposal } from "@/lib/operations-agent/crm-project-manager";
 import { publishCrmProposal } from "@/lib/operations-agent/crm-proposal-publish";
 import { addCrmTask, listCrmTasks, listCrmTeam } from "@/lib/operations-agent/crm-tasks";
-import { addStockReceipt } from "@/lib/operations-agent/stock-receipts";
+import { addStockReceipt, correctStockReceiptCatalog } from "@/lib/operations-agent/stock-receipts";
 import { reconcileCrmHistoricalStripeDeposit } from "@/lib/operations-agent/crm-historical-stripe-deposit";
 import { reconcileCrmHistoricalStripeReceipt } from "@/lib/operations-agent/crm-historical-stripe-receipt";
 import { recordCrmProjectActualCost, correctCrmProjectActualCost } from "@/lib/operations-agent/crm-project-actual-cost";
@@ -975,6 +975,11 @@ async function executeWrite(
 
   // A supplier invoice into the warehouse: rolls, movements and purchase receipts, as «Принять рулон» does.
   // Owner's key only; the same invoice is never received twice. Pays nothing.
+  if(action==="correct_stock_receipt_catalog") {
+    const result=await correctStockReceiptCatalog(args,{actorUserId:actor.user_id,scope:actor.cold_scope??null});
+    if(!result.ok)return invalidResult(action,result.message);
+    return {ok:true,action,summary:result.applied?"Corrected the existing stock receipt model; no added roll or cost.":"Preview or already corrected; no mutation.",entity_type:"stock_receipt",entity_id:asText(args.invoice_number,100),updated:result.applied?1:0,receipt:result};
+  }
   if (action === "add_stock_receipt") {
     const outcome = await addStockReceipt(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator) });
     if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);

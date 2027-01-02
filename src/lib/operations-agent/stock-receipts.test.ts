@@ -4,7 +4,7 @@ import test from "node:test";
 import { mcpToolListing, MCP_TOOLS } from "@/lib/mcp/tools";
 import { isHighRiskOperationsAction, isOperationsAgentWriteAction } from "@/lib/operations-agent/policy";
 
-import { applyStockReceipt, parseStockReceipt, receivedBefore, rollCosts, seenRollMax } from "./stock-receipts";
+import { applyStockReceipt, parseStockReceipt, planStockReceiptCatalogCorrection, receivedBefore, rollCosts, seenRollMax } from "./stock-receipts";
 
 type Row = Record<string, any>;
 
@@ -117,4 +117,36 @@ test("a roll code is needed for every roll", () => {
   assert.ok(parsed.ok);
   if (!parsed.ok) return;
   assert.throws(() => applyStockReceipt(workspace(), parsed.receipt, ["RP-2612-0005"], { createdBy: null, source: "claude" }));
+});
+
+test("shared family selects an exact short code instead of the first film, ambiguity refuses",()=>{
+  const payload={settings:{catalog:[
+    {id:"film_a",brand:"Demo",fullName:"Shared family",model:"Shared family A",shortName:"A 01",category:"solar"},
+    {id:"film_b",brand:"Demo",fullName:"Shared family",model:"Shared family B",shortName:"B 02",category:"solar"}
+  ]},inventory:[],inventoryMovements:[],warehouseReceipts:[]};
+  const source={supplier:"Example Co",invoice_number:"DEMO-2030",date:"2030-12-01",lines:[{brand:"Demo",film:"Shared family",short_name:"B-02",category:"solar",width_mm:1500,length_m:25,unit_price:123}]};
+  const p=parseStockReceipt(source);assert.ok(p.ok);
+  const created=applyStockReceipt(payload,p.receipt,["RP-3012-0001"],{createdBy:"u",source:"test"});
+  assert.equal((created.next.inventory as Row[])[0].catalogId,"film_b");
+  const ambiguous=parseStockReceipt({...source,lines:[{...source.lines[0],short_name:""}]});assert.ok(ambiguous.ok);
+  assert.throws(()=>applyStockReceipt(payload,ambiguous.receipt,["RP-3012-0001"],{createdBy:"u",source:"test"}),/Ambiguous/);
+});
+test("correction relabels one unused roll, receipt & movement without financial or quantity changes",()=>{
+  const payload={settings:{catalog:[
+    {id:"film_a",brand:"Demo",fullName:"Shared family",shortName:"A01",category:"solar"},
+    {id:"film_b",brand:"Demo",fullName:"Shared family",shortName:"B02",category:"solar"}
+  ]},inventory:[{id:"r",catalogId:"film_a",rollCode:"RP-DEMO",status:"available",costTotal:123,remainingLengthM:25,originalLengthM:25,_consumed:[]}],
+  warehouseReceipts:[{id:"receipt",inventoryId:"r",kind:"film",reference:"DEMO",total:123,source:"ai_gateway_test",itemName:"Солнцезащитная · Shared family · A01"}],
+  inventoryMovements:[{id:"movement",kind:"film",itemId:"r",itemName:"Солнцезащитная · Shared family · A01",direction:"receipt",qty:25,orderId:null}]};
+  const args={roll_id:"r",invoice_number:"DEMO",expected_catalog_id:"film_a",target_catalog_id:"film_b",expected_total:123};
+  const before=JSON.stringify(payload);
+  const plan=planStockReceiptCatalogCorrection(payload,args);assert.ok(plan.ok);assert.equal(plan.changed,true);
+  const next=plan.next as Row;assert.equal(next.inventory[0].catalogId,"film_b");assert.equal(next.inventory[0].costTotal,123);
+  assert.equal(next.inventory[0].remainingLengthM,25);assert.equal(next.warehouseReceipts[0].total,123);assert.equal(next.warehouseReceipts[0].id,"receipt");
+  assert.equal(next.warehouseReceipts[0].itemName,"Солнцезащитная · Shared family · B02");assert.equal(next.inventoryMovements[0].itemName,next.warehouseReceipts[0].itemName);
+  assert.equal(JSON.stringify(payload),before);
+  const repeat=planStockReceiptCatalogCorrection(next,args);assert.ok(repeat.ok);assert.equal(repeat.changed,false);
+  assert.equal(planStockReceiptCatalogCorrection(payload,{...args,expected_total:124}).ok,false);
+  const spent=structuredClone(payload);spent.inventory[0].remainingLengthM=24;
+  assert.equal(planStockReceiptCatalogCorrection(spent,args).ok,false);
 });
