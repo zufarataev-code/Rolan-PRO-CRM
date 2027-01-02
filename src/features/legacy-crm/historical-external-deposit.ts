@@ -2,19 +2,20 @@ type Row = Record<string,unknown>;
 const isRow = (x:unknown): x is Row => !!x && typeof x === "object" && !Array.isArray(x);
 const rows = (x:unknown): Row[] => Array.isArray(x) ? x.filter(isRow) : [];
 const orders = (payload:Row) => [...rows(payload.orders),...rows(payload.archivedOrders)];
-const imported = (p:Row) => p.kind === "deposit" && typeof p.tintwizProposalId === "string" && typeof p.providerChargeId === "string";
+const imported = (p:Row) => ["deposit","final"].includes(String(p.kind)) && typeof p.tintwizProposalId === "string" && typeof p.providerChargeId === "string";
 const ownerEvidence = "historicalExternalDepositEvidence";
-const privateFields = ["providerChargeId","providerPaymentIntentId","providerBalanceId","providerCapturedAt","providerFee","providerNet","tintwizProjectId","tintwizShareId","tintwizProposalId","existingFinanceOperationId"];
+const privateFields = ["providerChargeId","providerPaymentIntentId","providerBalanceId","providerCapturedAt","providerFee","providerNet","tintwizProjectId","tintwizShareId","tintwizProposalId","tintwizInvoiceId","existingFinanceOperationId"];
 
 /** Existing project payment amounts remain visible wherever they already were allowed.
  * Source reconciliation proof, processor fee/net and provider IDs are owner-only. */
 export function redactHistoricalExternalDeposit(payload:Row) {
   for (const order of orders(payload)) {
     delete order[ownerEvidence];
+    delete order.historicalWorkVisits;
     for (const p of rows(order.payments)) {
       if (!imported(p)) continue;
       for (const field of privateFields) delete p[field];
-      p.note = "Исторический аванс";
+      p.note = p.kind === "deposit" ? "Исторический аванс" : "Историческая оплата";
     }
   }
 }
@@ -39,7 +40,8 @@ export function protectHistoricalExternalDeposit(current:Row, next:Row) {
       continue;
     }
     order[ownerEvidence] = structuredClone(evidence);
-    const originals = rows(saved?.payments).filter(p=>imported(p) && p.providerChargeId === evidence.providerChargeId);
+    if (evidence.existingPaidReconciled === true) order.depositReceivedAt = saved?.depositReceivedAt;
+    const originals = rows(saved?.payments).filter(p=>imported(p) && (p.providerChargeId === evidence.providerChargeId || (evidence.existingPaidReconciled === true && rows(evidence.verifiedReceipts).some(r=>r.providerChargeId===p.providerChargeId))));
     if (!originals.length) continue;
     const originalIds = new Set(originals.map(p=>p.id));
     const other = rows(order.payments).filter(p=>!originalIds.has(p.id) && !imported(p));

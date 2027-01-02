@@ -1056,7 +1056,7 @@ function crmShellCalendar(user, from, to) {
       color: workColor || kindColor,
       at: ev.dt.toISOString(),
       day: key(ev.dt),
-      time: calendarTimeLabel(ev.dt),
+      time: ev.historicalActual ? "—" : calendarTimeLabel(ev.dt),
       client: client.name || 'Без клиента',
       people: calendarEventPeople(ev),
       address: crmShellAddress(o, client),

@@ -109,9 +109,11 @@ export function applyTintWizAppointmentHistory(workspace: Row, changes: NonNulla
 
 /** Ordinary workspace saves must preserve the reviewed appointment facts from the dedicated owner import. */
 export function protectTintWizAppointmentHistory(current: Row, next: Row) {
-  const old = new Map([...rows(current.orders), ...rows(current.archivedOrders)].map(o => [o.id, o.tintwizAppointmentHistory]));
+  const old = new Map([...rows(current.orders), ...rows(current.archivedOrders)].map(o => [o.id, o]));
   for (const order of [...rows(next.orders), ...rows(next.archivedOrders)]) {
-    const history = old.get(order.id);
+    const history = old.get(order.id)?.tintwizAppointmentHistory;
+    const actual = old.get(order.id)?.historicalWorkVisits;
+    if (actual == null) delete order.historicalWorkVisits; else order.historicalWorkVisits = actual;
     if (history == null) delete order.tintwizAppointmentHistory;
     else order.tintwizAppointmentHistory = history;
   }
