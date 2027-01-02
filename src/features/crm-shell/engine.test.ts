@@ -689,3 +689,68 @@ test("January carryover remains visible without counting December advances as Ja
   assert.equal(model.carryoverNotStarted.remaining+model.carryoverInProgress.remaining+model.carryoverCompletedUnpaid.remaining,9000);
   assert.deepEqual(ids('notStarted'),['new']);
 });
+
+test("active paid projects with missing receipt evidence stay in a separate current queue across months", () => {
+  type Lifecycle=NonNullable<NonNullable<CrmOverview["periodPulse"]>["salesLifecycle"]>;
+  const both=runCrmEngine<{dec:Lifecycle;jan:Lifecycle;manager:null}>(payload,owner,{model:"overview"},new vm.Script(source+`
+    crmShellRun=function(){
+      orderRevenue=o=>o.price; orderDebt=o=>Math.max(0,o.price-o.paid); getClient=()=>null;
+      const o=(id,props={})=>({id,number:id,price:6000,status:'installation_scheduled',paid:3000,paidAt:'2026-12-16',payments:[],...props});
+      const rows=[o('active'),o('partial',{serviceProgress:{electric:{status:'done'}}}),o('closed-debt',{status:'completed',installationDoneAt:'2026-12-22'}),o('closed-paid',{status:'completed',paid:6000,installationDoneAt:'2026-10-20'}),o('cancelled',{status:'cancelled'}),o('confirmed',{depositReceived:true,payments:[{id:'receipt',amount:3000,date:'2026-12-18',note:'Аванс',confirmed:true}]}),o('no-money',{paid:0}),o('future',{paidAt:'2099-12-01'})];
+      const a=new Date(2026,11,1),b=new Date(2027,0,1),c=new Date(2027,1,1);
+      return JSON.stringify({dec:crmShellSalesLifecycle({role:'owner'},rows.concat(rows[0]),a,b),jan:crmShellSalesLifecycle({role:'owner'},rows,b,c),manager:crmShellSalesLifecycle({role:'manager'},rows,b,c)});
+    };`));
+  const ids=(g:Lifecycle[keyof Lifecycle])=>g.rows.map(r=>r.id).sort();
+  for(const model of [both.dec,both.jan]){
+    assert.deepEqual(ids(model.activePaidReview),['active','closed-debt','partial']);
+    assert.equal(model.activePaidReview.received,9000);
+    for(const g of [model.sold,model.notStarted,model.inProgress,model.completedUnpaid,model.carryoverNotStarted,model.carryoverInProgress,model.carryoverCompletedUnpaid]) assert.ok(!g.rows.some(r=>['active','closed-debt','partial'].includes(r.id)));
+  }
+  assert.deepEqual(ids(both.dec.sold),['confirmed']);
+  assert.equal(both.jan.sold.count,0);
+  assert.deepEqual(ids(both.jan.carryoverNotStarted),['confirmed']);
+  assert.equal(both.manager,null);
+});
+
+test("historical full-payment timeline conflicts with a stale deposit flag after a contract correction", () => {
+  type Lifecycle=NonNullable<NonNullable<CrmOverview["periodPulse"]>["salesLifecycle"]>;
+  const both=runCrmEngine<{dec:Lifecycle;jan:Lifecycle}>(payload,owner,{model:"overview"},new vm.Script(source+`
+    crmShellRun=function(){
+      orderRevenue=o=>o.price; orderDebt=o=>Math.max(0,o.price-o.paid);getClient=()=>null;
+      const o={id:'historic',number:'historic',price:6000,status:'completed',installationDoneAt:'2026-12-09',paid:4500,depositReceived:true,paidAt:'2026-12-15',payments:[{id:'receipt',amount:4500,date:'2026-12-15',note:'Оплата из старой CRM',confirmed:true}],timeline:[{key:'payment_received',at:'2026-12-15T12:00:00Z',note:'Полная оплата · перенос из старой CRM'}]};
+      const valid={...o,id:'verified',number:'verified',payments:[{id:'deposit',amount:2000,date:'2026-11-12',note:'Аванс',confirmed:true},{id:'final',amount:2500,date:'2026-12-15',note:'Остаток',confirmed:true}]};
+      const rows=[o,valid];const a=new Date(2026,11,1),b=new Date(2027,0,1),c=new Date(2027,1,1);
+      return JSON.stringify({dec:crmShellSalesLifecycle({role:'owner'},rows,a,b),jan:crmShellSalesLifecycle({role:'owner'},rows,b,c)});
+    };`));
+  for(const model of [both.dec,both.jan]){
+    assert.deepEqual(model.activePaidReview.rows.map(r=>r.id),['historic']);
+    assert.equal(model.activePaidReview.rows[0].paid,4500);
+    assert.match(model.activePaidReview.rows[0].reason,/полная оплата противоречит/);
+    assert.deepEqual(model.carryoverCompletedUnpaid.rows.map(r=>r.id),['verified']);
+    assert.equal(model.sold.count,0);
+  }
+  assert.deepEqual(both.dec.depositReview.rows.map(r=>r.id),['historic']);
+});
+
+test("single current work roster ignores sale-period selection, counts actual historical electrical work and exact external agreement once", () => {
+  const model=runCrmEngine<{nov:NonNullable<NonNullable<CrmOverview["periodPulse"]>["salesLifecycle"]>;dec:NonNullable<NonNullable<CrmOverview["periodPulse"]>["salesLifecycle"]>}>(payload,owner,{model:"overview"},new vm.Script(source+`
+    crmShellRun=function(){
+      orderRevenue=o=>o.price; orderDebt=o=>Math.max(0,o.price-(o.paid||0)); getClient=()=>null;
+      const p=(id,date,amount=3000,extra={})=>({id,amount,date,note:'Аванс',confirmed:true,...extra});
+      const o=(id,props={})=>({id,number:id,price:6000,status:'installation_scheduled',paid:3000,payments:[p('pay-'+id,'2026-11-20')],...props});
+      const external=o('external',{status:'measurement_scheduled',price:4775.50,paid:2387.88,payments:[p('ex','2026-12-30',2387.88,{kind:'deposit',providerChargeId:'ch_verified',tintwizProposalId:'123456'})],historicalExternalDepositEvidence:{source:'tintwiz',kind:'approved_external_proposal',status:'approved',operationalHold:true,approvedTotal:4775.76,depositAmount:2387.88,providerChargeId:'ch_verified',tintwizProposalId:'123456'}});
+      const rows=[o('nov'),o('dec',{payments:[p('dec','2026-12-10')]}),o('actual-electric',{historicalWorkVisits:[{kind:'electric',date:'2026-11-27'}]}),o('measure-only',{historicalWorkVisits:[{kind:'measure',date:'2026-11-27'}]}),o('paid-debt',{status:'completed',installationDoneAt:'2026-12-01'}),o('unverified',{payments:[]}),o('future',{payments:[p('future','2099-01-01')]}),external];
+      return JSON.stringify({nov:crmShellSalesLifecycle({role:'owner'},rows.concat(rows[0]),new Date(2026,10,1),new Date(2026,11,1)),dec:crmShellSalesLifecycle({role:'owner'},rows,new Date(2026,11,1),new Date(2027,0,1))});
+    };`));
+  const ids=(g:typeof model.nov.currentNotStarted)=>g.rows.map(r=>r.id).sort();
+  assert.deepEqual(ids(model.nov.currentNotStarted),['dec','external','measure-only','nov']);
+  assert.deepEqual(ids(model.nov.currentInProgress),['actual-electric']);
+  assert.deepEqual(ids(model.nov.currentCompletedUnpaid),['paid-debt']);
+  for(const key of ['currentNotStarted','currentInProgress','currentCompletedUnpaid'] as const) assert.deepEqual(model.nov[key],model.dec[key]);
+  assert.equal(model.nov.currentNotStarted.remaining,11387.88);
+  const ext=model.nov.currentNotStarted.rows.find(r=>r.id==='external')!;
+  assert.equal(ext.price,4775.76); assert.equal(ext.remaining,2387.88); assert.match(ext.reason,/внешний договор/);
+  assert.equal(model.dec.sold.rows.find(r=>r.id==='external')?.price,4775.50);
+  assert.deepEqual(ids(model.nov.activePaidReview),['unverified']);
+  assert.notDeepEqual(ids(model.nov.sold),ids(model.dec.sold));
+});

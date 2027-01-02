@@ -510,6 +510,17 @@ function crmShellFirstDeposit(order, price) {
   // The actual first partial receipt precedes any later deposit-mark timestamp. Legacy imports can set depositReceivedAt on the import day.
   const first = dated[0];
   const unknownEarlier = payments.some(p => p.legacyPaid || !validDate(p.date));
+  // An imported full receipt can be smaller than a subsequently corrected
+  // contract price. A stale deposit flag must not turn that receipt into a
+  // first advance or the difference into a verified carryover debt.
+  const finalReceipt = /(?:полная оплата|полностью оплачен|окончательн|full payment|paid in full|final payment)/i;
+  if (first && payments.length === 1 && Number(first.amount) < price - 0.01 && (order.depositReceived === true || explicit.includes(first)) &&
+      (finalReceipt.test(String(first.note || first.kind || first.type || '')) ||
+        (order.timeline || []).some(e => e && e.key === 'payment_received' &&
+          validDate(e.at) && crmShellDayKey(validDate(e.at)) === crmShellDayKey(validDate(first.date)) &&
+          finalReceipt.test(String(e.note || ''))))) {
+    return { state: 'review', paid, reason: 'Историческая полная оплата противоречит отметке аванса; договор и поступления требуют сверки' };
+  }
   if (!unknownEarlier && first && (explicit.includes(first) || (order.depositReceived === true && Number(first.amount) < price - 0.01))) {
     return { state: 'dated', date: validDate(first.date), amount: crmShellCents(first.amount), paid };
   }
@@ -540,7 +551,7 @@ function crmShellExternalSaleEvidence(order) {
  */
 function crmShellSalesLifecycle(user, orders, start, end) {
   if (user.role !== 'owner') return null;
-  const groups = { sold: [], completed: [], notStarted: [], inProgress: [], completedUnpaid: [], completedOutsidePeriod: [], review: [], depositReview: [], fullOnly: [], carryoverNotStarted: [], carryoverInProgress: [], carryoverCompletedUnpaid: [] };
+  const groups = { sold: [], completed: [], notStarted: [], inProgress: [], completedUnpaid: [], completedOutsidePeriod: [], review: [], depositReview: [], fullOnly: [], carryoverNotStarted: [], carryoverInProgress: [], carryoverCompletedUnpaid: [], activePaidReview: [], currentNotStarted: [], currentInProgress: [], currentCompletedUnpaid: [] };
   const inPeriod = date => date && date >= start && date < end;
   const actualDate = crmShellEvidenceDate;
   const closed = new Set(['installation_done','act_signed','payment_received','completed','review_received']);
@@ -559,11 +570,29 @@ function crmShellSalesLifecycle(user, orders, start, end) {
     const isClosed = closed.has(order.status);
     const remaining = crmShellCents(orderDebt(order));
     const row = { id: order.id, number: order.number || '', client: client.name || 'Клиент', price, paid, remaining, deposit: evidence.amount ?? null, depositDay: evidence.date ? crmShellDayKey(evidence.date) : null, completedDay: isClosed && doneDate ? crmShellDayKey(doneDate) : null, reason: '' };
+    // Historical actual work is evidence of progress, not a scheduled appointment or a note.
+    const working = order.status === 'installation_in_progress' || order.status === 'installation_started' || !!order.installationStartedAt || Object.values(order.serviceProgress || {}).some(p => p && ['in_progress','done'].includes(p.status)) || (order.historicalWorkVisits || []).some(v => v && ['electric','film','install'].includes(v.kind) && actualDate(v.date) && actualDate(v.date) <= new Date());
+    // The selected period filters sales; the current paid work queue is one roster, independent of it.
+    // A verified external contract is explicitly labelled evidence and never changes CRM pricing or operational readiness.
+    const currentPrice = external ? external.price : price;
+    const currentRemaining = external ? crmShellCents(Math.max(0, external.price-paid)) : remaining;
+    const currentRow = {...row, price: currentPrice, remaining: currentRemaining, reason: external ? 'Подтверждённый внешний договор TintWiz; внутреннее КП требует сверки.' : row.reason};
+    const verifiedCurrent = evidence.state === 'dated' && evidence.date <= new Date() && currentPrice > 0;
+    if (verifiedCurrent) {
+      if (isClosed && doneDate && currentRemaining > 0.01) groups.currentCompletedUnpaid.push(currentRow);
+      else if (!isClosed && !doneDate) (working ? groups.currentInProgress : groups.currentNotStarted).push(currentRow);
+    }
     if (evidence.state !== 'dated' || price <= 0) {
       const dates = (order.payments || []).map(p => actualDate(p?.date)).filter(Boolean).sort((a,b) => a-b);
       const date = dates[0] || actualDate(order.paidAt);
       if (evidence.state === 'review' || evidence.state === 'dated' && price <= 0) {
-        if (!date || inPeriod(date) || dates.some(inPeriod) || inPeriod(evidence.date)) groups.depositReview.push({...row, reason: price <= 0 ? 'Сумма договора не подтверждена' : 'Не подтверждена дата первого аванса'});
+        const reason = evidence.reason || (price <= 0 ? 'Сумма договора не подтверждена' : 'Не подтверждена дата первого аванса');
+        if (!date || inPeriod(date) || dates.some(inPeriod) || inPeriod(evidence.date)) groups.depositReview.push({...row, reason});
+        // Already-accounted money with an unresolved first deposit must remain visible
+        // on the current work list, even if its recorded receipt falls in another month.
+        // It never enters verified sales, carryover or their totals. Closed historical
+        // orders without remaining debt are not current operational exceptions.
+        if (!verifiedCurrent && paid > 0 && (!isClosed || remaining > 0.01) && (!date || date <= new Date())) groups.activePaidReview.push({...row, reason});
       } else if (evidence.state === 'notDeposit' && inPeriod(date)) groups.fullOnly.push({...row, reason: 'Оплата без выделенного аванса'});
       continue;
     }
@@ -572,7 +601,6 @@ function crmShellSalesLifecycle(user, orders, start, end) {
     if (external) row.reason = 'Внешнее КП TintWiz $'+external.price.toFixed(2)+'; остаток $'+crmShellCents(Math.max(0,external.price-paid)).toFixed(2)+'. Сумма и остаток CRM не сверены с договором; требуется проверка состава и цены.';
     // Prior sales remain visible as a separate current working backlog, never
     // counted again as sales of the selected period. Future sales are excluded.
-    const working = order.status === 'installation_in_progress' || order.status === 'installation_started' || !!order.installationStartedAt || Object.values(order.serviceProgress || {}).some(p => p && ['in_progress','done'].includes(p.status));
     if (!inPeriod(evidence.date)) {
       if (evidence.date < start) {
         if (isClosed && doneDate && remaining > 0.01) groups.carryoverCompletedUnpaid.push(row);
