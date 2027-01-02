@@ -50,15 +50,15 @@ const quickOrder = (installerIds: string[], complexity: string) => ({
 
 test('quick sq ft line on scaffold: 200 sq ft × $2.50 × the coefficient is paid once, not twice', () => {
   const { pay, lines } = load(quickOrder(['a'], 'scaffold'));
-  // The service share takes the complexity once: 200 × 2.5 × 1.2 = 600 (twice would be 720).
-  assert.equal(pay('a'), 600);
-  assert.deepEqual(lines('a').map((line: Row) => [line.qty, line.rate, line.coef, line.total]), [[200, 2.5, 1.2, 600]]);
+  // The service share takes the complexity once: 200 × 2.5 × 1.35 = 675.
+  assert.equal(pay('a'), 675);
+  assert.deepEqual(lines('a').map((line: Row) => [line.qty, line.rate, line.coef, line.total]), [[200, 2.5, 1.35, 675]]);
 });
 
 test('quick sq ft line split between two installers keeps the single coefficient', () => {
   const { pay } = load(quickOrder(['a', 'b'], 'scaffold'));
-  assert.equal(pay('a'), 300);
-  assert.equal(pay('b'), 300);
+  assert.equal(pay('a'), 337.5);
+  assert.equal(pay('b'), 337.5);
 });
 
 test('a standard quick project is unchanged', () => {

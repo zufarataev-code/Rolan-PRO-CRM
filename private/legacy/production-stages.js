@@ -2985,6 +2985,7 @@ function orderInstallerPayoutBreakdown(o) {
   }
   const installerIds = [...new Set((o?.installerIds || []).filter(Boolean))];
   if (!installerIds.length) {
+    if (typeof orderInstallerBrigadeBase === 'function') return { total: orderInstallerBrigadeBase(o) + adjustments, byInstaller: [], source: 'REFERENCE_DEFAULT' };
     const windows = measureAllWindows(o);
     const typed = typeof projectWindowsTypedPayGroups === 'function' ? projectWindowsTypedPayGroups(o) : [];
     const typedWindows = new Set(typed.flatMap(item => item.group.windows));
@@ -11792,6 +11793,12 @@ function orderQuickInstallerPayoutForUser(o, user) {
 }
 /** The crew's pay for the work, before the senior bonus and the road. */
 function orderInstallerBrigadeBase(o) {
+  if (typeof projectLines === 'function') {
+    const lines = projectLines(o).filter(line => !line.excluded && !installerLineContractorOnly(line));
+    if (lines.every(line => Number.isFinite(line.installerPay))) {
+      return lines.reduce((cents, line) => cents + Math.round(line.installerPay * 100), 0) / 100;
+    }
+  }
   const piece = typeof payrollPieceRateOn === 'function' && payrollPieceRateOn();
   const k = piece ? 1 : installerComplexityFactor(o);
   const film = measureAllWindows(o).length
@@ -11826,6 +11833,10 @@ function installerVisitExtras(o) {
   const travel = installerTravel(o);
   if (typeof historicalCrewPayComplete === 'function' && historicalCrewPayComplete(o)) return { topUp: 0, travel: { ...travel, perPerson: 0 } };
   if (!crew.length) return { topUp: 0, travel: { ...travel, perPerson: 0 } };
+  if (typeof projectLines === 'function' && typeof installerLineContractorOnly === 'function') {
+    const active = projectLines(o).filter(line => !line.excluded);
+    if (active.length && active.every(installerLineContractorOnly)) return { topUp: 0, travel: { ...travel, perPerson: 0 } };
+  }
   const floor = installerPayRules().minimumPerVisit * installTripCount(o);
   return { topUp: Math.max(0, floor - orderInstallerBrigadeBase(o)), travel };
 }
@@ -16620,25 +16631,19 @@ function installerLineContractorOnly(line) {
   return Number(line?.contractorPayout) > 0 || (hired.length > 0 && staff.length === 0);
 }
 function installerLineCoefficient(order, line) {
-  const french = (line?.windows || []).some(win => typeof installerFrenchFactor === 'function' && installerFrenchFactor(win) > 1);
-  const complex = Boolean(order?.complexity && order.complexity !== 'standard');
-  return french || complex ? 1.2 : 1;
+  const windows = line?.windows || [];
+  if (windows.length && typeof installerWindowPayFactor === 'function') return installerWindowPayFactor(order, windows[0]);
+  if (line?.unit !== 'sqft' || (line.kind && !['quick', 'windows'].includes(line.kind))) return 1;
+  return typeof installerComplexityFactor === 'function' ? installerComplexityFactor(order) : 1;
 }
 function installerLineRate(line) {
-  if ((line?.windows || []).length && typeof installerRateForWindow === 'function') {
-    const windowRate = Number(installerRateForWindow(null, line.windows[0])) || 0;
-    if (windowRate > 0) return windowRate;
-  }
-  if (typeof installerRateForQuickLine === 'function') {
-    const quickRate = Number(installerRateForQuickLine(null, line)) || 0;
-    if (quickRate > 0) return quickRate;
-  }
-  if (line?.offeringId && typeof serviceOfferingInstallerRate === 'function') {
-    const offeringRate = Number(serviceOfferingInstallerRate(line)) || 0;
-    if (offeringRate > 0) return offeringRate;
-  }
-  const sourceRate = Number(line?.sources?.[0]?.offeringInstallerRate);
-  return sourceRate > 0 ? sourceRate : 0;
+  // Use the source of this service, including a zero or a frozen directory rate.
+  const win = line.windows?.[0];
+  const item = line.sources?.[0] || line;
+  if (win && typeof installerRateForWindow === 'function') return installerRateForWindow(null, win);
+  if ((item.offeringId || item.offeringInstallerRate != null) && typeof serviceOfferingInstallerRate === 'function') return serviceOfferingInstallerRate(item);
+  if ((item.quickProjectLine || line.unit === 'sqft') && typeof installerRateForQuickLine === 'function') return installerRateForQuickLine(null, item);
+  return typeof installerAdditionalWorkRate === 'function' ? installerAdditionalWorkRate(null, item.type) : 0;
 }
 /** One installer share: qty × rate × k ÷ staff on that service. Contractor work pays the installer nothing. */
 function installerServiceShareLines(order, userId) {
@@ -16653,7 +16658,7 @@ function installerServiceShareLines(order, userId) {
   const confirmed = typeof historicalCrewPayComplete === 'function' && historicalCrewPayComplete(order);
   const remainders = new Map();
   return lines.flatMap(line => {
-    if (installerLineContractorOnly(line)) return [];
+    if (line.excluded || installerLineContractorOnly(line)) return [];
     if (!(line.windows || []).length && line.offeringId && windowOfferings.has(line.offeringId)) return [];
     const typed = typedOf(line);
     if (typed && typedPaid.has(typed)) return [];
@@ -16667,9 +16672,11 @@ function installerServiceShareLines(order, userId) {
     const manual = typed ? typed.amount : (typeof projectLineManualInstallerPay === 'function' ? projectLineManualInstallerPay((line.sources || [])[0] || line) : null);
     const coef = manual != null ? 1 : installerLineCoefficient(order, line);
     const rate = manual != null ? (qty > 0 ? Math.round((manual / qty) * 100) / 100 : manual) : installerLineRate(line);
-    const total = manual != null ? Math.round(manual * 100) / 100 : Math.round(qty * rate * coef * 100) / 100;
+    // projectLines already applies the actual panel areas, saved rates, day minima
+    // and each window's own coefficient. Never price a mixed group by its first pane.
+    const total = Math.round((manual ?? line.installerPay ?? (qty * rate * coef)) * 100) / 100;
     let amount = Math.round((total / crew) * 100) / 100;
-    if (confirmed && manual != null) {
+    if (crew > 1) {
       // Preserve every line's sum to the cent; rotate remainder among the same crew
       // so two odd-cent services split exactly rather than each rounding up.
       const sorted = [...crewIds].sort();

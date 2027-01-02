@@ -42,7 +42,7 @@ function load(order: Row, settings: Row = {}) {
     projectQuickLines: () => [],
     projectLines: (o: Row) => [
       { name: 'film', offeringId: o.windows[0]?.offeringId || '', windows: o.windows, installerIds: o.installerIds, qty: o.windows.reduce((sum: number, win: Row) => sum + (Number(win.sqft) || 0), 0), unit: 'sqft', unitShort: 'sq ft' },
-      ...o.extraServices.map((line: Row) => ({ ...line, name: line.offeringId, windows: [], installerIds: line.installerIds || o.installerIds, unit: 'sqft', unitShort: 'sq ft' })),
+      ...o.extraServices.map((line: Row) => ({ ...line, name: line.offeringId, kind: 'quantity', windows: [], installerIds: line.installerIds || o.installerIds, unit: 'sqft', unitShort: 'sq ft' })),
     ],
     installerRateForQuickLine: () => 0,
     orderRevenue: () => 0,
@@ -60,9 +60,9 @@ test('the owner\'s example: 300 sq ft solar on a ladder, 60 ft silicone, 1.5 h o
     extraServices: [{ id: 's', offeringId: 'silicone', qty: 60 }],
     travel: { miles: 42, minutes: 45 },
   });
-  // film 300 × 2.5 × 1.2 = 900; silicone 60 × 1.5 × 1.2 = 108; crew 1008 → 504 each, plus road
-  assert.equal(pay('jr'), 504 + 30);
-  assert.equal(pay('sr'), 504 + 30, 'senior percent is off, so the crew splits equally');
+  // film 300 × 2.5 × 1.35 = 1012.50; silicone 60 × 1.5 = 90; crew 1102.50 → 551.25 each, plus road
+  assert.equal(pay('jr'), 551.25 + 30);
+  assert.equal(pay('sr'), 551.25 + 30, 'senior percent is off, so the crew splits equally');
 });
 
 test('with the piece-rate flag on, a French window pays 1.2 and a plain window pays 1.0', () => {
@@ -75,7 +75,7 @@ test('with the piece-rate flag on, a French window pays 1.2 and a plain window p
     installerIds: ['jr'], installationAt: '2026-11-02T09:00', complexity: 'ladder',
     windows: [{ offeringId: 'solar', sqft: 100, winType: 'single_hung' }], extraServices: [], travel: { miles: 10, minutes: 10 },
   }, { automations: { payrollPieceRate: true } });
-  assert.equal(plain('jr'), 300, '100 × $2.5 × 1.2 because the order is marked ladder');
+  assert.equal(plain('jr'), 250, 'piece rate is explicitly enabled, plain window uses 1.0');
 });
 
 test('a small job pays the crew minimum, split equally', () => {

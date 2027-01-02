@@ -22537,9 +22537,9 @@ function installerServiceCodeByCategory(category) {
 }
 function installerServiceRateByCategory(category) {
   const serviceCode = installerServiceCodeByCategory(category);
-  const serviceRate = Number(db.settings.installerRates?.serviceTypes?.[serviceCode]);
-  if (serviceRate > 0) return serviceRate;
-  return Number(db.settings.installerRates?._defaults?.[category]) || Number(db.settings.installerRates?._defaults?.other) || 2.5;
+  const legacy = db.settings.installerRates;
+  const rate = legacy?.serviceTypes?.[serviceCode] ?? legacy?._defaults?.[category] ?? legacy?._defaults?.other;
+  return Math.max(0, Number(rate) || 0);
 }
 function syncLegacyInstallerServiceRate(serviceCode, rate) {
   // Since 2026-10-24 installer rates live only in the service directory; the old
@@ -22555,7 +22555,7 @@ function syncLegacyInstallerServiceRate(serviceCode, rate) {
   return Math.abs(previousRate - normalizedRate) > 0.001;
 }
 function filmRate(filmTypeName) {
-  if (!filmTypeName) return db.settings.installerRates?._defaults?.other ?? 2.5;
+  if (!filmTypeName) return installerServiceRateByCategory('other');
   const explicit = db.settings.installerRates?.types?.[filmTypeName];
   return explicit != null ? explicit : filmDefaultRate(filmTypeName);
 }
@@ -23031,8 +23031,8 @@ function installerRateForQuickLine(_user, line) {
   const catalog = getCatalogItem(line?.catalogId);
   const category = canonicalCatalogCategory(catalog?.category || primaryServiceInfo(line?.serviceType)?.catalogCategory || 'other');
   const serviceCode = canonicalServiceCodeForOrderService(line?.serviceType);
-  const serviceRate = Number(db.settings.installerRates?.serviceTypes?.[serviceCode]);
-  return serviceRate > 0 ? serviceRate : installerServiceRateByCategory(category);
+  const serviceRate = db.settings.installerRates?.serviceTypes?.[serviceCode];
+  return serviceRate == null ? installerServiceRateByCategory(category) : Math.max(0, Number(serviceRate) || 0);
 }
 function orderQuickInstallerPayoutForUser(o, user) {
   return projectActiveQuickLines(o)
@@ -28474,7 +28474,10 @@ function pulseBusinessSnapshot(user, period, now = new Date(), offset = 0) {
     const date = new Date(value);
     return date >= start && date < end;
   };
-  const paid = orders.filter(order => within(order.paidAt));
+  // One row per paid order. Chart and KPI use the same population, timestamp and cents.
+  const paid = orders.filter(order => within(order.paidAt)).map(order => ({
+    at: new Date(order.paidAt), cents: Math.round(orderRevenue(order) * 100)
+  }));
   const created = orders.filter(order => within(order.createdAt));
   // A column is a day, seven days of a month, a month of a year, or a year when «Всё» is longer than a year.
   const months = (end.getFullYear() - start.getFullYear()) * 12 + end.getMonth() - start.getMonth();
@@ -28488,12 +28491,12 @@ function pulseBusinessSnapshot(user, period, now = new Date(), offset = 0) {
     const to = new Date(Math.min(next(from), end));
     const since = from;
     bars.push({ label: step === 'year' ? String(from.getFullYear()) : from.toLocaleDateString(locale, step === 'month' ? { month: 'short' } : { day: 'numeric', month: 'short' }),
-      value: paid.filter(order => new Date(order.paidAt) >= since && new Date(order.paidAt) < to)
-        .reduce((sum, order) => sum + orderRevenue(order), 0) });
+      value: paid.filter(row => row.at >= since && row.at < to)
+        .reduce((sum, row) => sum + row.cents, 0) / 100 });
     from = to;
   }
   return { start, end, bars, paid: paid.length, created: created.length,
-    revenue: paid.reduce((sum, order) => sum + orderRevenue(order), 0),
+    revenue: paid.reduce((sum, row) => sum + row.cents, 0) / 100,
     active: orders.filter(order => !['completed', 'review_received'].includes(order.status)).length,
     clients: visibleClientsForUser(user).length };
 }
