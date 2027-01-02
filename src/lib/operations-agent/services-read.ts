@@ -188,6 +188,7 @@ export async function bankSummary(args: Record<string, unknown>) {
     period: overview.period,
     has_more: overview.hasMore,
     items: overview.transactions.map((tx) => ({
+      transaction_id: tx.transactionId,
       date: tx.date,
       account_id: tx.accountId,
       name: tx.name,
