@@ -28,7 +28,7 @@ test("reference document grid exposes only real commands and marks unavailable d
   assert.equal(draft.count,6);
   assert.match(draft.html,/openProjectInvoice\('o'\)/);
   assert.match(draft.html,/openWorkOrder\('o'\)/);
-  assert.match(draft.html,/printTechnicalSheet\('o'\)/);
+  assert.match(draft.html,/openTechnicalSheet\('o'\)/);
   assert.match(draft.html,/openProjectSizes\('o'\)/);
   assert.match(draft.html,/3 окон/);
   assert.match(draft.html,/Клиенту[\s\S]*Команде[\s\S]*После монтажа/);

@@ -36,3 +36,12 @@ test("uploads, staff view and WhatsApp use the server disk when Spaces has no ke
   assert.match(route, /verifyLocalSignedUrl\(request\.nextUrl\.searchParams, "GET"\)/);
   assert.match(route, /isAllowedMediaType\(contentType\)/);
 });
+
+test("the disk redirect stays on the staff browser origin behind the release proxy", () => {
+  const route = readFileSync("app/api/v1/files/view/route.ts", "utf8");
+  assert.doesNotMatch(route, /request.nextUrl.origin/);
+  assert.match(route, /headers: \{ location, "cache-control": "private, no-store"/);
+  const location = localSignedUrl({ method: "GET", key, expiresSeconds: 3600 });
+  assert.equal(new URL(location, "https://crm.example/api/v1/files/view").origin, "https://crm.example");
+  assert.equal(verifyLocalSignedUrl(params(location), "GET"), key);
+});

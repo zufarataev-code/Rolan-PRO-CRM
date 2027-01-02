@@ -10,6 +10,7 @@ test("file tab is available in working and historical cards and displays the sam
   assert.match(stages,/\['documents','files','notes','calls','history'\]/);
   assert.match(html,/\$\{projectReferenceFilesHtml\(o,u\)\}/);
   const c=vm.createContext({academyEsc:(v:any)=>String(v??"").replace(/[&<>"]/g,"_"),jsQuote:(v:any)=>String(v),Object});
+  vm.runInContext(fn(html,"function projectPhotoSource(","function workOrderPhotosHtml("),c);
   vm.runInContext(fn(stages,"function projectReferenceFilesHtml(","function projectReferenceDocs("),c);
   const project={id:"a",measurements:{rooms:[{id:"bd",name:"Bedroom"}]},photos:[
     {id:"p1",name:"original.jpg",category:"measurement",roomId:"bd",kind:"image",dataUrl:"/api/v1/files/view?key=x"},

@@ -280,7 +280,7 @@ export type BankOverviewOptions = {
 };
 
 /** The connected banks with each real account in them once: a bank connected twice does not double the money. */
-async function countedConnections(environment: string) {
+export async function countedConnections(environment: string) {
   const all = await prisma.bankConnection.findMany({
     where: { environment },
     include: { accounts: { orderBy: { name: "asc" } } },

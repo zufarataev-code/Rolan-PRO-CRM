@@ -884,6 +884,13 @@ test("crew documents never print the project log and count repeated windows once
       const order = db.orders[0];
       order.notes = 'Private lead log $1,432.67 advance $716.34';
       order.siteInfo = {parkingInstructions:'Parking B'};
+      order.photos = [
+        ...Array.from({length:13},(_,i)=>({category:'measurement',url:'/api/v1/files/view?key=crm%2F'+i+'.jpg', dataUrl:'/api/v1/legacy-crm/thumb/'+'a'.repeat(43)})),
+        {category:'after',url:'/api/v1/files/view?key=crm%2Fafter.jpg'},
+        {category:'measurement',kind:'document',url:'/api/v1/files/view?key=crm%2Fcontract.pdf'},
+        {category:'measurement',kind:'video',url:'/api/v1/files/view?key=crm%2Fclip.mp4'},
+        {category:'measurement',url:'javascript:alert(123)'}
+      ];
       order.measurements = {rooms:[{id:'r',name:'Facade',windows:[1,1,1,2].map((qty,i) =>
         ({id:'w'+i,name:'Window '+i,qty,width:838.2,height:1117.6,winType:'panoramic',measureScope:'solar_film'}))}]};
       const note = projectLineNote({kind:'windows',windows:order.measurements.rooms[0].windows,direction:'solar_film'});
@@ -897,6 +904,10 @@ test("crew documents never print the project log and count repeated windows once
   }
   for (const doc of docs.slice(0,2)) {
     assert.match(doc,/Parking B/);
+    assert.match(doc,/Фото с замера · 13/);
+    assert.equal(doc.match(/data-backup=/g)?.length,13);
+    assert.match(doc,/thumb\/a{43}/);
+    assert.doesNotMatch(doc,/after\.jpg|contract\.pdf|clip\.mp4|javascript:alert\(123\)/);
     assert.match(doc,/Итого: 5 окон/);
   }
 });

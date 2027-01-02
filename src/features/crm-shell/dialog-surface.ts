@@ -26,7 +26,11 @@ html[data-rp-crm-theme="emerald"] {
   --rp-error: #ffb4c0;
   --rp-scheme: dark;
 }
-html[data-rp-crm-theme] body #app .order-workspace-modal-body.rp-dirwin-body :is(.rp-dirwin-sub,.rp-dirwin-hint,.rp-dirwin-empty,.rp-dirwin-toggle,.rp-dirwin-move > summary) {
+html[data-rp-crm-theme] body #app .order-workspace-modal-body.rp-dirwin-body .rp-dirwin-sub,
+html[data-rp-crm-theme] body #app .order-workspace-modal-body.rp-dirwin-body .rp-dirwin-hint,
+html[data-rp-crm-theme] body #app .order-workspace-modal-body.rp-dirwin-body .rp-dirwin-empty,
+html[data-rp-crm-theme] body #app .order-workspace-modal-body.rp-dirwin-body .rp-dirwin-toggle,
+html[data-rp-crm-theme] body #app .order-workspace-modal-body.rp-dirwin-body .rp-dirwin-move > summary {
   color:var(--rp-hint) !important;
 }
 `;

@@ -638,7 +638,7 @@ test("the field workspace never includes the sales history copied into client an
     const order = { ...workspace.orders[0], status, notes: privateNote, manualProjectTotal: 1432.67,
       projectEstimateFingerprint: privateNote, clientFlow: [{ text: privateNote }],
       siteInfo: { notes: "Park at gate B" }, technicalNotes: "Safety glass",
-      timeline: [...workspace.orders[0].timeline, { key: "notes", note: privateNote }] };
+      timeline: [...(workspace.orders[0].timeline || []), { key: "notes", note: privateNote }] };
     const payload = { ...workspace, orders: [order], clients: [{...workspace.clients[0], notes:privateNote}] };
     const field = createFieldWorkspace(payload, [role], [id]);
     assert.doesNotMatch(JSON.stringify(field), /Call log|1432\.67|716\.34/);

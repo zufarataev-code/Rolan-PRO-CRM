@@ -5785,10 +5785,10 @@ function projectReferenceFilesHtml(o, u) {
     const entries = files.filter(p => (labels[p.category] ? p.category : 'measurement') === category);
     return `<div class="project-ref-extra"><b>${label} · ${entries.length}</b>${entries.length ? `<div class="grid grid-cols-2 gap-2 mt-2">${entries.map(p=>{
       const room = rooms.find(r => r.id === p.roomId);
-      const preview = String(p.dataUrl || p.url || '');
+      const preview = projectPhotoSource(p.dataUrl) || projectPhotoSource(p.url);
       const isPdf = p.kind === 'document' || p.mime === 'application/pdf';
-      const isImage = !isPdf && p.kind !== 'video' && (/^data:image\/(?:jpeg|png|webp|gif);base64,/i.test(preview) || /^\/api\/v1\/files\/view\?key=/.test(preview));
-      return `<button type="button" class="btn-ghost text-left" data-project-file-id="${academyEsc(p.id)}" onclick="openPhotoLightbox('${oid}','${jsQuote(p.id)}')">${isImage ? `<img src="${academyEsc(preview)}" class="w-full h-24 object-cover rounded" alt="">` : `<span class="block">${isPdf?'PDF':p.kind==='video'?'▶ Видео':'Файл'}</span>`}<span class="block break-all">${academyEsc(p.name || 'Файл')}</span><small>${academyEsc(room?.name || 'Весь объект')}</small></button>`;
+      const isImage = !isPdf && p.kind !== 'video' && Boolean(preview);
+      return `<button type="button" class="btn-ghost text-left" data-project-file-id="${academyEsc(p.id)}" onclick="openPhotoLightbox('${oid}','${jsQuote(p.id)}')">${isImage ? `<span class="project-file-image">${projectPhotoImage(p,'Фото замера')}</span>` : `<span class="block">${isPdf?'PDF':p.kind==='video'?'▶ Видео':'Файл'}</span>`}<span class="block break-all">${academyEsc(p.name || 'Файл')}</span><small>${academyEsc(room?.name || 'Весь объект')}</small></button>`;
     }).join('')}</div>` : `<p class="text-xs">Файлов пока нет.</p>`}</div>`;
   }).join('');
   const progress = u?.role === 'owner' && typeof projectCabinetHtml === 'function'
@@ -6226,12 +6226,20 @@ function projectTagsEditable() {
   if (typeof currentUser !== 'function') return true;
   return ['owner', 'manager'].includes(currentUser()?.role);
 }
+function projectSiteTags() {
+  return [
+    { id: 'await_glass', label: 'Ждём стекло для замера', color: '#b45309' },
+    { id: 'await_site', label: 'Ждём доступ на объект', color: '#0369a1' },
+    { id: 'await_install_date', label: 'Согласовать дату монтажа', color: '#0f766e' },
+  ];
+}
 function projectTagDictionary() {
   const own = Array.isArray(db?.settings?.projectTags) ? db.settings.projectTags : null;
   const list = (own && own.length ? own : projectTagDefaults()).filter(tag => tag && tag.id && tag.label);
   // A team that keeps its own list still sees «Повторный», since the CRM sets it itself.
   const withRepeat = list.some(tag => tag.id === 'repeat') ? list : [...list, projectRepeatTag()];
-  return [...withRepeat, ...projectSystemTags().filter(tag => !withRepeat.some(item => item.id === tag.id))];
+  return [...withRepeat, ...[...projectSystemTags(), ...projectSiteTags()].filter(tag =>
+    !withRepeat.some(item => item.id === tag.id || item.label === tag.label))];
 }
 function projectTagInfo(id) {
   return projectTagDictionary().find(tag => tag.id === id) || { id, label: id, color: '#64748b' };
@@ -9843,6 +9851,44 @@ function historyRemoveManualPaymentDuplicate(oid, paymentId) {
   // Reuse the existing owner payment-removal operation with its explicit confirmation.
   deleteOrderPayment(oid, paymentId, { historicalDuplicate: true });
 }
+// Correct an entry in the CRM ledger. Bank and card receipts are reconciled at source.
+function historyEditableReceipt(o, p) {
+  if (!p?.id || !o || currentUser()?.role !== 'owner' || !historyCardEditable(o) || historyIsDraft(o)) return false;
+  if (p.bankTransactionId || p.kpDepositId || p.stripeSessionId || p.stripePaymentIntentId || p.providerChargeId || p.providerPaymentIntentId || p.externalId || p.source || p.refundId) return false;
+  const manualCard = p.method === 'card' && p.recordedBy && p.recordedAt && !p.confirmed && !p.confirmedAt &&
+    !Object.keys(p).some(key => /stripe|checkout|charge|provider|invoice|external|deposit|receipt|intent|gateway|transaction/i.test(key) && p[key]);
+  return (manualCard || ['', 'cash', 'check', 'zelle', 'other', 'transfer'].includes(String(p.method || '').toLowerCase())) &&
+    (Number(p.amount) > 0 || (Number(p.amount) === 0 && p.correctedAt));
+}
+function historyCorrectReceipt(oid, id, expected, raw, reason) {
+  const o = getOrder(oid);
+  const matches = (o?.payments || []).filter(p => p.id === id);
+  const p = matches[0];
+  if (matches.length !== 1 || !historyEditableReceipt(o,p) || Number(p.amount) !== expected) return alert('Запись изменилась или привязана к банку. Проверьте источник платежа.');
+  const value = String(raw).trim().replace(',', '.');
+  const cents = Math.round(Number(value) * 100);
+  const why = String(reason || '').trim().slice(0,240);
+  if (!why || !/^\d+(?:\.\d{1,2})?$/.test(value) || !Number.isSafeInteger(cents) || cents < 0) return alert('Укажите сумму и причину исправления.');
+  const next = cents / 100;
+  const total = Math.round((orderPaidTotal(o) - Number(p.amount) + next) * 100) / 100;
+  if (Math.round(expected * 100) === cents) return;
+  if (total > orderRevenue(o) + .005 && next > expected) return alert('Поступления превысят сумму проекта.');
+  if (!confirm(`${o.number} · исправить ${fmtMoneyCents(expected)} на ${fmtMoneyCents(next)}?\nИтого получено ${fmtMoneyCents(total)}. Остаток ${fmtMoneyCents(Math.max(0,orderRevenue(o)-total))}. Движения денег не будет.`)) return;
+  const at = new Date().toISOString(), by = state.currentUserId;
+  (o.paymentCorrections ||= []).push({ at, by, paymentId:id, previous:expected, amount:next, reason:why, previousPaid:o.paid, date:p.date, method:p.method });
+  p.amount = next;
+  p.correctedAt = at;
+  p.correctedBy = by;
+  o.paid = total;
+  if (total < orderRevenue(o) - .005) {
+    o.paymentCorrections[o.paymentCorrections.length-1].previousPaidAt = o.paidAt;
+    delete o.paidAt;
+  }
+  if (orderPaidBeforeCrm(o) && total < orderRevenue(o) - .005) o.oldOrderStillOwed = { at, by };
+  (o.timeline ||= []).push({at,by,key:'payment_record_corrected',note:'Владелец уточнил сумму поступления'});
+  save();
+  historyRefresh(oid);
+}
 function historySetField(oid, field, value) {
   const o = getOrder(oid);
   if (!historyCardEditable(o)) return;
@@ -10891,11 +10937,13 @@ function renderHistoryEntryCard(o) {
     ${liveEdit ? '</details><details class="hist-edit-extra" data-edit-section="payment"><summary>Оплата и расходы</summary>' : ''}
     <section class="hist-sec">
       <h4><span class="hist-num">4</span>Оплата</h4>
+      ${!draft && typeof projectOldDebtToggle === 'function' ? projectOldDebtToggle(o) : ''}
       <div class="hist-g2">
         <label class="hist-f">Оплачено клиентом, $<input ${recordedPayments.length ? 'disabled' : dis} type="number" min="0" step="0.01" value="${paidShown}" onchange="historySetField('${o.id}','paid',this.value)"></label>
         <label class="hist-f">Дата оплаты<input ${recordedPayments.length ? 'disabled' : dis} type="date" ${historyDateAttrs(o.id)} value="${draft ? historyDraftPaidDate(o) : historyDateValue(o.paidAt)}" onchange="if(historyDateOk(this))historySetField('${o.id}','paidAt',this.value)"></label>
       </div>
-      ${recordedPayments.length ? `<div class="hist-note" data-hist-payments-ledger><b>Записанные поступления</b>${recordedPayments.map(p => `<div class="hist-auto"><span>${academyEsc(historyDateValue(p.date) || 'Без даты')} · ${academyEsc(p.method || 'Старый учёт')}</span><b>${fmtMoneyCents(Number(p.amount)||0)}</b>${historyManualPaymentDuplicate(o,p) ? `<button type="button" class="hist-link hist-danger" data-hist-payment-duplicate onclick="historyRemoveManualPaymentDuplicate('${o.id}','${jsQuote(p.id)}')">Убрать ручной дубль</button>` : ''}</div>`).join('')}<small>Итог из поступлений. Не добавляйте повторный платёж вместо исправления старой записи.</small>${Math.abs(paidShown - (Number(o.paid)||0)) >= 0.01 ? '<div class="hist-warn">Сумма в списке отличается от старой отметки оплаты — требуется сверка.</div>' : ''}</div>` : ''}
+      ${recordedPayments.length ? `<div class="hist-note" data-hist-payments-ledger><b>Записанные поступления</b>${recordedPayments.map(p => `<div class="hist-auto"><span>${academyEsc(historyDateValue(p.date) || 'Без даты')} · ${academyEsc(p.method || 'Старый учёт')}</span><b>${fmtMoneyCents(Number(p.amount)||0)}</b>${typeof historyEditableReceipt === 'function' && historyEditableReceipt(o,p) ? `<details><summary>Исправить сумму</summary><form onsubmit="event.preventDefault();historyCorrectReceipt('${jsQuote(o.id)}','${jsQuote(p.id)}',${Number(p.amount)},this.elements.amount.value,this.elements.reason.value)"><input class="input" name="amount" type="number" min="0" step=".01" value="${Number(p.amount).toFixed(2)}" required aria-label="Фактически получено, $"><input name="reason" class="input" required maxlength="240" placeholder="Причина исправления"><button type="submit" class="btn-ghost">Сохранить исправление</button></form></details>` : ''}${historyManualPaymentDuplicate(o,p) ? `<button type="button" class="hist-link hist-danger" data-hist-payment-duplicate onclick="historyRemoveManualPaymentDuplicate('${o.id}','${jsQuote(p.id)}')">Убрать ручной дубль</button>` : ''}</div>`).join('')}<small>Итог из поступлений. Не добавляйте повторный платёж вместо исправления старой записи.</small>${Math.abs(paidShown - (Number(o.paid)||0)) >= 0.01 ? '<div class="hist-warn">Сумма в списке отличается от старой отметки оплаты — требуется сверка.</div>' : ''}</div>` : ''}
+      ${owner && o.paymentCorrections?.length ? `<details><summary>История исправлений</summary>${o.paymentCorrections.map(entry => `<p>${academyEsc(historyDateValue(entry.at))} · ${fmtMoneyCents(entry.previous)} → ${fmtMoneyCents(entry.amount)} · ${academyEsc(entry.reason)}</p>`).join('')}</details>` : ''}
       ${o.quickEntry && !closed ? historyPaymentHtml(o, editable) : ''}
       ${o.quickEntry && !closed && editable && owner ? `<div class="hist-g2">
         <label class="hist-f">Куда пришли деньги${typeof financePaymentAccountSelect === 'function' ? financePaymentAccountSelect('hist-close-account-' + o.id) : ''}</label><span></span>
@@ -16531,7 +16579,7 @@ function payrollPeriodBounds(mode = 'week', shift = 0, customStart = '', customE
   return { start: payrollLaWall(monday, 0, 0, 0, 0), end: payrollLaWall(sunday, 23, 59, 59, 999), startYmd: monday, endYmd: sunday, week: true };
 }
 function payrollActiveWeekMark(userId, weekStart) {
-  return (db.payrollWeekMarks || []).find(mark => mark.userId === userId && mark.weekStart === weekStart && !mark.undoneAt) || null;
+  return (db.payrollWeekMarks || []).slice().reverse().find(mark => mark.userId === userId && mark.weekStart === weekStart && !mark.undoneAt) || null;
 }
 /** Active week marks of one person whose week starts between two days (YYYY-MM-DD, both included). */
 function payrollWeekMarksBetween(userId, fromYmd, toYmd) {
@@ -16544,7 +16592,7 @@ function payrollWeekMarksBetween(userId, fromYmd, toYmd) {
 function payrollWeekPaid(userId, start, end, weekStart) {
   const recorded = typeof payrollPaidForPeriod === 'function' ? Number(payrollPaidForPeriod(userId, start, end)) || 0 : 0;
   const marks = weekStart
-    ? [payrollActiveWeekMark(userId, weekStart)].filter(Boolean)
+    ? (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && mark.weekStart === weekStart && !mark.undoneAt)
     : payrollWeekMarksBetween(userId, payrollLaYmd(start), payrollLaYmd(end));
   return Number((recorded + marks.reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0)).toFixed(2));
 }
@@ -16672,11 +16720,68 @@ function payrollPeriodDue(userId, start, end, total) {
   const carry = payrollCarryBefore(userId, start);
   return { accrued, paid, carry, total: Math.max(0, Number((accrued + carry - paid).toFixed(2))) };
 }
-function payrollMarkWeekPaid(userId, weekStart) {
+function payrollZelleUsed(tx) {
+  return [...(db.payrollPayments || []), ...(db.payrollWeekMarks || [])].some(m => !m.undoneAt && m.bankTransactionId === tx.id);
+}
+function payrollZelleDuplicate(tx, userId) {
+  return [...(db.payrollPayments || []), ...(db.payrollWeekMarks || [])].some(m =>
+    !m.undoneAt && m.userId === userId && !m.bankTransactionId &&
+    Math.round(Number(m.amount)*100) === Math.round(tx.amount*100) &&
+    Math.abs(Date.parse(m.paidOn || m.paidAt || m.date || m.markedAt) - Date.parse(tx.day)) <= 4*86400000);
+}
+function payrollZelleCandidate(tx) {
+  // Only learn from explicit past links. A merchant name alone cannot settle a week.
+  const recipient = name => String(name || '').trim().toUpperCase().replace(/\s+/g,' ').replace(/\s+(ZELLE|JPM[A-Z0-9]{6,})$/,'');
+  const ids = new Set((db.payrollWeekMarks || []).filter(mark => {
+    const old = (state._zelleFeed || []).find(t => t.id === mark.bankTransactionId);
+    return !mark.undoneAt && old && recipient(old.name) === recipient(tx.name);
+  }).map(m => m.userId));
+  return ids.size === 1 ? [...ids][0] : '';
+}
+function payrollZelleRows(week) {
+  const people = db.users.filter(u => u.active !== false && u.role !== 'owner');
+  const items = (state._zelleFeed || []).filter(tx => !payrollZelleUsed(tx));
+  return items.map(tx => {
+    const known = payrollZelleCandidate(tx);
+    const opts = people.map(u => `<option value="${academyEsc(u.id)}" ${known===u.id?'selected':''}>${academyEsc(u.name)}</option>`).join('');
+    const index = state._zelleFeed.indexOf(tx);
+    return `<div class="flex items-center flex-wrap gap-2 py-1 text-sm"><span>${academyEsc(tx.day)} · ${academyEsc(tx.name)}</span>
+      <b>${fmtMoneyCents(tx.amount)}</b> ${tx.pending ? '<span>В обработке · не учтено</span>' : `<select aria-label="Получатель Zelle"><option value="">Выберите сотрудника</option>${opts}</select>
+      <button type="button" class="btn-ghost" onclick="payrollConfirmZelle('${week}',this.previousElementSibling.value,${index},'${jsQuote(tx.id)}')">Учесть за неделю</button>`}</div>`;
+  }).join('') || 'Новых переводов за 90 дней нет.';
+}
+async function payrollFetchZelle(week, box) {
+  if (currentUser()?.role !== 'owner' || !box?.isConnected) return;
+  box.textContent = 'Сверяю переводы…';
+  try {
+    const result = await fetch('/api/v1/finance/bank/payroll',{credentials:'same-origin',cache:'no-store'});
+    if (!result.ok) throw new Error();
+    const {data} = await result.json();
+    if (!box.isConnected || currentUser()?.role !== 'owner') return;
+    state._zelleFeed = data;
+    box.innerHTML = payrollZelleRows(week);
+  } catch { box.textContent = 'Не удалось сверить переводы. Проверьте подключение банка.'; }
+}
+async function payrollConfirmZelle(week, userId, index, transactionId) {
+  if (currentUser()?.role !== 'owner' || !userId) return alert('Выберите сотрудника.');
+  const tx = state._zelleFeed?.[index];
+  if (!tx || tx.id !== transactionId || tx.pending || payrollZelleUsed(tx)) return alert('Обновите список переводов.');
+  try {
+    const response = await fetch('/api/v1/finance/bank/payroll',{credentials:'same-origin',cache:'no-store'});
+    if (!response.ok) throw new Error();
+    const {data} = await response.json();
+    if (!data.some(item => item.id === tx.id && !item.pending && item.amount === tx.amount && item.day === tx.day && item.name === tx.name)) throw new Error();
+  } catch { return alert('Банк не подтвердил операцию. Обновите список.'); }
+  if (payrollZelleDuplicate(tx,userId)) return alert('Есть ручная выплата на эту сумму рядом с датой перевода. Сверьте её перед повторным учётом.');
+  payrollMarkWeekPaid(userId,week,tx.amount,tx.day,tx);
+}
+function payrollMarkWeekPaid(userId, weekStart, part = null, paidOn = '', tx = null) {
+  if (tx && (tx.pending || !tx.id || tx.amount !== part || tx.day !== paidOn || payrollZelleUsed(tx))) return alert('Перевод недоступен или уже учтён.');
   if (currentUser()?.role !== 'owner') return alert('Отметить неделю может только владелец.');
   const bounds = payrollPeriodBounds('week', 0, '', '', payrollLaWall(weekStart, 12, 0, 0, 0));
   if (bounds.startYmd !== weekStart) return alert('Отметка ставится только на неделю с понедельника.');
-  if (payrollActiveWeekMark(userId, weekStart)) return alert('Эта неделя уже отмечена.');
+  const previous = payrollActiveWeekMark(userId, weekStart);
+  if (previous && !previous.partial) return alert('Эта неделя уже отмечена.');
   // A week before an already marked week: that later mark paid everything owed up to it, so marking
   // this one would pay the same work twice.
   const later = payrollLaterWeekMark(userId, weekStart);
@@ -16684,16 +16789,34 @@ function payrollMarkWeekPaid(userId, weekStart) {
   const accrued = Number(calcUserPayoutForPeriod(userId, bounds.start, bounds.end).total) || 0;
   const paid = payrollWeekPaid(userId, bounds.start, bounds.end, weekStart);
   const carry = payrollCarryBefore(userId, bounds.start);
-  const amount = Number(Math.max(0, accrued + carry - paid).toFixed(2));
-  if (!(amount > 0)) return alert('За эту неделю нечего отмечать.');
-  if (!confirm(`Отметить выплаченным ${fmtMoney(amount)} за неделю ${weekStart}? Деньги никуда не переводятся.`)) return;
+  const due = Math.max(0, Math.round((accrued + carry - paid) * 100));
+  if (!due) return alert('За эту неделю нечего отмечать.');
+  const raw = part == null ? '' : String(part).trim().replace(',', '.');
+  const cents = part == null ? due : /^\d+(?:\.\d{1,2})?$/.test(raw) ? Math.round(Number(raw) * 100) : 0;
+  if (!Number.isSafeInteger(cents) || cents <= 0 || cents > due) return alert('Укажите фактическую выплату в пределах остатка с точностью до цента.');
+  if (part != null && (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || !Number.isFinite(Date.parse(paidOn)) || new Date(paidOn).toISOString().slice(0,10) !== paidOn || paidOn > payrollLaYmd())) return alert('Проверьте дату фактической выплаты.');
+  const amount = cents / 100;
+  const partial = cents < due;
+  if (!confirm(`${getUser(userId)?.name || 'Сотрудник'} · неделя ${weekStart}\nУчесть выплату $${amount.toFixed(2)} с учётом переноса? Остаток $${((due - cents) / 100).toFixed(2)}. Деньги никуда не переводятся.`)) return;
   db.payrollWeekMarks = db.payrollWeekMarks || [];
   db.payrollAudit = db.payrollAudit || [];
   const at = new Date().toISOString();
-  const projects = typeof managerWeekMarkProjects === 'function' ? managerWeekMarkProjects(userId, bounds.end) : [];
-  db.payrollWeekMarks.push({ id: 'wk_' + uid(), userId, weekStart, amount, markedAt: at, markedBy: state.currentUserId, ...(projects.length ? { projects } : {}) });
-  db.payrollAudit.push({ at, by: state.currentUserId, action: 'week_paid', userId, weekStart, amount });
+  const projects = !partial && typeof managerWeekMarkProjects === 'function' ? managerWeekMarkProjects(userId, bounds.end) : [];
+  const markId = 'wk_' + uid();
+  db.payrollWeekMarks.push({ id: markId, userId, weekStart, amount, partial, ...(tx ? { bankTransactionId:tx.id } : {}), paidOn: paidOn || payrollLaYmd(), markedAt: at, markedBy: state.currentUserId, ...(projects.length ? { projects } : {}) });
+  db.payrollAudit.push({ at, by: state.currentUserId, action: partial ? 'week_partial' : 'week_paid', ...(tx ? {bankTransactionId:tx.id} : {}), markId, userId, weekStart, amount, paidOn: paidOn || payrollLaYmd() });
   save(); render();
+}
+function payrollWeekEntryHtml(user, bounds, due) {
+  const id = user.id, week = bounds.startYmd;
+  const marks = payrollWeekMarksBetween(id,week,week);
+  const entries = marks.map(m => `<div class="text-sm">${academyEsc(m.paidOn || payrollLaYmd(new Date(m.markedAt)))} · ${m.bankTransactionId ? 'Zelle' : 'Отметка'} · ${fmtMoneyCents(m.amount)}</div>`).join('');
+  if (!due || payrollLaterWeekMark(id, week) || marks.some(m => !m.partial)) return entries;
+  return entries + `<form class="flex gap-2 items-center flex-wrap mt-2" data-payroll-partial onsubmit="event.preventDefault(); payrollMarkWeekPaid('${jsQuote(id)}','${week}',this.elements.amount.value,this.elements.paidOn.value)">
+    <label>Сумма, $ <input name="amount" type="number" inputmode="decimal" min="0.01" max="${due.toFixed(2)}" step="0.01" required placeholder="${due.toFixed(2)}" class="input" style="width:115px"></label>
+    <label>Дата выплаты <input name="paidOn" type="date" required value="${payrollLaYmd()}" max="${payrollLaYmd()}" class="input" style="width:154px"></label>
+    <button class="btn-primary" type="submit">Учесть выплату</button>
+    <small>Можно указать часть суммы. Только учёт уже выданных денег.</small></form>`;
 }
 function payrollLineKind(line) {
   const name = String(line?.name || '');
@@ -16800,9 +16923,13 @@ function installerPayStatus(order, userId) {
   const amount = work + installerAdjustmentTotal(order, userId);
   // Owner, 2026-12-24: an unclosed project shows no sum to the installer, the same as in his week.
   if (!order?.actSignedAt) return { amount, pending: true, label: 'ожидает закрытия' };
-  const paid = typeof payrollWeekPaid === 'function' && order.installationDoneAt
-    ? payrollWeekPaid(userId, new Date(order.installationDoneAt), new Date(order.installationDoneAt), '') > 0
-    : Boolean(order.installerPaidAt || order.paidAt);
+  const day = order.installationDoneAt || order.actSignedAt;
+  const week = typeof payrollPeriodBounds === 'function' && day && Number.isFinite(Date.parse(day))
+    ? payrollPeriodBounds('week',0,'','',new Date(day)).startYmd : '';
+  const settled = week && typeof payrollActiveWeekMark === 'function' && payrollActiveWeekMark(userId,week);
+  const paid = Boolean(order.installerPaidAt || (settled && !settled.partial) ||
+    (amount > 0 && (order.payouts || []).filter(row => row.userId === userId && row.paidAt)
+      .reduce((sum,row) => sum + Number(row.amount || 0),0) >= amount - .005));
   return { amount, label: `${fmtMoney(amount)} — ${paid ? 'выплачено' : 'начислено'}` };
 }
 function payrollStatementServices(user, order) {
@@ -16977,11 +17104,12 @@ function payrollUndoWeekPaid(userId, weekStart) {
   if (currentUser()?.role !== 'owner') return alert('Снять отметку может только владелец.');
   const mark = payrollActiveWeekMark(userId, weekStart);
   if (!mark) return;
-  if (!confirm('Снять отметку выплаты за эту неделю?')) return;
+  if (mark.bankTransactionId) return alert('Банковскую выплату нужно сверить с операцией Zelle.');
+  if (!confirm(`Отменить последнюю отметку $${Number(mark.amount).toFixed(2)} за неделю ${weekStart}? Другие выплаты сохранятся.`)) return;
   mark.undoneAt = new Date().toISOString();
   mark.undoneBy = state.currentUserId;
   db.payrollAudit = db.payrollAudit || [];
-  db.payrollAudit.push({ at: mark.undoneAt, by: state.currentUserId, action: 'week_paid_undo', userId, weekStart, amount: mark.amount });
+  db.payrollAudit.push({ at: mark.undoneAt, by: state.currentUserId, action: 'week_paid_undo', markId: mark.id, userId, weekStart, amount: mark.amount });
   save(); render();
 }
 

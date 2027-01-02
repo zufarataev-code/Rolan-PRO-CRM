@@ -69,7 +69,7 @@ function jsonOrUndefined(value: Prisma.InputJsonValue | null | undefined) {
   return value ?? Prisma.DbNull;
 }
 
-function buildProposalWhere(session: SessionLike, proposalId?: string) {
+export function buildProposalWhere(session: SessionLike, proposalId?: string) {
   if (isOwner(session)) {
     return proposalId ? { proposal_id: proposalId } : {};
   }
@@ -1511,6 +1511,9 @@ export async function sendProposal(
   const proposal = await prisma.proposal.findFirst({
     where: buildProposalWhere(session, proposalId),
     include: {
+      proposal_items: { orderBy: { sort_order: "asc" } },
+      deposit: { select: { amount: true } },
+      sent_pdf: { select: { proposal_id: true } },
       deal: {
         select: {
           deal_id: true,
@@ -1573,6 +1576,9 @@ export async function sendProposal(
     return "margin_blocked" as const;
   }
 
+  const sentAt = proposal.sent_at ?? new Date();
+  const snapshot = { ...proposal, sent_at: sentAt, valid_until: proposal.sent_at ? proposal.valid_until : proposalValidUntil(sentAt) };
+  const pdf = proposal.sent_pdf ? null : await (await import("./sent-pdf")).renderSentProposalPdf(snapshot, publicProposalOffer(snapshot));
   const publicUrl = `${getEnv().appUrl.replace(/\/$/, "")}/proposal/${proposal.access_token}`;
   const message = buildProposalEmail({
     clientName: proposalRecipientName(proposal),
@@ -1662,6 +1668,13 @@ export async function sendProposal(
   const sendReport = describeProposalSendChannels(channels);
 
   const linkResent = await prisma.$transaction(async (tx) => {
+    if (pdf) {
+      const scheduled = channels.find(c => c.ok && c.scheduledAt)?.scheduledAt;
+      await tx.proposalPdf.createMany({ data: [{
+        proposal_id: proposalId, content: Uint8Array.from(pdf),
+        queued_for: scheduled && !channels.some(c => c.ok && !c.scheduledAt) ? new Date(scheduled) : null,
+      }], skipDuplicates: true });
+    }
     // Conditional: a KP signed (or approved) before or during this send keeps its status,
     // signature history and pipeline stage; only the link went out again.
     const changed = sendMode === "send"
@@ -1672,9 +1685,9 @@ export async function sendProposal(
         },
         data: {
           status: PROPOSAL_STATUSES.SENT,
-          sent_at: proposal.sent_at ?? new Date(),
+          sent_at: sentAt,
           // Owner's rule «КП действует 5 дней»: counted from the first send; a resend keeps the date.
-          ...(proposal.sent_at ? {} : { valid_until: proposalValidUntil(new Date()) }),
+          ...(proposal.sent_at ? {} : { valid_until: snapshot.valid_until }),
         },
       })
       : { count: 0 };

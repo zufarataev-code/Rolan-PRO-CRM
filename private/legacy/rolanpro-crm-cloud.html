@@ -2859,6 +2859,8 @@
   .work-order-screen .wo-fold > summary::before { content:'▸'; margin-right:8px; }
   .work-order-screen .wo-fold[open] > summary::before { content:'▾'; }
   .work-order-screen .smart-room-diagrams { grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr)); }
+  .project-file-image img { width:100%;height:96px;object-fit:cover;border-radius:4px; }
+  .project-photo-full img:not([hidden]) { max-height:80vh;max-width:100%;object-fit:contain;display:block;margin:auto; }
   .work-order-screen .wo-photos { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:6px; }
   .work-order-screen .wo-photos img { width:100%; height:100px; object-fit:cover; border-radius:4px; }
   .work-order-screen .wo-checklist { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:2px 18px; font-size:14px; }
@@ -17660,6 +17662,35 @@ function orderWorkPlanRows(order) {
   }).join('');
 }
 
+// Storage and workspace previews are independent. Try at most once in each direction.
+function projectPhotoSource(value) {
+  if (typeof value !== 'string') return '';
+  if (/^\/api\/v1\/files\/view\?key=[^#\s]+$/.test(value)) return value + '&media=2';
+  return /^(?:\/api\/v1\/legacy-crm\/thumb\/[A-Za-z0-9_-]{43}$|data:image\/(?:jpeg|png|gif|webp|avif);base64,)/i.test(value) ? value : '';
+}
+function projectPhotoImage(photo, label, originalFirst = false) {
+  const original = projectPhotoSource(photo?.url || photo);
+  const preview = projectPhotoSource(photo?.dataUrl);
+  const source = originalFirst ? original || preview : preview || original;
+  const backup = originalFirst ? preview : original;
+  const fallback = backup && backup !== source ? ` data-backup="${academyEsc(backup)}"` : '';
+  const missing = `<span>${academyEsc(label)} · не загрузилось</span>`;
+  if (!source) return missing;
+  return `<img src="${academyEsc(source)}" alt="${academyEsc(label)}"${fallback} onerror="if(this.dataset.backup){const next=this.dataset.backup;delete this.dataset.backup;this.src=next}else{this.hidden=true;this.nextElementSibling.hidden=false}"><span hidden>${academyEsc(label)} · не загрузилось</span>`;
+}
+function workOrderPhotosHtml(photos, printMode) {
+  const images = photos.filter(p => p && (!p.category || p.category === 'measurement') &&
+    !['document','video'].includes(p.kind) && !/^(video\/|application\/pdf)/i.test(p.mime || '') &&
+    (projectPhotoSource(p.url || p) || projectPhotoSource(p.dataUrl)));
+  if (!images.length) return '';
+  return `<div class="wo-block"><div class="wo-block-title">Фото с замера · ${images.length}</div>
+    <div class="wo-photos">${images.map((p,i) => {
+      const label = 'Фото ' + (i + 1);
+      const image = projectPhotoImage(p, label);
+      const original = projectPhotoSource(p.url || p);
+      return !printMode && original.startsWith('/') ? `<a href="${academyEsc(original)}" target="_blank" rel="noopener noreferrer" aria-label="Открыть оригинал · ${label}">${image}</a>` : `<div>${image}</div>`;
+    }).join('')}</div></div>`;
+}
 function renderWorkOrderHtml(order, printMode = false) {
   if (order?.kpDeferredWindowIds?.length) order = projectAcceptedOrder(order);
   const client = getClient(order.clientId) || {};
@@ -17745,13 +17776,7 @@ function renderWorkOrderHtml(order, printMode = false) {
 
       ${smart.zones ? `${renderSmartWorkOrderKit(order)}${printMode || !smartPlans ? smartPlans : `<details class="wo-fold"><summary>Монтажные схемы смарт-плёнки · зон: ${smart.zones}</summary>${smartPlans}</details>`}` : ''}
 
-      ${photos.length ? `
-      <div class="wo-block">
-        <div class="wo-block-title">Фото с замера</div>
-        <div class="wo-photos">
-          ${photos.slice(0, 12).map(p => `<img src="${p.url || p.dataUrl || p}" alt="">`).join('')}
-        </div>
-      </div>` : ''}
+      ${workOrderPhotosHtml(photos, printMode)}
 
       <div class="wo-block wo-checklist">
         <div class="wo-block-title">Перед началом работ</div>
@@ -24284,13 +24309,22 @@ function orderDebt(o) {
 function setOldOrderStillOwed(orderId, owed) {
   const o = getOrder(orderId);
   if (!o || o._importSource !== 'wiz' || currentUser()?.role !== 'owner') return;
+  if (owed && (!orderPaidBeforeCrm(o) || orderAmountDue(o) <= 0)) return;
+  if (!owed && !o.oldOrderStillOwed) return;
   const at = new Date().toISOString();
   if (owed) o.oldOrderStillOwed = { at, by: state.currentUserId || null };
   else delete o.oldOrderStillOwed;
   o.timeline = o.timeline || [];
   o.timeline.push({ at, key: owed ? 'old_order_still_owed' : 'old_order_paid_before', by: state.currentUserId || null });
   save();
-  render();
+  if (typeof historyRefresh === 'function') historyRefresh(orderId);
+  else render();
+}
+function projectOldDebtToggle(o) {
+  if (!o || currentUser()?.role !== 'owner' || orderAmountDue(o) <= 0) return '';
+  const showDebt = orderPaidBeforeCrm(o);
+  if (!showDebt && !o.oldOrderStillOwed) return '';
+  return `<button type="button" class="btn-ghost text-xs" onclick="setOldOrderStillOwed('${jsQuote(o.id)}',${showDebt})">${showDebt ? 'Ещё должен · ' + fmtMoneyCents(orderAmountDue(o)) : 'Оплачен до CRM'}</button>`;
 }
 /** «Старые заказы, оплачены до CRM»: what left the debts, so the owner can return a client who still owes. */
 function renderOldPaidOrders() {
@@ -35022,6 +35056,24 @@ function openOrderWorkspaceFromTemplate(templateId, title, icon = '•', color =
       </div>
     </div>`;
   render();
+  const archive = document.querySelector('.order-workspace-modal-body [data-sent-proposals]');
+  if (order && archive && orderUserCanSeeMoney(order, currentUser())) loadSentProposalPdfs(archive, order.id);
+}
+
+async function loadSentProposalPdfs(container, oid) {
+  const path = '/api/v1/proposals/archive?order=' + encodeURIComponent(oid);
+  try {
+    const response = await fetch(path, {credentials:'same-origin',cache:'no-store'});
+    if (!response.ok) throw new Error('archive');
+    const {data} = await response.json();
+    if (!container.isConnected || container.dataset.sentProposals !== String(oid)) return;
+    container.innerHTML = '<b>КП · архив PDF</b>' + (data.length ? data.map(row => {
+      const url = path + '&id=' + encodeURIComponent(row.proposal_id);
+      const caption = [row.proposal_code,row.variant_label].filter(Boolean).join(' · ');
+      const date = row.sent_pdf.queued_for ? 'Поставлено в очередь на ' + fmtDateTime(row.sent_pdf.queued_for) : 'Сохранено при отправке ' + fmtDateTime(row.sent_pdf.created_at);
+      return `<div class="flex items-center flex-wrap gap-2"><a class="underline" href="${academyEsc(url)}" target="_blank" rel="noopener noreferrer">${academyEsc(caption)} · Открыть PDF</a><small>${academyEsc(date)}</small><a class="underline" href="${academyEsc(url)}&amp;download=1" download>Скачать</a></div>`;
+    }).join('') : ' · Здесь появятся версии после отправки.');
+  } catch { container.textContent = 'Не удалось загрузить архив КП. Откройте документы ещё раз.'; }
 }
 
 function renderOrderCleanProgress(o) {
@@ -39331,7 +39383,7 @@ function projectReferenceHeaderHtml(o, c, primary, { user, internalEconomics, vi
           ${metric('Оплачено',historical && !paid ? 'До CRM' : fmtMoneyCents(paid),paid>0||historical?'#22c55e':'#ef4444',historical?null:paidPct)}
           ${metric(depositPct !== null ? `${depositLabel} ${depositPct}%` : depositLabel,deposit > 0 || quote.requested === 0 ? fmtMoneyCents(deposit) : 'Не определён','#377cf4',depositPct)}
         </div>
-        <div class="project-ref-debt"><span>${academyEsc(debtLabel)}: <b>${academyEsc(dueText)}</b></span>${o.depositReceived ? '<span>Аванс отмечен полученным</span>' : ''}</div>
+        <div class="project-ref-debt"><span>${academyEsc(debtLabel)}: <b>${academyEsc(dueText)}</b></span>${typeof projectOldDebtToggle === 'function' ? projectOldDebtToggle(o) : ''}${o.depositReceived ? '<span>Аванс отмечен полученным</span>' : ''}</div>
         ${internalEconomics ? `<div class="project-ref-owner-finance">${finances}</div>` : ''}
         ${notices.trim() ? `<div class="project-pass-notices">${notices}</div>` : ''}
         ${o.actSignature ? `<div class="project-command-signed">Акт подписан: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
@@ -40964,6 +41016,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${renderOrderActionCard({ icon: '📋', title: 'Заказ-наряд', sub: hasMeasurements ? 'размеры, материалы и фото без цен' : 'услуги и количество без цен', onclick: `openWorkOrder('${o.id}')`, disabled: !hasWorkScope })}
       ${renderOrderActionCard({ icon: '🎞', title: 'Лист раскроя', sub: plan.pieces?.length ? `${plan.pieces.length} деталей` : 'нужны ширина и высота каждого стекла', onclick: `openCutSheet('${o.id}')` })}
     </div>` : `
+    <section class="order-clean-note mb-2" data-sent-proposals="${academyEsc(o.id)}">Загружаю архив КП…</section>
     <div class="order-clean-mini-grid">
       ${renderOrderCleanMini('КП', proposal ? 'создано' : 'нет')}
       ${renderOrderCleanMini('Оплата', proposal?.paymentClaim?.status === 'pending_review' ? 'проверить Chase' : (proposalStripeUrl ? (proposal?.stripe?.paid || o.stripe?.paid ? 'оплачено' : 'карта готова') : 'Zelle / ACH / карта'))}
@@ -44391,7 +44444,7 @@ function managerWindowPhotosHtml(order, room, win) {
       <button type="button" class="btn-primary" onclick="addWindowMeasurementPhoto('${order.id}','${room.id}','${win.id}',true)">Снять фото</button>
       <button type="button" class="btn-ghost" onclick="addWindowMeasurementPhoto('${order.id}','${room.id}','${win.id}')">Из галереи</button>
     </div>
-    ${photos.length ? `<div class="mm-photo-thumbs">${photos.map(photo => photo.dataUrl && photo.kind !== 'video' ? `<img loading="lazy" src="${academyEsc(photo.dataUrl)}" alt="">` : '<span>Фото</span>').join('')}</div>` : ''}
+    ${photos.length ? `<div class="mm-photo-thumbs">${photos.map(photo => photo.kind === 'video' ? '<span>Видео</span>' : projectPhotoImage(photo, 'Фото окна')).join('')}</div>` : ''}
   </section>`;
 }
 function managerUpdateWinDim(oid, rid, wid, field, val, opts = {}) {
@@ -47688,22 +47741,23 @@ async function managerUploadQueuedPhoto(item) {
     const jpeg = await crmPhotoToJpegFile(item.file, 1600, 0.82);
     item.progress = 35;
     refreshManagerMeasureModal(item.oid);
-    o.photos = o.photos || [];
+    let media;
     if (await crmStorageReady()) {
-      const media = await crmUploadMedia(jpeg, 'order-' + item.oid);
+      media = await crmUploadMedia(jpeg, 'order-' + item.oid);
       item.progress = 90;
-      o.photos.push({
-        id: item.photoId, name: jpeg.name, category: 'measurement', roomId: item.roomId, windowId: item.windowId, ...media,
-        uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
-      });
     } else {
       const dataUrl = await crmShrinkPhoto(jpeg, 1600, 0.8);
       if (!dataUrl) throw new Error('не удалось прочитать фото');
-      o.photos.push({
-        id: item.photoId, name: jpeg.name, category: 'measurement', roomId: item.roomId, windowId: item.windowId, dataUrl,
-        uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
-      });
+      media = {dataUrl};
     }
+    // A workspace sync during upload can replace the order object.
+    const live = getOrder(item.oid);
+    if (!live) throw new Error('Проект больше не доступен');
+    live.photos ||= [];
+    if (!live.photos.some(photo => photo.id === item.photoId)) live.photos.push({
+      id: item.photoId, name: jpeg.name, category: 'measurement', roomId: item.roomId, windowId: item.windowId, ...media,
+      uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
+    });
     item.status = 'done';
     item.progress = 100;
     save();
@@ -47789,7 +47843,7 @@ function openPhotoLightbox(oid, pid) {
       <div class="modal-content workspace-modal p-2" style="max-width: 90vw;">
         ${p.kind === 'document' || p.mime === 'application/pdf' ? `<div class="p-4"><a class="btn-primary" target="_blank" rel="noopener noreferrer" href="${academyEsc(/^\/api\/v1\/files\/view\?key=/.test(String(p.url||'')) ? p.url : '#')}">Открыть PDF ↗</a></div>` : p.url && p.kind === 'video'
           ? `<video src="${p.url}" controls playsinline style="max-height: 80vh; max-width: 100%; display: block; margin: auto;"></video>`
-          : `<img src="${p.url || p.dataUrl}" style="max-height: 80vh; max-width: 100%; object-fit: contain; display: block; margin: auto;">`}
+          : `<div class="project-photo-full">${projectPhotoImage(p, 'Фото', true)}</div>`}
         <div class="p-3 flex items-center justify-between">
           <div class="text-sm">
             <div class="font-medium">${academyEsc(p.name)}</div>
@@ -56176,12 +56230,16 @@ function renderPayroll() {
   return `
   <div class="card mb-4">
     <div class="flex items-center gap-3 flex-wrap">
-      <h3 class="font-semibold">💰 Зарплата к выплате</h3>
+      <h3 class="font-semibold">Зарплата · остаток с учётом прошлых периодов</h3>
       <div class="flex-1"></div>
-      <div class="text-2xl font-bold text-red-600">${fmtMoney(totalPayroll)}</div>
+      <div class="text-2xl font-bold text-red-600">${fmtMoneyCents(totalPayroll)}</div>
     </div>
     <div class="mt-3">${crmPeriodBar('payroll', { label: 'Заработано за', fallback: 'week', now: payrollLaToday() })}</div>
   </div>
+  ${viewer?.role === 'owner' && bounds.week ? `<details class="card mb-4" ontoggle="if(this.open)payrollFetchZelle('${bounds.startYmd}',this.querySelector('[data-payroll-zelle]'))">
+    <summary>Сверить с Zelle · неделя с ${bounds.startYmd}</summary>
+    <p class="text-sm">Исходящие за 90 дней. Выберите только выплаты за работу. Сумма уменьшит долг за выбранную неделю. Деньги не переводятся.</p>
+    <div data-payroll-zelle></div></details>` : ''}
   ${viewer?.role === 'owner' && typeof earningsPeriodHtml === 'function' ? `<div class="card mb-4" data-payroll-earnings><h3 class="font-semibold mb-3">📊 Итоги за этот период: компания и сотрудники</h3>${earningsPeriodHtml(start, end)}</div>` : ''}
 
   ${payouts.length === 0 ? `
@@ -56197,18 +56255,19 @@ function renderPayroll() {
           <div>
             <div class="font-semibold">${p.user.name}</div>
             <div class="text-xs text-gray-500">${T(p.user.role)} • ${p.breakdown.length} начислений</div>
-            ${p.server && !p.counted ? '' : `<div class="text-xs text-gray-500">К выплате ${fmtMoney(p.accrued)} · Выплачено ${fmtMoney(p.paid)} · ${p.carry < 0 ? `переплата с прошлых недель ${fmtMoney(-p.carry)}` : `с прошлых недель ${fmtMoney(p.carry)}`}</div>`}
+            ${p.server && !p.counted ? '' : `<div class="text-xs text-gray-500">${bounds.startYmd} — ${bounds.endYmd} · Начислено ${fmtMoneyCents(p.accrued)} · Учтено за период ${fmtMoneyCents(p.paid)} · ${p.carry < 0 ? `Переплата на начало ${fmtMoneyCents(-p.carry)}` : `Долг на начало ${fmtMoneyCents(p.carry)}`}</div>`}
             ${typeof payrollCarryNoteHtml === 'function' ? payrollCarryNoteHtml(p.user.id, start, bounds.week ? bounds.startYmd : '') : ''}
           </div>
         </div>
         <div class="flex items-center gap-3">
-          <div class="text-2xl font-bold text-emerald-700">${fmtMoney(p.total)}</div>
+          <div class="font-bold text-emerald-700">Остаток на ${bounds.endYmd} · ${fmtMoneyCents(p.total)}</div>
           ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-employee-card-open onclick="openEmployeeCard('${p.user.id}','payroll',0)">📊 Карточка</button>` : ''}
           ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-payroll-bonus-open onclick="openPayrollBonus('${p.user.id}')">🎁 Бонус</button>` : ''}
-          ${viewer?.role === 'owner' && bounds.week && typeof payrollActiveWeekMark === 'function' && payrollActiveWeekMark(p.user.id, bounds.startYmd) ? `<button class="btn-ghost text-sm" onclick="payrollUndoWeekPaid('${p.user.id}','${bounds.startYmd}')">Снять отметку</button>` : ''}
-          ${viewer?.role === 'owner' && bounds.week && p.total > 0 && !(typeof payrollLaterWeekMark === 'function' && payrollLaterWeekMark(p.user.id, bounds.startYmd)) ? `<button class="btn-primary text-sm" onclick="payrollMarkWeekPaid('${p.user.id}','${bounds.startYmd}')">Отметить выплачено за неделю</button>` : ''}
+          ${viewer?.role === 'owner' && bounds.week && typeof payrollActiveWeekMark === 'function' && payrollActiveWeekMark(p.user.id, bounds.startYmd) ? `<button class="btn-ghost text-sm" onclick="payrollUndoWeekPaid('${p.user.id}','${bounds.startYmd}')">Снять отметку последней выплаты</button>` : ''}
+          ${viewer?.role === 'owner' && bounds.week && p.total > 0 && !(typeof payrollLaterWeekMark === 'function' && payrollLaterWeekMark(p.user.id, bounds.startYmd)) ? `<button class="btn-primary text-sm" onclick="payrollMarkWeekPaid('${p.user.id}','${bounds.startYmd}')" title="Отметить выплачено за неделю">Учесть весь остаток</button>` : ''}
         </div>
       </div>
+      ${viewer?.role === 'owner' && bounds.week && typeof payrollWeekEntryHtml === 'function' ? payrollWeekEntryHtml(p.user, bounds, p.total) : ''}
       ${viewer?.role === 'owner' && typeof payrollUndatedWorkHtml === 'function' ? payrollUndatedWorkHtml(p.user.id) : ''}
       ${typeof managerPayStatementHtml === 'function' ? managerPayStatementHtml(p.user, start, end, p.breakdown) : ''}
       ${typeof payrollWeekStatementHtml === 'function' ? payrollWeekStatementHtml(p.user, p.breakdown, start, end) : (p.breakdown.length ? '' : '<div class="text-sm text-gray-500">За период начислений нет.</div>')}

@@ -34,7 +34,7 @@ test("payroll page defaults to the week and marks a week without moving money", 
   assert.match(html, /crmPeriodBar\('payroll', \{[^}]*fallback: 'week'/);
   assert.match(html, /Отметить выплачено за неделю/);
   assert.match(html, /openEmployeeCard\('\$\{p\.user\.id\}','payroll',0\)/);
-  assert.match(stages, /action: 'week_paid'/);
+  assert.match(stages, /action: partial \? 'week_partial' : 'week_paid'/);
   assert.match(stages, /function payrollUndoWeekPaid/);
   assert.match(stages, /function payrollCarryStart/);
   assert.doesNotMatch(load("payrollCarryBefore"), /new Date\(0\)/);

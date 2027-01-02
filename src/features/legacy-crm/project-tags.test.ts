@@ -156,3 +156,13 @@ test("«Новый проект» of the /crm projects screen opens the short fo
   assert.equal(run("#/section/orders", "manager").opened, 0);
 });
 
+
+test("site waiting reasons are available in a custom dictionary and do not change payment or measurement status", () => {
+  const c=load();
+  c.db.settings.projectTags=[{id:"other",label:"Custom"}];
+  c.order.paid = 100;
+  const result=c.projectTagsSet("o1",["await_glass"]);
+  assert.equal(result.tags[0].label, "Ждём стекло для замера");
+  assert.equal(c.order.paid,100);
+  assert.equal(c.order.measurements,undefined);
+});

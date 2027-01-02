@@ -80,7 +80,7 @@ test("«Скачать PDF» makes a file; on an iPhone «Печать» goes th
   const open = fn(html, "openWorkOrder");
   assert.match(open, /data-work-order-pdf onclick="saveWorkOrderPdf\(/);
   assert.match(open, /rpPdfOpensPhoneMenu\(\) \? `saveWorkOrderPdf/);
-  assert.match(fn(html, "renderWorkOrderHtml"), /p\.url \|\| p\.dataUrl \|\| p/, "photos kept in the CRM are in the file too");
+  assert.match(fn(html, "renderWorkOrderHtml"), /workOrderPhotosHtml\(photos, printMode\)/, "photos kept in the CRM are in the file too");
   const phone = (navigator: Row | undefined) => { const c: any = vm.createContext({ navigator }); vm.runInContext(fn(html, "rpPdfOpensPhoneMenu"), c); return c.rpPdfOpensPhoneMenu(); };
   assert.equal(phone({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", share: () => undefined }), true);
   assert.equal(phone({ userAgent: "Mozilla/5.0 (iPhone)" }), false, "no menu in this browser: the file is saved");

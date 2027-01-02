@@ -18,7 +18,10 @@ export async function GET(request: NextRequest) {
     : undefined;
   if (!config) {
     const local = localSignedUrl({ method: "GET", key, expiresSeconds: 3600 });
-    return NextResponse.redirect(new URL(download ? `${local}&download=${encodeURIComponent(download)}` : local, request.nextUrl.origin), { status: 302, headers: { "cache-control": "private, max-age=3000" } });
+    // Next sees the internal upstream (localhost) behind the release proxy.
+    // A relative Location keeps this signed path on the browser's CRM origin.
+    const location = download ? `${local}&download=${encodeURIComponent(download)}` : local;
+    return new Response(null, { status: 302, headers: { location, "cache-control": "private, no-store" } });
   }
   const url = presignUrl({ config, method: "GET", key, expiresSeconds: 3600, extraQuery });
   return NextResponse.redirect(url, { status: 302, headers: { "cache-control": "private, max-age=3000" } });
