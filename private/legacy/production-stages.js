@@ -920,8 +920,16 @@ function managerOrderClosedAt(o) {
 function managerOrderAccrual(o, user) {
   const paidAt = managerRealDate(o?.paidAt);
   const list = managerProfitTermsList(user);
-  if (!list.length || (paidAt && managerMonthKey(paidAt) < list[0].since)) return { date: paidAt, terms: null };
   const paidOut = (o?.payouts || []).find(item => item.userId === user.id && item.paid && item.type === 'commission' && managerRealDate(item.accruedAt));
+  // The old 2026 terms use first advance once the imported receipt history is verified.
+  // Preserve already-paid accrual marks; never generate a second commission.
+  const proof=o?.historicalExternalDepositEvidence;
+  const verifiedFirst=proof?.existingPaidReconciled===true && (o.payments||[]).find(p=>p.kind==='deposit'&&p.confirmed===true&&p.providerChargeId===proof.providerChargeId&&Number(p.amount)===Number(proof.depositAmount));
+  const first=verifiedFirst ? managerRealDate(verifiedFirst.date) : '';
+  if(first && managerMonthKey(first) < '2027-01' && (!list.length || managerMonthKey(first) < list[0].since)) {
+    return {date: paidOut ? managerRealDate(paidOut.accruedAt) : managerWeekPaidDate(o,user)||first,terms:null};
+  }
+  if (!list.length || (paidAt && managerMonthKey(paidAt) < list[0].since)) return { date: paidAt, terms: null };
   const date = paidOut ? managerRealDate(paidOut.accruedAt) : managerWeekPaidDate(o, user) || managerOrderClosedAt(o);
   return { date, terms: date ? managerProfitTerms(user, date) : null };
 }
@@ -3231,10 +3239,21 @@ function calendarImportedAppointmentEvents(o, type) {
     };
   }).filter(ev => ev.dt);
 }
+function calendarActualHistoricalVisitEvents(o, type) {
+  const role = currentUser()?.role || state.crmShellCalendarRole;
+  if (!o || role !== 'owner' || !Array.isArray(o.historicalWorkVisits)) return [];
+  const labels = {consultation:'Консультация',measure:'Замер',electric:'Электрика',film:'Монтаж плёнки',install:'Монтаж',complaint:'Рекламация'};
+  return o.historicalWorkVisits.filter(v => v && labels[v.kind] && (['electric','film','install'].includes(v.kind) ? 'install' : v.kind) === type && /^hv_[a-f0-9]{30}$/.test(String(v.id||'')) && /^\d{4}-\d{2}-\d{2}$/.test(String(v.date||''))).map(v => {
+    const dt=calendarEventInstant(v.date);
+    const people=(v.personIds||[]).map(id=>(db.users||[]).find(u=>u.id===id)?.name).filter(Boolean).join(', ');
+    return {id:o.id+'_'+v.id,o,kind:type,dt,info:{...orderEventInfo(type),title:labels[v.kind]+' · факт'},historicalSource:true,historicalActual:true,sourceAssignee:people,note:'Фактический выезд · время не указано',...(type==='install'?{service:{name:labels[v.kind],kind:v.kind==='electric'?'electric':'film',days:1}}:{})};
+  }).filter(ev=>ev.dt);
+}
 function calendarEventsForOrder(o, type) {
+  const actual = calendarActualHistoricalVisitEvents(o, type);
   const historical = calendarImportedAppointmentEvents(o, type);
   const live = calendarPrimaryEventsForOrder(o, type);
-  if (!historical.length) return live;
+  if (!historical.length && !actual.length) return live;
   const replaces = o.tintwizAppointmentHistory?.replacesInstallationAt;
   // The reviewed primary fallback is suppressed only while that exact value is unchanged and
   // only when no real service plan exists. Other live visits are preserved. Identical instants
@@ -3243,7 +3262,9 @@ function calendarEventsForOrder(o, type) {
     if (type === 'install' && replaces && o.installationAt === replaces && !o.serviceSchedules?.length && ev.id === `${o.id}_install_installationAt`) return false;
     return !historical.some(source => source.dt.getTime() === ev.dt.getTime());
   });
-  return [...remaining, ...historical].sort((a,b) => a.dt - b.dt || a.id.localeCompare(b.id));
+  const localDay = d => new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+  const planned=[...remaining,...historical].filter(ev=>!actual.some(a=>localDay(a.dt)===localDay(ev.dt)));
+  return [...planned,...actual].sort((a,b) => a.dt - b.dt || a.id.localeCompare(b.id));
 }
 function calendarPrimaryEventsForOrder(o, type) {
   const info = orderEventInfo(type);
@@ -10719,6 +10740,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Монтаж<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${historyDateValue(o.installationAt)}" onchange="if(historyDateOk(this))historySetMilestone('${o.id}','installationAt',this.value)"></label>
         <label class="hist-check"><input ${dis} type="checkbox" ${o.installationTentative ? 'checked' : ''} onchange="historySetMilestone('${o.id}','installationTentative',this.checked)"> Монтаж предварительно</label>
       </div>
+      ${currentUser()?.role === 'owner' && Array.isArray(o.historicalWorkVisits) && o.historicalWorkVisits.length ? `<div class="hist-note"><b>Фактические исторические выезды</b>${o.historicalWorkVisits.map(v=>`<div class="text-sm">${academyEsc(v.date)} · ${academyEsc(({consultation:'Консультация',measure:'Замер',electric:'Электрика',film:'Монтаж плёнки',install:'Монтаж',complaint:'Рекламация'})[v.kind]||'Выезд')} · ${academyEsc((v.personIds||[]).map(id=>(db.users||[]).find(u=>u.id===id)?.name).filter(Boolean).join(', '))}${Number(v.existingCostTotal)>0?' · '+fmtMoneyCents(v.existingCostTotal):''}</div>`).join('')}</div>` : ''}
       ${o._importSource === 'wiz' && Array.isArray(o.tintwizAppointmentHistory?.events) && ['owner','manager'].includes(currentUser()?.role) ? `<div class="hist-note"><b>История назначенных визитов TintWiz</b><div class="text-xs muted">Дата фактического выполнения, оплата и зарплата подтверждаются отдельно.</div>${o.tintwizAppointmentHistory.events.map(e => `<div class="text-sm">${academyEsc(({consultation:'Консультация',measure:'Замер',install:'Монтаж'})[e.kind] || '')} · ${academyEsc(new Date(e.scheduledAt).toLocaleString('ru-RU',{timeZone:'America/Los_Angeles',dateStyle:'short',timeStyle:'short'}))} PT${e.scheduledEnd ? ' – ' + academyEsc(calendarTimeLabel(e.scheduledEnd)) : ''}${e.sourceLabel ? ' · ' + academyEsc(e.sourceLabel) : ''}</div>`).join('')}</div>` : ''}
     </section>
 

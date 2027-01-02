@@ -28,6 +28,8 @@ export const OPERATIONS_AGENT_WRITE_ACTIONS = [
   "correct_crm_project_actual_cost",
   "reconcile_crm_historical_stripe_receipt",
   "reconcile_crm_historical_stripe_deposit",
+  "record_crm_historical_visits",
+  "reconcile_crm_tintwiz_appointments",
   "create_task",
   "update_task",
   "create_consultation",

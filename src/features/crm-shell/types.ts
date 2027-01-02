@@ -144,7 +144,7 @@ export type CrmOverview = {
 /** One line of «Срочно сегодня»: money for finished work, an install today, a proposal without an answer. */
 export type CrmSaleLifecycleRow = { id: string; number: string; client: string; price: number; paid: number; remaining: number; deposit: number | null; depositDay: string | null; completedDay: string | null; reason: string };
 export type CrmSaleLifecycleGroup = { count: number; value: number; received: number; deposits: number; remaining: number; rows: CrmSaleLifecycleRow[] };
-export type CrmSalesLifecycle = Record<"sold" | "completed" | "notStarted" | "inProgress" | "completedUnpaid" | "completedOutsidePeriod" | "review" | "depositReview" | "fullOnly" | "carryoverNotStarted" | "carryoverInProgress" | "carryoverCompletedUnpaid" | "activePaidReview", CrmSaleLifecycleGroup>;
+export type CrmSalesLifecycle = Record<"sold" | "completed" | "notStarted" | "inProgress" | "completedUnpaid" | "completedOutsidePeriod" | "review" | "depositReview" | "fullOnly" | "carryoverNotStarted" | "carryoverInProgress" | "carryoverCompletedUnpaid" | "activePaidReview" | "currentNotStarted" | "currentInProgress" | "currentCompletedUnpaid", CrmSaleLifecycleGroup>;
 
 export type CrmUrgentRow =
   | { kind: "debt"; id: string; number: string; client: string; amount: number; days: number | null }

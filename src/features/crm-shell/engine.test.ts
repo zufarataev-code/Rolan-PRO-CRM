@@ -731,3 +731,26 @@ test("historical full-payment timeline conflicts with a stale deposit flag after
   }
   assert.deepEqual(both.dec.depositReview.rows.map(r=>r.id),['historic']);
 });
+
+test("single current work roster ignores sale-period selection, counts actual historical electrical work and exact external agreement once", () => {
+  const model=runCrmEngine<{nov:NonNullable<NonNullable<CrmOverview["periodPulse"]>["salesLifecycle"]>;dec:NonNullable<NonNullable<CrmOverview["periodPulse"]>["salesLifecycle"]>}>(payload,owner,{model:"overview"},new vm.Script(source+`
+    crmShellRun=function(){
+      orderRevenue=o=>o.price; orderDebt=o=>Math.max(0,o.price-(o.paid||0)); getClient=()=>null;
+      const p=(id,date,amount=3000,extra={})=>({id,amount,date,note:'Аванс',confirmed:true,...extra});
+      const o=(id,props={})=>({id,number:id,price:6000,status:'installation_scheduled',paid:3000,payments:[p('pay-'+id,'2026-11-20')],...props});
+      const external=o('external',{status:'measurement_scheduled',price:4775.50,paid:2387.88,payments:[p('ex','2026-12-30',2387.88,{kind:'deposit',providerChargeId:'ch_verified',tintwizProposalId:'123456'})],historicalExternalDepositEvidence:{source:'tintwiz',kind:'approved_external_proposal',status:'approved',operationalHold:true,approvedTotal:4775.76,depositAmount:2387.88,providerChargeId:'ch_verified',tintwizProposalId:'123456'}});
+      const rows=[o('nov'),o('dec',{payments:[p('dec','2026-12-10')]}),o('actual-electric',{historicalWorkVisits:[{kind:'electric',date:'2026-11-27'}]}),o('measure-only',{historicalWorkVisits:[{kind:'measure',date:'2026-11-27'}]}),o('paid-debt',{status:'completed',installationDoneAt:'2026-12-01'}),o('unverified',{payments:[]}),o('future',{payments:[p('future','2099-01-01')]}),external];
+      return JSON.stringify({nov:crmShellSalesLifecycle({role:'owner'},rows.concat(rows[0]),new Date(2026,10,1),new Date(2026,11,1)),dec:crmShellSalesLifecycle({role:'owner'},rows,new Date(2026,11,1),new Date(2027,0,1))});
+    };`));
+  const ids=(g:typeof model.nov.currentNotStarted)=>g.rows.map(r=>r.id).sort();
+  assert.deepEqual(ids(model.nov.currentNotStarted),['dec','external','measure-only','nov']);
+  assert.deepEqual(ids(model.nov.currentInProgress),['actual-electric']);
+  assert.deepEqual(ids(model.nov.currentCompletedUnpaid),['paid-debt']);
+  for(const key of ['currentNotStarted','currentInProgress','currentCompletedUnpaid'] as const) assert.deepEqual(model.nov[key],model.dec[key]);
+  assert.equal(model.nov.currentNotStarted.remaining,11387.88);
+  const ext=model.nov.currentNotStarted.rows.find(r=>r.id==='external')!;
+  assert.equal(ext.price,4775.76); assert.equal(ext.remaining,2387.88); assert.match(ext.reason,/внешний договор/);
+  assert.equal(model.dec.sold.rows.find(r=>r.id==='external')?.price,4775.50);
+  assert.deepEqual(ids(model.nov.activePaidReview),['unverified']);
+  assert.notDeepEqual(ids(model.nov.sold),ids(model.dec.sold));
+});
