@@ -131,3 +131,13 @@ test("day selection uses civil dates through the Los Angeles spring clock change
   assert.deepEqual(calendarDays(todayKey(now), "day"), ["2027-03-14"]);
   assert.equal(shiftAnchor(todayKey(now), "day", 1), "2027-03-15");
 });
+
+
+test("the period bar square shape has a single style definition, unrelated status tiles remain unchanged", () => {
+  for (const part of [".rp-period-label", ".rp-period-step", ".rp-period-today", ".rp-period-units", ".rp-period-units button", ".rp-period-range i"]) {
+    const start = PERIOD_BAR_CSS.indexOf(part + " {");
+    assert.ok(start >= 0);
+    assert.match(PERIOD_BAR_CSS.slice(start, PERIOD_BAR_CSS.indexOf("}", start)), /border-radius: 0 !important;/, part);
+  }
+  assert.match(PERIOD_BAR_CSS, /\.rp-status-tiles[^{}]* button \{[^}]*border-radius: 10px/);
+});
