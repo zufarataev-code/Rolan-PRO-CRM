@@ -17,7 +17,7 @@ function ownerDynamicsModel(user, request) {
   };
   for (const order of financialOrders(crmShellOrders(user))) {
     for (const [field,key] of [['createdAt','created'],['measurementDoneAt','measured'],['proposalSentAt','proposed'],['proposalAcceptedAt','accepted'],['installationDoneAt','installed']]) {
-      const b=bucket(order[field]); if (b) b[key]++;
+      const b=bucket(key === 'measured' ? projectMeasuredOn(order) : order[field]); if (b) b[key]++;
     }
     const b=bucket(order.installationDoneAt);
     if (b) b.projectValue+=Number(orderRevenue(order)) || 0;

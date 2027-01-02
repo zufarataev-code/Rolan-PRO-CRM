@@ -98,6 +98,7 @@ async function main() {
     await page.reload({waitUntil: 'networkidle'});
     await page.waitForFunction(() => typeof (window as any).openProjectEstimateWorkspace === 'function');
     await page.evaluate((id: string) => (window as any).openProjectEstimateWorkspace(id), LIVE_ID);
+    await page.locator('[data-estimate-page="costs"]').click();
     const row = () => page.locator('[data-workspace="project-estimate"] tr.smart-film-purchase').first();
     await row().waitFor({state: 'visible', timeout: 15_000});
     await row().scrollIntoViewIfNeeded();
@@ -122,6 +123,7 @@ async function main() {
     const costs = row().locator('xpath=ancestor::section[1]');
     await costs.scrollIntoViewIfNeeded();
     await shot(costs, 'raschet-proekta-rashody-1440');
+    await page.locator('[data-estimate-page="services"]').click();
     const material = (await page.locator('[data-workspace="project-estimate"] tr[data-project-line] td[data-label="Материал"]').first().textContent()) || '';
     report.push(`estimate line material: ${material.trim()}`);
     if (!material.includes('320')) failures.push(`estimate: the smart service's material reads «${material.trim()}», not the purchase`);
@@ -158,6 +160,7 @@ async function main() {
     // 3. The same estimate in the dark theme inside /crm: no light text on the window's light sheet.
     const dark = await openDarkSection(context, base, `/crm/projects/${LIVE_ID}`);
     await dark.frame.evaluate((id: string) => (window as any).openProjectEstimateWorkspace(id), LIVE_ID);
+    await dark.frame.locator('[data-estimate-page="costs"]').click();
     const darkRow = dark.frame.locator('[data-workspace="project-estimate"] tr.smart-film-purchase').first();
     await darkRow.waitFor({state: 'visible', timeout: 15_000});
     await darkRow.scrollIntoViewIfNeeded();

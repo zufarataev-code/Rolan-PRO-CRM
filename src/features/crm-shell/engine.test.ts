@@ -758,3 +758,60 @@ test("single current work roster ignores sale-period selection, counts actual hi
   assert.deepEqual(ids(model.nov.activePaidReview),['unverified']);
   assert.notDeepEqual(ids(model.nov.sold),ids(model.dec.sold));
 });
+
+test("owner funnel uses dated payments once per project and actual visits, never a plan alone", () => {
+  const data: any = structuredClone(payload);
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: owner.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  data.orders = [
+    { id: "a", measurementAt: day, historicalWorkVisits: [{id: "hv_" + "a".repeat(30), kind:"measure", date:day}], proposalSentAt:day, payments: [{ amount: 200, date:day }, {amount: 100, date:day}] },
+    { id: "b", measurementAt: day, payments: [{amount: 30, date:"2001-01-01"}] },
+    { id: "c", measurementAt: day, measurementDoneAt:day, historicalMeasurementDate:day, paid:900, paidAt:day },
+    { id: "d", quickEntryDraft:true, measurementDoneAt:day, paid:800, paidAt:day },
+  ].map(order => ({status:"new", createdAt:day, ...order}));
+  const result = runCrmEngine<CrmOverview["periodPulse"]>(data, owner, {model:"ownerPeriod",period:"day",shift:0}, script);
+  assert.deepEqual(result?.conversion, {measured:2, proposed:1, paid:2, paidSum:1200});
+});
+
+test("project editor, calendar, sketches and estimate agree on a live visit and typed quantities", () => {
+  const sample = new vm.Script(`${source}
+    crmShellRun = function () {
+      seedDemo(); migrateSchema();
+      state.currentUserId = 'u_o1';
+      db.settings.inputUnits = 'inches';
+      const order = db.orders[0];
+      state.plainEditOrderId = order.id;
+      Object.assign(order, { status:'measurement_scheduled', quickEntry:false, measurerId:'u_o1',
+        measurementAt:'2026-12-29T19:30:00.000Z', historicalWorkVisits:[{id:'hv_' + 'a'.repeat(30), kind:'measure', date:'2026-12-29'}] });
+      const window = { id:'w', width:1016, height:1524, qty:10, pricePerSqft:15, measureScope:'solar_film' };
+      const door = { id:'d', width:762, height:2540, qty:2, pricePerSqft:15, measureScope:'solar_film', winType:'single_door' };
+      order.measurements = {rooms:[{id:'room',name:'Office',windows:[window, door]}]};
+      const events = calendarEventsForOrder(order,'measure');
+      const panelCount = type => measureDefaultPanels({...window,winType:type}).length;
+      projectEnsureDistance = function () {};
+      const edit = renderHistoryEntryCard(order);
+      const estimate = renderProjectEstimateWorkspace(order);
+      const scoped = { ...order, kpDeferredWindowIds: ['d'] };
+      const cut = filmCutCreatePiecesForOrder(scoped);
+      return JSON.stringify({ acceptedSize:orderActualAreaSqft(scoped), raw:measureAllWindows(scoped).length,
+        cut:cut.map(piece => piece.window.id), groups:projectServiceGroups(scoped).flatMap(g => g.windows.map(win => win.id)),
+        actual:events.some(e => e.historicalActual), edit, estimate, svg:windowSVG(window),
+        panels:['picture','casement_double','double_hung'].map(panelCount), double:windowSVG({...window,winType:'double_hung'}),
+        size:orderActualAreaSqft(order), defaultType:measureDefaultWinTypeForScope('solar_film') });
+    };`);
+  const result = runCrmEngine<any>(null, owner, {model:"overview"}, sample);
+  assert.equal(result.actual,true);
+  assert.ok(result.edit.includes('29.12.2026 11:30') && result.edit.includes('Замер · факт'));
+  assert.ok(result.edit.includes('Все размеры'));
+  assert.equal(result.defaultType, 'picture');
+  assert.deepEqual(result.panels,[1,2,2]);
+  assert.match(result.svg,/40\.0×60\.0/);
+  assert.doesNotMatch(result.svg,/sash/);
+  assert.match(result.double,/40\.0×30\.0/);
+  assert.ok(result.estimate.includes('12 шт.'));
+  assert.equal(Math.round(result.size * 100),20833);
+  assert.equal(Math.round(result.acceptedSize * 100),16667);
+  assert.equal(result.raw, 2);
+  assert.deepEqual(result.groups, ['w']);
+  assert.deepEqual(result.cut, Array(10).fill('w'));
+  assert.equal((result.estimate.match(/data-estimate-pane=/g) || []).length, 6);
+});

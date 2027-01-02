@@ -65,6 +65,7 @@ export async function GET(request: NextRequest) {
   const rules = businessRules(settings.businessRules ?? settings);
   const orders = (Array.isArray(payload.orders) ? payload.orders : []) as OwnerOrder[];
   const periodInputs = async (pulse: CrmOverview["periodPulse"], bank: CrmOverview["bank"]) => {
+    if (!pulse?.conversion) throw new Error("Нет сводки по проектам за выбранный период.");
     const [leads, spendRows] = await periodQueries;
     const spend = spendRows && spendRows.length ? Math.round(spendRows.reduce((sum, row) => sum + Number(row.cost_amount), 0) * 100) / 100 : null;
     const googleByDay: Record<string, number> = {};
@@ -78,7 +79,7 @@ export async function GET(request: NextRequest) {
     }) : null;
     return {
       period, shift: Number.isFinite(shift) ? shift : 0, range, label: ownerPeriodLabel(period, range),
-      funnel: ownerFunnel({ leads: (leads ?? []).map((lead) => ({ createdAt: lead.created_at })), orders, range }),
+      funnel: ownerFunnel({ leads: (leads ?? []).map((lead) => ({ createdAt: lead.created_at })), conversion: pulse.conversion, range }),
       sources: ownerSources((leads ?? []).map((lead) => ({ id: lead.lead_id, code: lead.source_tag, detail: lead.source_tag_detail })), spend),
       leadsLoaded: leads != null, periodCosts,
       profit: ownerProfitBlock({

@@ -206,18 +206,16 @@ async function main() {
 
       // 3. «Чья ошибка» beside a rework expense, and the discount mark on the project.
       await open(page, `#/order/${ids.active}`);
-      await page.evaluate(() => localStorage.setItem('rp_project_cabinet', '1'));
-      await open(page, `#/order/${ids.active}`);
       // The overview follows the theme (light cards in the light one): the discount mark and the total beside it must be readable.
-      await page.locator('.rpc [data-cabinet-total] [data-project-discount]').waitFor({state: 'visible', timeout: 10_000});
-      const dimTotal = await dimTexts(page, '.rpc [data-cabinet-total]');
-      report.push(`project-total@${label}: ${JSON.stringify(dimTotal)}`, `project-overview@${label}: ${JSON.stringify(await dimTexts(page, '.rpc'))}`);
+      await page.locator('.project-service-footer [data-project-total] [data-project-discount]').waitFor({state: 'visible', timeout: 10_000});
+      const dimTotal = await dimTexts(page, '.project-service-footer [data-project-total]');
+      report.push(`project-total@${label}: ${JSON.stringify(dimTotal)}`, `project-overview@${label}: ${JSON.stringify(await dimTexts(page, '.order-clean-shell'))}`);
       for (const item of dimTotal.filter(text => text.ratio < 3)) failures.push(`project-total@${label}: «${item.text}» ${item.ink} on ${item.ground}, ${item.ratio}:1`);
-      await page.locator('.rpc [data-cabinet-total]').scrollIntoViewIfNeeded();
-      await shot(page, `project-total-${label}`, page.locator('.rpc [data-cabinet-total]'));
-      await page.evaluate(() => localStorage.removeItem('rp_project_cabinet'));
+      await page.locator('.project-service-footer [data-project-total]').scrollIntoViewIfNeeded();
+      await shot(page, `project-total-${label}`, page.locator('.project-service-footer [data-project-total]'));
       await open(page, `#/order/${ids.active}`);
       await page.evaluate((id: string) => (window as any).openProjectEstimateWorkspace(id), ids.active);
+      await page.locator('[data-estimate-page="costs"]').click();
       const fault = page.locator('.modal-content [data-expense-fault] select').first();
       await fault.waitFor({state: 'visible', timeout: 10_000});
       await fault.selectOption('installer');

@@ -13,18 +13,14 @@ test("funnel counts only the selected period and leaves conversion empty when th
   const funnel = ownerFunnel({
     range: { start: "2026-12-28", end: "2027-01-04" },
     leads: [{ createdAt: "2026-12-29T18:00:00Z" }, { createdAt: "2026-12-01T18:00:00Z" }],
-    orders: [
-      { id: "a", measurementAt: "2026-12-29T18:00:00Z", measurementDoneAt: "2026-12-30T18:00:00Z", proposalSentAt: "2026-12-30T20:00:00Z", payments: [{ amount: 1200, date: "2026-12-28" }] },
-      { id: "b", measurementAt: "2026-12-30T18:00:00Z", measurementDoneAt: "2026-11-01T18:00:00Z", payments: [{ amount: 400, date: "2026-11-02" }] },
-      { id: "c", measurementAt: "2027-01-02T18:00:00Z", payments: [{ amount: 900, date: "2027-01-04" }] },
-    ],
+    conversion: { measured: 1, proposed: 1, paid: 1, paidSum: 1200 },
   });
   assert.equal(funnel.leads, 1);
   assert.equal(funnel.measured, 1);
   assert.equal(funnel.proposed, 1);
   assert.equal(funnel.paid, 1);
   assert.equal(funnel.averageCheck, 1200);
-  assert.equal(ownerFunnel({ range: { start: "2026-12-28", end: "2027-01-04" }, leads: [], orders: [] }).leadToMeasure, null);
+  assert.equal(ownerFunnel({ range: { start: "2026-12-28", end: "2027-01-04" }, leads: [], conversion: { measured: 0, proposed: 0, paid: 0, paidSum: 0 } }).leadToMeasure, null);
 });
 
 test("sources show CPL only when ad spend was recorded", () => {

@@ -98,10 +98,6 @@ function inRange(day: string, range: { start: string; end: string }) {
   return !!day && day >= range.start && day < range.end;
 }
 
-function paymentDay(payment: { date?: string; paidAt?: string }) {
-  return dayOf(payment.paidAt || payment.date);
-}
-
 /** A cash total can include several differently dated account snapshots. The newest
  * connection sync cannot establish the freshness of all the balances. */
 export function ownerBankSnapshotNote(bank: NonNullable<CrmOverview["bank"]>) {
@@ -114,24 +110,21 @@ export function ownerBankSnapshotNote(bank: NonNullable<CrmOverview["bank"]>) {
 
 export function ownerFunnel(input: {
   leads: { createdAt: Date | string }[];
-  orders: OwnerOrder[];
+  conversion: NonNullable<NonNullable<CrmOverview["periodPulse"]>["conversion"]>;
   range: { start: string; end: string };
 }) {
   const leads = input.leads.filter((lead) => inRange(dayOf(typeof lead.createdAt === "string" ? lead.createdAt : lead.createdAt.toISOString()), input.range)).length;
-  const measured = input.orders.filter((order) => !order.archived && inRange(dayOf(order.measurementDoneAt), input.range)).length;
-  const proposed = input.orders.filter((order) => !order.archived && inRange(dayOf(order.proposalSentAt), input.range)).length;
-  const paidOrders = input.orders.filter((order) => !order.archived && (order.payments ?? []).some((payment) => inRange(paymentDay(payment), input.range) && Number(payment.amount) > 0));
-  const paidSum = paidOrders.reduce((sum, order) => sum + (order.payments ?? []).filter((payment) => inRange(paymentDay(payment), input.range)).reduce((part, payment) => part + (Number(payment.amount) || 0), 0), 0);
+  const { measured, proposed, paid, paidSum } = input.conversion;
   const rate = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
   return {
     leads,
     measured,
     proposed,
-    paid: paidOrders.length,
+    paid,
     leadToMeasure: rate(measured, leads),
     measureToProposal: rate(proposed, measured),
-    proposalToPay: rate(paidOrders.length, proposed),
-    averageCheck: paidOrders.length ? money(paidSum / paidOrders.length) : null,
+    proposalToPay: rate(paid, proposed),
+    averageCheck: paid ? money(paidSum / paid) : null,
   };
 }
 

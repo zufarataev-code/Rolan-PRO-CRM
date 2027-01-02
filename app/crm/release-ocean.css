@@ -1144,6 +1144,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card .text-primary {
   background: rgb(2 12 14 / .45);
 }
 .rp-intake-sheet {
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 16rem;
   grid-template-rows: minmax(0, 1fr) auto;

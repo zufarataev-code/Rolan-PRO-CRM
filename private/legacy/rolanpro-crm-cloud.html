@@ -3946,6 +3946,12 @@
     html body .order-clean-shell .project-ref-office .project-ref-mini > span { padding:3px 7px; }
     html body .order-clean-shell .project-ref-office .project-ref-client .order-clean-note { padding:6px; margin:0; }
   }
+  @media(min-width:1100px) {
+    .order-workspace-modal.rp-dirwin.rp-kpwin:not(.rp-kpwin-wide) { width:min(96vw, 106rem)!important; max-width:100%!important; max-height:96dvh!important; }
+    .rp-kp-columns { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); align-items:start; gap:16px; }
+    .rp-kp-columns > section { min-width:0; overflow-wrap:anywhere; margin-top:0; }
+    .rp-kp-columns .rp-kpwin-variants { margin-top:0; padding-top:0; border-top:0; }
+  }
   @keyframes orderWorkspaceEnter {
     from { opacity: 0; transform: translateY(14px) scale(.985); }
     to { opacity: 1; transform: translateY(0) scale(1); }
@@ -13746,6 +13752,7 @@ function filmCutPieceAllowsRotation(win, piece = {}) {
   return true;
 }
 function filmCutCreatePiecesForOrder(o) {
+  if (o?.kpDeferredWindowIds?.length) o = projectAcceptedOrder(o);
   const allowance = filmCutAllowanceMm();
   const pieces = [];
   (o.measurements?.rooms || []).forEach(room => (room.windows || []).forEach(w => {
@@ -17591,6 +17598,7 @@ function orderWorkPlanRows(order) {
 }
 
 function renderWorkOrderHtml(order, printMode = false) {
+  if (order?.kpDeferredWindowIds?.length) order = projectAcceptedOrder(order);
   const client = getClient(order.clientId) || {};
   const site = projectSiteInfo(order, client);
   const siteSummary = projectSiteSummary(order, client);
@@ -18258,6 +18266,7 @@ function installerTechnicalRoomTotalsHtml(order) {
   return `<div class="tech-room-totals">${roomHtml}${flag}</div>`;
 }
 function renderTechnicalSheetHtml(order, printMode = false) {
+  if (order?.kpDeferredWindowIds?.length) order = projectAcceptedOrder(order);
   const client = getClient(order.clientId) || {};
   const rows = measureAllWindows(order);
   const smart = technicalSheetSmartSummary(order);
@@ -18458,6 +18467,7 @@ function filmCutContinuousRollHtml(run, runIndex, printMode = false) {
   </section>`;
 }
 function renderCutSheetHtml(order, printMode = false, embedded = false) {
+  if (order?.kpDeferredWindowIds?.length) order = projectAcceptedOrder(order);
   // Owner 2026-12-17: «нужна понятная схема: старт, крой и всё» — one roll scheme per material,
   // no KPI tiles, no 60"/72" comparison and no duplicate table (those stay in the project workspace).
   const client = getClient(order.clientId) || {};
@@ -37704,7 +37714,7 @@ function projectSetWindowSolution(oid, rid, wid, field, value, inMeasurement = f
 // Services are projections of the existing commercial scope, never a second estimate.
 function projectServiceGroups(o) {
   const groups = new Map();
-  const windows = measureAllWindows(o);
+  const windows = measureAllWindows(o?.kpDeferredWindowIds?.length ? projectAcceptedOrder(o) : o);
   windows.forEach(({ win }) => {
     const direction = win.measureScope || o.serviceType || 'solar_film';
     const id = win.offeringId ? `offering:${win.offeringId}` : `direction:${direction}`;
@@ -40545,6 +40555,7 @@ function renderProjectEstimateWorkspace(o) {
   ];
   const active = pages.find(([key]) => state.estimatePage?.oid === o.id && state.estimatePage.key === key)?.[0] || 'summary';
   const panel = key => `<div class="estimate-pane" data-estimate-pane="${key}" ${active === key ? '' : 'hidden'}>`;
+  if (o?.kpDeferredWindowIds?.length) o = projectAcceptedOrder(o);
   const storedQuickLines = projectQuickLines(o);
   const quickLines = projectEstimateQuickLinesForBasis(o);
   const ignoredQuickLineCount = storedQuickLines.length - quickLines.length;
@@ -49565,7 +49576,7 @@ function premiumProposalVariants(orderId) {
     .filter(p => !premiumIsVariant(p) && p.status !== 'Superseded')
     .sort((a, b) => ((b.version || 1) - (a.version || 1)) || (new Date(b.createdAt || 0) - new Date(a.createdAt || 0)))[0];
   if (!main) return [];
-  const options = all.filter(p => p.variantOf === main.id)
+  const options = all.filter(p => p.variantOf === main.id || p.independentScope)
     .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
   return [main, ...options];
 }
@@ -49768,11 +49779,16 @@ async function createPremiumProposalVariant(orderId, opts = {}) {
   if (!order || !orderUserCanViewProposal(order)) { alert('КП доступно только владельцу и назначенному менеджеру'); return null; }
   const main = getPremiumProposalByOrder(orderId);
   if (!main?.canonicalProposalId) { alert('Сначала опубликуйте основное КП проекта — вариант делается из него.'); return null; }
-  if (premiumIsVariant(main) || premiumProposalLocked(main)) { alert('Клиент уже выбрал КП по этому проекту. Новый вариант не нужен.'); return null; }
+  const separate = opts.independentScope === true;
+  if (separate && !String(opts.label || '').trim()) { alert('Укажите номер или название апартамента.'); return null; }
+  if (!separate && (premiumIsVariant(main) || premiumProposalLocked(main))) { alert('Клиент уже выбрал КП по этому проекту. Новый вариант не нужен.'); return null; }
   const rooms = opts.rooms || {};
-  if (!(order.measurements?.rooms || []).some(r => rooms[r.id] !== false)) { alert('Оставьте в варианте хотя бы одну комнату.'); return null; }
+  const includesRoom = r => separate ? rooms[r.id] === true : rooms[r.id] !== false;
+  if (!(order.measurements?.rooms || []).some(includesRoom)) { alert('Оставьте в варианте хотя бы одну комнату.'); return null; }
   const selections = JSON.parse(JSON.stringify(main.selections || premiumDefaultSelections(order)));
-  (order.measurements?.rooms || []).forEach(r => { selections.rooms[r.id] = rooms[r.id] !== false; });
+  selections.rooms = {};
+  if (separate) selections.windows = {};
+  (order.measurements?.rooms || []).forEach(r => { selections.rooms[r.id] = includesRoom(r); });
   // Owner, 2026-12-21: the option's own film on its windows (premiumVariantFilmWindows), and the
   // project's services this option leaves out. Nothing here is required: empty means «as in the main КП».
   const film = opts.filmId ? getCatalogItem(opts.filmId) : null;
@@ -49792,6 +49808,7 @@ async function createPremiumProposalVariant(orderId, opts = {}) {
     orderId,
     version: main.version || 1,
     variantOf: main.id,
+    ...(separate ? { independentScope: true } : {}),
     variantLabel: String(opts.label || '').trim().slice(0, 80) || null,
     priceCoef: premiumVariantCoef({ priceCoef: opts.priceCoef }),
     status: 'Draft',
@@ -49842,11 +49859,11 @@ function premiumApplyChosenVariant(orderId, chosen) {
   const order = getOrder(orderId);
   const group = premiumProposalVariants(orderId);
   if (!order || !chosen || !group.includes(chosen)) return false;
-  if (!premiumIsVariant(chosen)) return false;
+  if (!premiumIsVariant(chosen) || chosen.independentScope) return false;
   if (chosen.variantChosen) return false;
   chosen.variantChosen = true;
   chosen.variantChosenAt = new Date().toISOString();
-  group.forEach(p => { if (p !== chosen && !premiumProposalLocked(p)) { p.status = 'Superseded'; p.supersededAt = chosen.variantChosenAt; } });
+  group.forEach(p => { if (p !== chosen && !p.independentScope && !premiumProposalLocked(p)) { p.status = 'Superseded'; p.supersededAt = chosen.variantChosenAt; } });
   const offRooms = (order.measurements?.rooms || []).filter(r => !premiumRoomIncluded(chosen, r.id)).map(r => r.name).filter(Boolean);
   // Owner, 2026-12-21: the chosen КП's own film goes onto the project's windows, so the crew and the
   // warehouse take the film the client approved (the same way as the client's film choice in the КП).
@@ -49854,6 +49871,8 @@ function premiumApplyChosenVariant(orderId, chosen) {
   if (film) {
     const rate = premiumVariantFilmRate(chosen);
     measureAllWindows(order).forEach(({ win }) => {
+      const room = order.measurements?.rooms?.find(r => r.windows?.includes(win));
+      if (room && !premiumWindowIncluded(chosen, room.id, win.id)) return;
       if (chosen.selections?.products?.[win.id] !== film.id) return;
       win.catalogId = film.id;
       win.filmType = catalogLabel(film);
@@ -51302,14 +51321,16 @@ function premiumCanonicalSnapshot(prop) {
   if (typeof projectProposalOptionItems === 'function') items.push(...projectProposalOptionItems(order));
   // Owner, 2026-11-12: 2–3 film variants become one client choice in the KP.
   // An option with its own film offers that film only, not the project's film choice.
-  if (typeof projectFilmVariantsApply === 'function' && !(premiumIsVariant(prop) && prop.filmId)) projectFilmVariantsApply(order, items, calc, prop);
+  if (typeof projectFilmVariantsApply === 'function' && !order.kpByRoom && !prop.independentScope && !(premiumIsVariant(prop) && prop.filmId)) projectFilmVariantsApply(order, items, calc, prop);
   // Owner, 2026-12-28: options per group of windows (dark mirror or NS 15, smart or plain film) in the same КП.
-  if (typeof projectLineOptionsApply === 'function' && !(premiumIsVariant(prop) && prop.filmId)) projectLineOptionsApply(order, items, calc, prop);
+  if (typeof projectLineOptionsApply === 'function' && !prop.independentScope && !(premiumIsVariant(prop) && prop.filmId)) projectLineOptionsApply(order, items, calc, prop);
   const warranty = typeof premiumVariantWarranty === 'function' ? premiumVariantWarranty(prop) : null;
   let offer = typeof premiumOfferCalc === 'function' ? premiumOfferPromoLines(items, premiumOfferCalc(prop, calc)) : null;
   if (showDiscount) {
     const percent = Math.round(Number(prop.discountPercent) * 100) / 100;
+    const sqft = items.reduce((sum, item) => sum + (item.client_selected ? Number(item.dynamic_fields?.scope_sqft) || 0 : 0), 0);
     offer = {
+      ...(order.kpByRoom && prop.areaDiscount && !prop.variantOf && percent > 0 && sqft > 0 ? { area_discount: { full_sqft: Math.round(sqft * 100) / 100 } } : {}),
       ...(offer || {}),
       film: offer?.film || (typeof premiumOfferFilmName === 'function' ? premiumOfferFilmName(prop, order) : null),
       discount_percent: Number.isFinite(percent) && percent > 0 ? percent : (offer?.discount_percent || null),
@@ -51334,6 +51355,7 @@ function premiumCanonicalSnapshot(prop) {
     // Owner, 2026-12-18: an option of the project points at its main КП; the client sees them side by side.
     ...(prop.variantLabel ? { variant_label: premiumVariantLabel(prop) } : {}),
     ...(premiumIsVariant(prop) ? {
+      ...(prop.independentScope ? { independent_scope: true } : {}),
       variant_of_token: (db.proposals || []).find(p => p.id === prop.variantOf)?.token || null,
       variant_label: premiumVariantLabel(prop),
       ...(warranty ? { warranty_years: warranty.years, warranty_note: warranty.note } : {}),

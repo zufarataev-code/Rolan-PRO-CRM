@@ -553,10 +553,13 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     // The first server answer can redraw the card and close the editor: open it again until it stays.
     for (let i = 0; i < 5; i++) {
       await frame.evaluate(`projectEditStart('${P}')`);
+      // A service can be folded in the live editor. Open it through the same control as the manager.
+      const summaries = frame.locator('.hist-edit-service:not([open]) > summary');
+      for (let n = 0; n < 6 && await summaries.count(); n++) await summaries.first().click();
       // The film list is folded behind «Поменять»: open every one before the chips are measured.
       await frame.locator('[data-film-change]').first().waitFor({state: 'visible', timeout: 15_000}).catch(() => {});
-      for (let n = 0; n < 6 && await frame.locator('[data-film-change][aria-expanded="false"]').count(); n++) {
-        await frame.locator('[data-film-change][aria-expanded="false"]').first().click();
+      for (let n = 0; n < 6 && await frame.locator('[data-film-change][aria-expanded="false"]:visible').count(); n++) {
+        await frame.locator('[data-film-change][aria-expanded="false"]:visible').first().click();
       }
       await chosen.waitFor({state: 'visible', timeout: 15_000}).catch(() => {});
       await settle(page);

@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
-import { resolveChoiceSelection } from "../proposals/choice-groups";
+import { clientScenarioTotal, normalizePromoOffer, offerForSelection, promoSelectedTotal } from "../proposals/promo-offer";
+import { allRoomsDeferred, resolveChoiceSelection } from "../proposals/choice-groups";
 
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
@@ -311,4 +312,34 @@ test("the wizard's discount: percent or amount with its English line, counted af
   assert.equal(context.premiumOfferClientTotal(9685.24, { discount: 0, discount_percent: 5 }), 9200.98);
   assert.equal(context.premiumOfferClientTotal(2000, { discount: 400, discount_amount: 250 }), 1350);
   assert.equal(context.premiumOfferClean(context.proposalOfferApply(offer, "discountKind", "")), null, "no discount, nothing else: no offer");
+});
+
+test("a room can switch film while a second room waits, with the same volume discount on client and server", () => {
+  const { context, order } = makeContext();
+  const a = order.measurements.rooms[1].windows[0], b = { ...a, id: "s2" };
+  order.measurements.rooms = [{ id: "a", name: "A", windows: [a] }, { id: "b", name: "B", windows: [b] }];
+  context.projectLines = () => [{ key: "line-stairs", kind: "windows", windows: [a, b], offeringId: "of-solar", direction: "solar_film", price: 600 }];
+  order.kpByRoom = true;
+  order.lineFilmOptions = { [context.projectLineOptionWindowLines(order)[0].key]: [{ catalogId: "ns15", rate: 20 }] };
+  const items: any[] = [{ ...kpItems()[3], quantity: 40, line_price: 600, measurement_snapshot: { windows: [
+    { room_name: "A", window_id: a.id, sqft: 20 }, { room_name: "B", window_id: b.id, sqft: 20 },
+  ] } }];
+  assert.equal(context.projectLineOptionsApply(order, items, {}, { selections: { products: {} } }), 2);
+  assert.equal(items.length, 5);
+  const offer = normalizePromoOffer({ discount_percent: 10, area_discount: { full_sqft: 40 } });
+  assert.equal(offerForSelection(offer, items)?.discount_percent, 10);
+  for (const item of items) {
+    const fields = item.dynamic_fields;
+    item.client_selected = fields.choice_label === "A" ? fields.catalog_id === "ns15" : !!fields.deferred_room;
+  }
+  const picked = items.filter(item => item.client_selected);
+  assert.equal(picked.length, 2);
+  assert.equal(allRoomsDeferred(items), false);
+  const selected = offerForSelection(offer, items);
+  assert.equal(selected?.discount_percent, 5);
+  const preview = clientScenarioTotal(picked, { active: true, area_discount: offer?.area_discount });
+  assert.deepEqual(preview, { before: 400, discount: 20, after: 380 });
+  assert.equal(promoSelectedTotal(preview.before, selected, true), preview.after);
+  for (const item of items) item.client_selected = !!item.dynamic_fields.deferred_room;
+  assert.equal(allRoomsDeferred(items), true);
 });

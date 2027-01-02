@@ -111,8 +111,13 @@ const CLOSED_PROJECT_STATUSES = ['installation_done', 'act_signed', 'payment_rec
  * windows of one service together, every other row on its own, quick lines
  * only before measurement. Each needs its own plan to enter installation.
  */
+export function includedServiceWindows(order: Row) {
+  const deferred = new Set(Array.isArray(order.kpDeferredWindowIds) ? order.kpDeferredWindowIds : []);
+  return rows(object(order.measurements).rooms).flatMap(room => rows(room.windows)
+    .filter(win => !deferred.has(win.id)).map(win => ({ win, room })));
+}
 export function serviceGroupIds(order: Row): string[] {
-  const windows = rows(object(order.measurements).rooms).flatMap(room => rows(room.windows));
+  const windows = includedServiceWindows(order).map(({ win }) => win);
   const ids = windows.map(win => typeof win.offeringId === 'string' && win.offeringId ? `offering:${win.offeringId}` : `direction:${win.measureScope || order.serviceType || 'solar_film'}`);
   for (const line of rows(order.extraServices)) if (line.quickProjectLine !== true || !windows.length) ids.push(`line:${line.id}`);
   return [...new Set(ids)];
@@ -332,7 +337,7 @@ export function serviceGroupScope(order: Row, id: string): string {
   const bases: Row = { actualWidth: 'width', actualHeight: 'height', actualQty: 'qty' };
   const pick = (item: Row, fields: string[]) => Object.fromEntries(fields.filter(field => item[field] !== undefined && !(bases[field] && (Number(item[field]) <= 0 || Number(item[field]) === Number(item[bases[field]])))).map(field => [field, item[field]]));
   // Each window with its room (where the work is); their order is not part of it.
-  const windows = rows(object(order.measurements).rooms).flatMap(room => rows(room.windows).map(win => ({ room, win })))
+  const windows = includedServiceWindows(order)
     .filter(({ win }) => (typeof win.offeringId === 'string' && win.offeringId ? `offering:${win.offeringId}` : `direction:${win.measureScope || order.serviceType || 'solar_film'}`) === id)
     .map(({ room, win }) => ({ ...pick(win, SCOPE_WINDOW_FIELDS), roomId: room.id ?? null }));
   const lines = rows(order.extraServices).filter(line => `line:${line.id}` === id);

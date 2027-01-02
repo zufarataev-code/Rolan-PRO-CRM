@@ -1,5 +1,5 @@
 import { installerComplexityCoefficient, isFrenchWindowType } from './installer-service-pay';
-import { canonicalFilmCategory, directionMoveAllowed, projectDirectionMoves, rekeyDirectionRecords, serviceGroupIds, serviceGroupScope, serviceGroupName, projectServicesFinished } from './service-solutions';
+import { includedServiceWindows, canonicalFilmCategory, directionMoveAllowed, projectDirectionMoves, rekeyDirectionRecords, serviceGroupIds, serviceGroupScope, serviceGroupName, projectServicesFinished } from './service-solutions';
 import { scopeApprovalServiceIds, serviceScopeApproved } from './service-scope-approvals';
 import { createHash } from 'node:crypto';
 
@@ -83,14 +83,18 @@ export function serviceLaborBudget(payload: Row, order: Row, serviceId: string, 
   const settings = payload.settings || {};
   // Employee settings determine eligibility, never the price of the same service.
   const savedOrder = rows(payload.orders).find(value => value.id === order.id);
+  // Freeze against the server's last saved scope. Stage requests cannot change
+  // the accepted rooms, dimensions or complexity on the way to payroll.
+  if (savedOrder) order = savedOrder;
   const savedItems = [...rows(savedOrder?.extraServices), ...rows(savedOrder?.measurements?.rooms).flatMap(room => rows(room.windows))];
   const manual = serviceId.startsWith('line:')
     ? rows(savedOrder?.extraServices).find(item => 'line:' + item.id === serviceId)?.installerPayManual
     : savedOrder?.windowsInstallerPayManual?.[serviceId];
-  if (manual != null && manual !== '' && Number.isFinite(Number(manual)) && Number(manual) >= 0) return money(Number(manual));
-  const windows = rows(order.measurements?.rooms).flatMap(room => rows(room.windows)).filter(win =>
+  const windows = includedServiceWindows(order).map(({ win }) => win).filter(win =>
     (win.offeringId ? `offering:${win.offeringId}` : `direction:${win.measureScope || order.serviceType || 'solar_film'}`) === serviceId);
   const lines = rows(order.extraServices).filter(line => `line:${line.id}` === serviceId);
+  if (!windows.length && !lines.length) return 0;
+  if (manual != null && manual !== '' && Number.isFinite(Number(manual)) && Number(manual) >= 0) return money(Number(manual));
   const amountFor = (item: Row, sqft: boolean) => {
     const offering = rows(settings.serviceOfferings).find(value => value.id === item.offeringId);
     const film = rows(settings.catalog).find(value => value.id === item.catalogId);

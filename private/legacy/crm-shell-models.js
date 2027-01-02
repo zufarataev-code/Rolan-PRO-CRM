@@ -227,7 +227,7 @@ function crmShellMoneyIncomeRows(user) {
     if (['cancelled', 'lost'].includes(order.status) && !(Array.isArray(order.payments) && order.payments.length)) return;
     const payments = (Array.isArray(order.payments) ? order.payments : []).filter(payment => payment && Number(payment.amount));
     const add = (amount, date, method) => rows.push({ orderId: order.id, amount, date, method: method || '' });
-    payments.forEach(payment => add(Number(payment.amount), at(payment.date) || at(payment.recordedAt) || at(order.paidAt), payment.method));
+    payments.forEach(payment => add(Number(payment.amount), at(payment.date) || at(payment.paidAt) || at(payment.recordedAt) || at(order.paidAt), payment.method));
     // A project marked as paid before the list of payments appeared keeps only the sum.
     const rest = crmShellCents((Number(order.paid) || 0) - payments.reduce((sum, payment) => sum + Number(payment.amount), 0));
     if (rest > 0.5) add(rest, at(order.paidAt) || at(order.stripe && order.stripe.paidAt) || at(order.depositReceivedAt), order.stripe && order.stripe.paidAt ? 'card' : '');
@@ -708,9 +708,27 @@ function crmShellPeriodPulse(user, period, shift) {
     }
   });
   // Money in: every payment on its own day, the same rows «Деньги» adds up. The company's money is the owner's alone.
+  const paidProjects = new Map();
   if (user.role === 'owner') crmShellMoneyIncomeRows(user).forEach(row => {
-    if (row.date && row.date >= start && row.date < end) ensure(bucketKey(row.date)).received += row.amount;
+    if (!row.date || row.date < start || row.date >= end) return;
+    ensure(bucketKey(row.date)).received += row.amount;
+    // Manual receipts have no project and cannot turn a lead into a paying client.
+    if (row.orderId) paidProjects.set(row.orderId, (paidProjects.get(row.orderId) || 0) + Math.round(row.amount * 100));
   });
+  const inPeriod = value => {
+    if (!value) return false;
+    const at = calendarEventInstant(value);
+    return !!at && at >= start && at < end;
+  };
+  const conversion = { measured: 0, proposed: 0, paid: 0, paidSum: 0 };
+  if (user.role === 'owner') orders.forEach(order => {
+    if (order.archived || order.archivedAt) return;
+    if (inPeriod(projectMeasuredOn(order))) conversion.measured++;
+    if (inPeriod(order.proposalSentAt)) conversion.proposed++;
+    const cents = paidProjects.get(order.id);
+    if (cents > 0) { conversion.paid++; conversion.paidSum += cents; }
+  });
+  conversion.paidSum /= 100;
   // Only actual business advertising entered in the money journal, not the project allocation.
   if (user.role === "owner") financeManualRows().forEach(row => {
     if (row.type !== "expense" || row.scope === "personal" || row.category !== "marketing") return;
@@ -783,6 +801,7 @@ function crmShellPeriodPulse(user, period, shift) {
     timeZone: 'America/Los_Angeles',
     rows,
     totals,
+    ...(user.role === 'owner' ? { conversion } : {}),
     salesLifecycle: crmShellSalesLifecycle(user, orders, start, end),
     directionMargins: [...directionMargins.values()].map(part => {
       const direct = part.film + part.installers + part.manager + part.otherDirect;

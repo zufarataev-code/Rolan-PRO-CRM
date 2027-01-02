@@ -125,6 +125,7 @@ export type CrmOverview = {
     rows: { key: string; label: string; revenue: number; received: number; installs: number; works: number; payroll: number; costs: number; net: number; marginPct: number; advertisingAllocated?: number; advertisingCash?: number; projectFilm?: number; projectInstallers?: number; projectManager?: number; projectOtherDirect?: number }[];
     totals: { revenue: number; received: number; installs: number; works: number; payroll: number; payrollToPay: number; costs: number; net: number; marginPct: number };
     directionMargins?: CrmDirectionMargin[];
+    conversion?: { measured: number; proposed: number; paid: number; paidSum: number };
     salesLifecycle?: CrmSalesLifecycle | null;
   } | null;
   fixedPulse?: {

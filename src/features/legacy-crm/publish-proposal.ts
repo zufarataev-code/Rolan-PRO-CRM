@@ -58,6 +58,7 @@ export type LegacyProposalSnapshot = {
    * the options side by side and approves one of them.
    */
   variant_of_token?: string | null;
+  independent_scope?: boolean;
   /** The option's English name the client sees (e.g. "Without the facade"). */
   variant_label?: string | null;
   /** Owner, 2026-12-21: the option's own warranty — whole years (1–25) and an English note for the client. */
@@ -143,6 +144,9 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
   const paymentMode = cleanText(input.payment_mode, 40) || null;
   const variantOfToken = cleanText(input.variant_of_token, 120) || null;
   const variantLabel = cleanText(input.variant_label, 80) || null;
+  const independentScope = input.independent_scope === true;
+  if (independentScope && (!variantOfToken || !variantLabel)) throw new Error("Укажите проект и название отдельного КП.");
+  if ((input.items?.length || 0) > 500) throw new Error("В КП больше 500 строк. Разделите помещения на отдельные КП.");
   const warrantyYearsRaw = Number(input.warranty_years);
   const warrantyYears = Number.isInteger(warrantyYearsRaw) && warrantyYearsRaw >= 1 && warrantyYearsRaw <= 25 ? warrantyYearsRaw : null;
   const warrantyNote = cleanText(input.warranty_note, 200) || null;
@@ -173,6 +177,7 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
       ...(item.dynamic_fields && typeof item.dynamic_fields === "object" && !Array.isArray(item.dynamic_fields)
         ? item.dynamic_fields
         : {}),
+      independent_scope: independentScope,
       ...(siteType ? { site_type: siteType } : {}),
       ...(leadSource ? { lead_source: leadSource } : {}),
       ...(leadIntentServiceCode ? { lead_intent_service_code: leadIntentServiceCode } : {}),
@@ -223,6 +228,7 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
     paymentMode,
     hideSizes: typeof input.hide_sizes === "boolean" ? input.hide_sizes : null,
     variantOfToken,
+    independentScope,
     variantLabel,
     warrantyYears,
     warrantyNote,
@@ -305,8 +311,15 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
   const snapshot = normalizeSnapshot(input);
   const existing = await prisma.proposal.findUnique({
     where: { access_token: snapshot.token },
-    select: { proposal_id: true, status: true, deal_id: true, client_id: true, sent_at: true, client_viewed_at: true, promo_accepted_at: true },
+    select: { proposal_id: true, status: true, deal_id: true, client_id: true, sent_at: true, client_viewed_at: true, promo_accepted_at: true, variant_group: true,
+      proposal_items: { select: { dynamic_fields: true }, take: 1 } },
   });
+  if (existing) {
+    const fields = existing.proposal_items?.[0]?.dynamic_fields as Record<string, unknown> | undefined;
+    if ((fields?.independent_scope === true) !== snapshot.independentScope || (snapshot.independentScope && existing.variant_group)) {
+      throw new Error("Для смены типа создайте новое КП.");
+    }
+  }
   if (existing && ["agreement_signed", "approved", "finalized"].includes(existing.status)) {
     throw new Error("A signed proposal cannot be overwritten. Create a new proposal version.");
   }
@@ -348,18 +361,21 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
         throw new Error("Сначала опубликуйте основное КП этого проекта.");
       }
       if (existing && existing.deal_id !== main.deal_id) throw new Error("Этот вариант относится к другому проекту.");
-      variantGroup = main.variant_group ?? main.proposal_id;
-      const chosen = await tx.proposal.findFirst({
-        where: {
-          OR: [{ variant_group: variantGroup }, { proposal_id: variantGroup }],
-          status: { in: ["agreement_signed", "approved", "finalized"] },
-          ...(existing ? { proposal_id: { not: existing.proposal_id } } : {}),
-        },
-        select: { proposal_id: true },
-      });
-      if (chosen) throw new Error("Клиент уже выбрал один из вариантов КП. Новый вариант не нужен.");
-      if (!main.variant_group) {
-        await tx.proposal.update({ where: { proposal_id: main.proposal_id }, data: { variant_group: variantGroup } });
+      // Separate apartments share the deal and contact, never the mutually exclusive signing group.
+      if (!snapshot.independentScope) {
+        variantGroup = main.variant_group ?? main.proposal_id;
+        const chosen = await tx.proposal.findFirst({
+          where: {
+            OR: [{ variant_group: variantGroup }, { proposal_id: variantGroup }],
+            status: { in: ["agreement_signed", "approved", "finalized"] },
+            ...(existing ? { proposal_id: { not: existing.proposal_id } } : {}),
+          },
+          select: { proposal_id: true },
+        });
+        if (chosen) throw new Error("Клиент уже выбрал один из вариантов КП. Новый вариант не нужен.");
+        if (!main.variant_group) {
+          await tx.proposal.update({ where: { proposal_id: main.proposal_id }, data: { variant_group: variantGroup } });
+        }
       }
       clientId = main.client_id;
       dealId = main.deal_id;
@@ -480,7 +496,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             job_address: snapshot.address || null,
             ...(snapshot.hideSizes === null ? {} : { hide_sizes: snapshot.hideSizes }),
             ...(snapshot.variantLabel ? { variant_label: snapshot.variantLabel } : {}),
-            ...(variantGroup ? { variant_group: variantGroup, variant_label: snapshot.variantLabel, warranty_years: snapshot.warrantyYears, warranty_note: snapshot.warrantyNote } : {}),
+            ...(variantGroup || snapshot.independentScope ? { variant_group: variantGroup, variant_label: snapshot.variantLabel, warranty_years: snapshot.warrantyYears, warranty_note: snapshot.warrantyNote } : {}),
             promo_offer: promoOffer,
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
@@ -505,8 +521,8 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             hide_sizes: snapshot.hideSizes !== false,
             variant_group: variantGroup,
             variant_label: snapshot.variantLabel,
-            warranty_years: variantGroup ? snapshot.warrantyYears : null,
-            warranty_note: variantGroup ? snapshot.warrantyNote : null,
+            warranty_years: variantGroup || snapshot.independentScope ? snapshot.warrantyYears : null,
+            warranty_note: variantGroup || snapshot.independentScope ? snapshot.warrantyNote : null,
             promo_offer: promoOffer,
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
@@ -573,7 +589,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
       await tx.deposit.delete({ where: { deposit_id: existingDeposit.deposit_id } });
     }
 
-    await tx.deal.update({
+    if (!snapshot.independentScope) await tx.deal.update({
       where: { deal_id: dealId! },
       // An option does not change the deal's value: the main КП holds it until the client picks.
       data: variantGroup

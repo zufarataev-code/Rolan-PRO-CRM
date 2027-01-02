@@ -36,7 +36,7 @@ import { proposalRecipientName } from "@/features/proposals/recipient";
 import { protectedPaymentInstructions } from "@/features/payments/public-options";
 import { depositPercentFromMode, legacyNoDepositUpfront, proposalSignatureRequired, proposalValidUntil } from "@/features/proposals/approval-policy";
 import { clientEnglish } from "@/features/proposals/client-english";
-import { resolveChoiceSelection } from "@/features/proposals/choice-groups";
+import { allRoomsDeferred, resolveChoiceSelection } from "@/features/proposals/choice-groups";
 import { clientPromoOffer, offerForSelection, offerHasDiscount, promoActive, proposalPromoOffer, publicValidThrough } from "@/features/proposals/promo-offer";
 import { recalculateProposalTotalsWithPromo, syncUnpaidDepositToTotal } from "@/features/proposals/promo-totals";
 
@@ -390,6 +390,9 @@ async function enforceProposalChoiceGroups(
     items.map((item) => ({ id: item.proposal_item_id, fields: item.dynamic_fields, selected: item.client_selected })),
     picked,
   );
+  if (allRoomsDeferred(items.map(item => ({
+    dynamic_fields: item.dynamic_fields, client_selected: selection.get(item.proposal_item_id) ?? item.client_selected,
+  })))) throw new Error("Please keep at least one room in the proposal.");
   const chosenTitles: string[] = [];
   for (const item of items) {
     const selected = selection.get(item.proposal_item_id);

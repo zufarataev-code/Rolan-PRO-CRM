@@ -728,6 +728,12 @@ test('one service budget survives employee overrides, zero quantities, custom co
   data.settings.serviceOfferings[0].installerRatePerSqft = 2.5;
   const budget = () => serviceLaborBudget(data, o, 'offering:film');
   assert.equal(budget(), 375);
+  const request = structuredClone(o);
+  request.kpDeferredWindowIds = [win.id];
+  assert.equal(serviceLaborBudget(data,request,'offering:film'),375);
+  o.kpDeferredWindowIds = [win.id];
+  assert.equal(serviceLaborBudget(data,request,'offering:film'),0);
+  delete o.kpDeferredWindowIds;
   assert.deepEqual(stagePayroll(data,o,o.productionStages[0]).map(p => p.amount), [112.5,112.5]);
   win.qty = 0;
   assert.equal(budget(), 0);
