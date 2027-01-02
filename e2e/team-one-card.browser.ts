@@ -140,44 +140,49 @@ async function main() {
       await shot(page, 'edit-dark');
       await frame.evaluate(() => (window as any).closeModal());
 
-      // 2. The pressed role opens as its cabinet in the whole window, and the switch works there.
-      const card = () => page.evaluate('typeof currentUser === "function" ? currentUser()?.role : null').catch(() => null);
-      const role = async (expected: string, step: string) => {
-        for (let attempt = 0; attempt < 40; attempt += 1) { if (await card() === expected) return; await page.waitForTimeout(500); }
-        failures.push(`${step}@${label}: expected ${expected}, got ${await card()} at ${page.url()}`);
+      // 2. Both field roles open the same shell, with exactly one visible navigation and working frame.
+      const working = async (target: any, expected?: string) => {
+        for(let attempt=0;attempt<80;attempt+=1) {
+          const frame = target.frames().find((x:any)=>x!==target.mainFrame() && x.url().includes('/legacy-crm'));
+          const current = frame && await frame.evaluate('typeof currentUser === "function" ? currentUser()?.role : null').catch(()=>null);
+          if(current && (!expected || current===expected)) return frame;
+          await target.waitForTimeout(250);
+        }
+        throw new Error(`field frame not ready: ${expected || ''} ${target.url()}`);
+      };
+      const role = async (target:any,expected:string) => {
+        await target.locator(`.rp-crm[data-rp-crm-role="${expected}"]`).waitFor({state:'visible',timeout:20000});
+        const frame=await working(target,expected);
+        assert.equal(await target.locator('.rp-crm').count(),1);
+        assert.equal(await frame.locator('.app-sidebar:visible,.mobile-primary-nav:visible,.app-topbar:visible').count(),0);
+        return frame;
       };
       await tile.first().locator('[data-team-role="installer"]').getByRole('button', {name: /Открыть кабинет/}).click();
-      await page.waitForURL((url: URL) => url.pathname === '/legacy-crm', {timeout: 20_000});
-      await role('installer', 'open the installer cabinet');
-      await page.waitForTimeout(1_500);
+      await page.waitForURL((url: URL) => url.pathname === '/crm', {timeout: 20_000});
+      await role(page,'installer');
       await shot(page, 'cabinet-installer');
-      // Every text of a cabinet can be read on its own ground, in both themes.
       const readable = async (target: any, step: string) => {
-        for (const scope of phone ? ['.app-content', '.mobile-primary-nav'] : ['.app-content', '.app-sidebar', '.app-topbar .topbar-user-pill']) {
-          const found = await dimTexts(target, scope);
+        const frame=await working(target);
+        for (const [surface,scope] of [[frame,'.app-content'],[target,'header.rp-crm-topbar'],[target,phone?'.rp-crm-dock':'.rp-side-brand']]) {
+          const found=await dimTexts(surface,scope as string);
           report.push(`${step}@${label} ${scope}: ${JSON.stringify(found)}`);
-          found.filter(item => item.ratio < 3).forEach(item => failures.push(`${step}@${label}: unreadable «${item.text}» ${item.ratio} ${item.ink} on ${item.ground} ${item.where}`));
+          found.filter(item=>item.ratio<3).forEach(item=>failures.push(`${step}@${label}: unreadable «${item.text}» ${item.ratio} ${item.where}`));
         }
       };
-      const bar = await page.evaluate(() => { const box = document.getElementById('rolanpro-preview-bar')!.getBoundingClientRect(); return Array.from(document.querySelectorAll('#rolanpro-preview-bar button')).every(button => { const own = button.getBoundingClientRect(); return own.top >= box.top && own.bottom <= box.bottom && own.left >= 0 && own.right <= window.innerWidth; }); });
-      need(bar, `preview@${label}: the buttons do not fit the preview bar`);
+      const banner=page.locator('[data-crm-preview-banner]');
+      assert.equal(await banner.count(),1);
+      need(await banner.getByRole('button',{name:'Выйти из просмотра'}).isVisible(), `preview@${label}: exit unavailable`);
       await readable(page, 'cabinet installer dark');
-      const turn = async (target: any, title: RegExp) => {
-        if (phone) await target.locator('.app-topbar .topbar-user-pill').first().click({timeout: 10_000});
-        const menu = target.locator('.phone-user-menu button').filter({hasText: title});
-        if (phone && await menu.count()) { await shot(target, `switch-menu-${title.source.toLowerCase() === 'замерщик' ? 'installer' : 'measurer'}`); await menu.first().click(); return; }
-        const visible = target.locator('[data-role-switch]:visible').filter({hasText: title});
-        if (await visible.count()) { await visible.first().click(); return; }
-        failures.push(`switch@${label}: no visible way to ${title.source}`);
-        await target.evaluate(() => { const other = (window as any).cloudOtherRoleCards()[0]; if (other) (window as any).cloudSwitchRole(other.id); });
+      const turn = async (target:any,title:RegExp,expected:string) => {
+        await target.locator('.rp-user-summary').click();
+        await target.locator('.rp-user-menu button').filter({hasText:title}).first().click({timeout:20000});
+        await role(target,expected);
       };
-      await turn(page, /Замерщик/i);
-      await role('measurer', 'switch inside the preview');
-      await page.waitForTimeout(1_500);
-      await shot(page, 'cabinet-measurer');
-      await readable(page, 'cabinet measurer dark');
-      await page.locator('#rolanpro-preview-exit').click();
-      await page.waitForURL((url: URL) => url.pathname === '/crm/team', {timeout: 20_000}).catch(() => failures.push(`exit@${label}: ended at ${page.url()}`));
+      await turn(page, /Кабинет:.*Замерщик/i,'measurer');
+      await shot(page,'cabinet-measurer');
+      await readable(page,'cabinet measurer dark');
+      await page.getByRole('button',{name:'Выйти из просмотра',exact:true}).click();
+      await page.waitForURL((url:URL)=>url.pathname==='/crm/team',{timeout:20000});
       await closeDarkSection(page);
 
       // The light theme of the same screen.
@@ -190,30 +195,34 @@ async function main() {
       await shot(light, 'team-light');
       await boss.close();
 
-      // 3. The person's own sign-in: both cabinets without signing out.
+      // 3. Own sign-in, role switch and reload; old URL is only a compatibility redirect.
       const staff = await signIn(EMAIL);
       const own = await staff.newPage();
-      await own.goto(`${base}/legacy-crm`, {waitUntil: 'networkidle'});
-      const ownRole = () => own.evaluate('typeof currentUser === "function" ? currentUser()?.role : null');
-      const first = await ownRole();
-      need(first === 'measurer' || first === 'installer', `sign-in@${label}: opened as ${first}`);
-      await own.waitForTimeout(1_000);
-      await shot(own, 'signed-in');
-      await readable(own, `signed in ${first}`);
-      await turn(own, first === 'installer' ? /Замерщик/i : /Специалист по установке/i);
-      await own.waitForTimeout(1_500);
-      need(await ownRole() === (first === 'installer' ? 'measurer' : 'installer'), `sign-in@${label}: the switch left the person as ${await ownRole()}`);
-      await shot(own, 'signed-in-switched');
-      await readable(own, 'switched');
-      if (await ownRole() === 'installer' && phone) {
-        await own.locator('.mobile-primary-nav button[aria-label="Ещё"]').click({timeout: 10_000}).catch((error: Error) => failures.push(`more@${label}: ${error.message}`));
-        const row = own.locator('.installer-more-row[data-role-switch]');
-        await row.first().waitFor({state: 'visible', timeout: 10_000}).catch(() => {});
-        need(await row.count() === 1, `more@${label}: ${await row.count()} switches in «Ещё»: ${(await own.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 600)}`);
-        await shot(own, 'installer-more');
+      await own.goto(`${base}/legacy-crm`,{waitUntil:'domcontentloaded'});
+      await own.waitForURL((url:URL)=>url.pathname==='/crm',{timeout:20000});
+      let frameOwn=await working(own);
+      const first=await frameOwn.evaluate('currentUser().role');
+      need(first==='installer'||first==='measurer', `sign-in@${label}: opened as ${first}`);
+      await role(own,first);
+      await shot(own,'signed-in');
+      await readable(own,`signed in ${first}`);
+      const switched=first==='installer'?'measurer':'installer';
+      await turn(own,first==='installer'?/Кабинет:.*Замерщик/i:/Кабинет:.*Специалист по установке/i,switched);
+      await shot(own,'signed-in-switched');
+      await readable(own,'switched');
+      await own.reload({waitUntil:'domcontentloaded'});
+      await role(own,switched);
+      // The common menu reaches work, payroll, profile, the combined documents/taxes, and tasks.
+      if(switched==='installer') {
+        for(const path of ['/crm/section/jobs','/crm/section/payroll','/crm/section/documents','/crm/section/profile','/crm/section/tasks']) {
+          await own.goto(base+path,{waitUntil:'domcontentloaded'});
+          const inner=await role(own,'installer');
+          assert.ok(await inner.locator('.app-content').isVisible());
+          assert.ok(own.url().includes(path));
+        }
       }
-      await own.reload({waitUntil: 'networkidle'});
-      need(await ownRole() === (first === 'installer' ? 'measurer' : 'installer'), `reload@${label}: the chosen role is not kept`);
+      assert.equal((await staff.request.get(base+'/api/v1/crm-ui/overview')).status(),403);
+      assert.equal((await staff.request.get(base+'/api/v1/crm-ui/money')).status(),403);
       await staff.close();
 
       const after = (await prisma.legacyWorkspace.findUniqueOrThrow({where: {workspace_id: 'primary'}})).payload as any;

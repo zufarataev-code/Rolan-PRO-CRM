@@ -8,13 +8,13 @@ export type CalendarViewerRole = "owner" | "manager" | "installer" | "measurer";
 export function calendarEventHref(event: Pick<CrmCalendarEvent, "projectId" | "consultationId" | "leadId"> & { kind?: string }, role: CalendarViewerRole, from = "/crm/calendar") {
   const field = role === "installer" || role === "measurer";
   const fieldReturn = safeCalendarReturnTo(from);
-  const legacy = "/legacy-crm" + (fieldReturn ? "?returnTo=" + encodeURIComponent(fieldReturn) : "");
-  if (event.kind === "task" && !event.projectId) return "/crm/tasks";
+  const visitReturn = fieldReturn ? "?returnTo=" + encodeURIComponent(fieldReturn) : "";
+  if (event.kind === "task" && !event.projectId) return field ? "/crm/section/tasks" : "/crm/tasks";
   if (!event.projectId) {
-    if (field) return event.consultationId ? `${legacy}#/consultation/${encodeURIComponent(event.consultationId)}` : "";
+    if (field) return event.consultationId ? `/crm/visits/${encodeURIComponent(event.consultationId)}${visitReturn}` : "";
     return event.leadId ? `/crm/leads#show=${encodeURIComponent(event.leadId)}` : "";
   }
-  return field ? `${legacy}#/order/${encodeURIComponent(event.projectId)}/card` : crmProjectOpenHref(event.projectId, from);
+  return crmProjectOpenHref(event.projectId, field ? (fieldReturn || "") : from);
 }
 
 /** An address of the working CRM: one page, its sections differ only by «#…» (see CrmLink). */

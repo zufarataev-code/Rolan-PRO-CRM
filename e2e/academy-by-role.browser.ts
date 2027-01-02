@@ -88,7 +88,7 @@ async function main() {
           const page = await context.newPage();
           page.on('pageerror', (error: Error) => failures.push(`pageerror@${at}: ${error.message}`));
           const office = person.role === 'owner' || person.role === 'manager';
-          await page.goto(base + (office ? '/crm/section/academy' : '/legacy-crm'), {waitUntil: 'domcontentloaded'});
+          await page.goto(base + '/crm/section/academy', {waitUntil: 'domcontentloaded'});
           let frame: any = null;
           for (let attempt = 0; attempt < 80 && !frame; attempt += 1) {
             const candidate = page.frames().find((item: any) => item.url().includes('legacy-crm'));
@@ -111,10 +111,9 @@ async function main() {
           need(await frame.evaluate('currentUser().role') === person.role, `${at}: opened as ${await frame.evaluate('currentUser().role')}`);
           // A field role goes there by its own menu item, not only by a direct call.
           if (!office) {
-            need(await frame.evaluate(`[...document.querySelectorAll('.app-sidebar [onclick], .app-sidebar button')].some(item => /Академия/.test(item.textContent || ''))`), `${at}: no Академия in the menu`);
+            need(await page.locator('.rp-side-brand a[href="/crm/section/academy"]').count() === 1, `${at}: no Академия in common menu`);
             if (person.role === 'installer') {
               // His cabinet has lessons of its own: they speak only of the installation too and lead on to his whole section.
-              await frame.evaluate(`selectAppView('installerMore'); installerDayGo('academy');`);
               const all = frame.getByRole('button', {name: 'Все материалы академии'});
               await all.waitFor({state: 'visible', timeout: 20_000});
               const lessons = await frame.evaluate(`document.querySelector('#iday').textContent`) as string;
@@ -218,9 +217,19 @@ async function main() {
             need(saved?.academyRecord?.lessons?.[lesson] === true, `${at}: the passed lesson is not saved: ${JSON.stringify(saved?.academyRecord || null)}`);
             need(saved?.academyRecord?.exams?.stage2?.total === 3, `${at}: the exam is not saved`);
             need(saved?.academyRecord?.lessons?.['installer-client-home'] === true && saved?.academyRecord?.exams?.['installer-client-home']?.correct === 5, `${at}: the short test is not saved: ${JSON.stringify(saved?.academyRecord || null)}`);
-            await page.reload({waitUntil: 'networkidle'});
-            await page.waitForTimeout(2_000);
-            need(await page.mainFrame().evaluate(`academyProgress()['${lesson}'] === true`), `${at}: the passed lesson is gone after a reload`);
+            await page.reload({waitUntil: 'domcontentloaded'});
+            // The role cabinet now lives inside the shared shell. Reload the real
+            // top-level address, then read the reloaded Academy frame, never the
+            // stale pre-reload document or the outer shell's JavaScript globals.
+            let reloaded: any = null;
+            for (let attempt = 0; attempt < 80 && !reloaded; attempt += 1) {
+              const candidate = page.frames().find((item: any) => item.url().includes('legacy-crm'));
+              if (candidate && await candidate.evaluate('typeof academyProgress === "function" && !!currentUser() && document.readyState === "complete" && !document.documentElement.hasAttribute("data-rp-boot")').catch(() => false)) reloaded = candidate;
+              else await page.waitForTimeout(500);
+            }
+            assert.ok(reloaded, `${at}: the Academy did not reopen in the common shell after a reload`);
+            need(await reloaded.evaluate('currentUser().role') === person.role, `${at}: reloaded as another role`);
+            need(await reloaded.evaluate(`academyProgress()['${lesson}'] === true`), `${at}: the passed lesson is gone after a reload`);
           }
           await context.close();
         }

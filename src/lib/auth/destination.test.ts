@@ -9,12 +9,12 @@ test("владелец и менеджер попадают в новый инт
 });
 
 test("полевые роли попадают в ту же рабочую CRM", () => {
-  assert.equal(destinationForRoles(["CONSULTANT"]), "/legacy-crm");
-  assert.equal(destinationForRoles(["INSTALLER"]), "/legacy-crm");
+  assert.equal(destinationForRoles(["CONSULTANT"]), "/crm");
+  assert.equal(destinationForRoles(["INSTALLER"]), "/crm");
 });
 
 test("при нескольких ролях выигрывает более широкая", () => {
-  assert.equal(destinationForRoles(["INSTALLER", "CONSULTANT"]), "/legacy-crm");
+  assert.equal(destinationForRoles(["INSTALLER", "CONSULTANT"]), "/crm");
   assert.equal(destinationForRoles(["MANAGER", "CONSULTANT"]), "/crm");
 });
 

@@ -126,7 +126,7 @@ async function main(){
       assert.equal(await period.getByRole("button",{name:modeText,exact:true}).getAttribute("aria-pressed"),"true");
       if(role==="owner"&&width===390||role==="installer"&&width===390){
         await page.locator(`a[href*="${id}"]:visible`).first().click();
-        await page.waitForURL((url:URL)=>url.pathname==="/legacy-crm"||url.pathname.startsWith("/crm/projects/"));
+        await page.waitForURL((url:URL)=>url.pathname.startsWith("/crm/projects/"));
         await page.goBack();
         await page.waitForURL(expected,{timeout:30_000});
         await page.locator(`a[href*="${id}"]:visible`).first().waitFor({timeout:30_000});

@@ -25905,6 +25905,17 @@ function parseHash() {
   const consultationHash = h.match(/^#\/consultation\/([^/?#]+)\/?$/);
   if (consultationHash) { state.view = 'dashboard'; state.openOrderId = null; pendingConsultationCard = decodeURIComponent(consultationHash[1]); openPendingConsultationCard(); }
   if (/^#\/menu\/?$/.test(h) && currentUser()?.role === 'measurer') { state.view = 'dashboard'; state.openOrderId = null; state.mobileSidebarOpen = true; }
+  // The common frame opens the same existing field functions, using its canonical section registry.
+  const fieldSection = h.match(/^#\/(tasks|payroll|analytics|documents|academy|gena|profile|notifications)\/?$/)?.[1];
+  const fieldRole = currentUser()?.role;
+  if (typeof window !== 'undefined' && window.__RP_FIELD_ROLE__ && fieldSection && (fieldRole === 'installer' || fieldRole === 'measurer')) {
+    if (fieldRole === 'installer' && ['documents','gena','academy'].includes(fieldSection)) {
+      state.view = 'installerMore'; installerDayBox().sub = fieldSection === 'documents' ? 'docs' : fieldSection;
+    } else if (fieldSection === 'profile' && fieldRole === 'installer') state.view = 'installerProfile';
+    else if (['tasks','payroll','analytics','academy','notifications'].includes(fieldSection)) state.view = fieldSection;
+    state.openOrderId = null;
+    if (fieldSection === 'notifications') { state.modal = null; try { markAllRead(); } catch (_) {} }
+  }
   if (/^#\/dashboard\/?$/.test(h)) { state.view = 'dashboard'; state.openOrderId = null; }
   // The new interface (/crm) has one menu for every section; a section it has
   // not redrawn yet opens here by its address: #/section/<key>.
@@ -26359,7 +26370,8 @@ function closeMobileSidebar() {
 // A standalone field project card keeps only a return destination inside the shared calendar.
 function fieldCalendarReturnHref() {
   try {
-    const value = new URLSearchParams(String(location.search || '')).get('returnTo') || '';
+    const query = typeof window !== 'undefined' && window.top !== window.self ? window.parent.location.search : location.search;
+    const value = new URLSearchParams(String(query || '')).get('returnTo') || '';
     return value.length <= 1800 && /^\/crm\/calendar(?:\?[A-Za-z0-9_=&-]+)?$/.test(value) ? value : '';
   } catch (error) { return ''; }
 }
@@ -26375,7 +26387,9 @@ async function returnFromFieldCalendarProject() {
 function openFieldCalendar() {
   state.view = 'dashboard';
   state.openOrderId = null;
-  location.assign(fieldCalendarReturnHref() || '/crm/calendar');
+  const href = fieldCalendarReturnHref() || '/crm/calendar';
+  if (typeof window !== 'undefined' && window.top !== window.self && typeof window.crmStay === 'function') window.crmStay(href);
+  else location.assign(href);
   return '<div class="card">Открываем календарь…</div>';
 }
 
@@ -26384,6 +26398,11 @@ function selectAppView(key) {
   if (state.installerDay) { state.installerDay.sub = ''; state.installerDay.form = {}; }
   // Owner, 2026-12-23/24: one calendar for everyone. Installers and measurers open the unified CRM calendar.
   if (key === 'calendar' && (user?.role === 'installer' || user?.role === 'measurer')) { openFieldCalendar(); return; }
+  if (typeof window !== 'undefined' && window.__RP_FIELD_ROLE__ && (user?.role === 'installer' || user?.role === 'measurer')) {
+    const target = key === 'workday' || key === 'measurements' ? 'dashboard' : key;
+    const href = (window.__RP_FIELD_PATHS__ || {})[target];
+    if (href && window.top !== window.self && window.parent.location.pathname !== href && typeof window.crmStay === 'function') { window.crmStay(href); return; }
+  }
   if (key === 'workday' && user?.role === 'installer') { state.view = 'dashboard'; location.hash = '#/dashboard'; render(); return; }
   if (key === 'roleTesting' && user?.role === 'owner') { window.openRoleTesting?.(); return; }
   if (key === 'installerOps' && (user?.role === 'owner' || user?.role === 'manager')) {
@@ -34384,7 +34403,7 @@ function renderInstallerProfile() {
       <h3>Договоры</h3>
       ${contracts.length ? contracts.map(doc => `<a class="btn-ghost" href="${academyEsc(doc.url || '#')}" target="_blank" rel="noopener">${academyEsc(doc.name || 'Договор')}</a>`).join('') : '<p>Подписанных договоров пока нет.</p>'}
     </div>
-  </section>`;
+  ${window.__RP_FIELD_ROLE__ === 'installer' ? `<div class="card"><h3>Рабочие действия</h3><button type="button" class="btn-ghost" onclick="installerOpenProblem()">Сообщить о проблеме</button>${installerShiftOn() ? '<button type="button" class="btn-ghost" onclick="stopCanonicalInstallerShift()">Завершить смену</button>' : ''}</div>` : ''}</section>`;
 }
 function installerSavePayout() {
   const u = currentUser();
@@ -58189,6 +58208,18 @@ function cloudSelectRole(userId) {
   if (!cloudAllowedLegacyIds.includes(userId)) return;
   const user = getUser(userId);
   if (!user) return;
+  if (window.__RP_FIELD_ROLE__ && ['installer','measurer'].includes(user.role) && window.__RP_FIELD_ROLE__ !== user.role) {
+    // Do not abandon an unsaved field edit when switching between two assigned roles.
+    const change = async () => {
+      try {
+        if (!window.__RP_FIELD_PREVIEW__ && typeof cloudHasPendingChanges === 'function' && cloudHasPendingChanges() && (typeof cloudPersistConfirmed !== 'function' || !await cloudPersistConfirmed())) { alert('Изменения ещё не сохранены. Повторите переключение.'); return; }
+        document.cookie = `rp_field_card=${user.role}; path=/; max-age=31536000; SameSite=Lax`;
+        localStorage.setItem('rolanpro_cloud_card', userId);
+        window.top.location.assign('/crm');
+      } catch (_) { alert('Не удалось переключить роль. Повторите попытку.'); }
+    };
+    void change(); return;
+  }
   try { localStorage.setItem('rolanpro_cloud_card', userId); } catch (_) {}
   loginAsUser(user);
   cloudRememberDeviceView();
@@ -58673,7 +58704,7 @@ async function cloudBoot() {
     const serverRoleCodes = Array.isArray(cloudCurrentUser.roles) ? cloudCurrentUser.roles : [];
     const roleCards = serverRoleCodes.length === 1 && authenticatedLegacyRole ? allowedCards.filter(card => card.role === authenticatedLegacyRole) : [];
     const cardChoices = roleCards.length ? roleCards : allowedCards;
-    const firstAllowed = cardChoices.find(card => card.id === rememberedCard) || cardChoices[0];
+    const firstAllowed = cardChoices.find(card => card.role === window.__RP_FIELD_ROLE__) || cardChoices.find(card => card.id === rememberedCard) || cardChoices[0];
     // Multi-role employees have one server-derived card per role; never rewrite their roles here.
     const roleWasSynchronized = Boolean(
       allowedCards.length === 1 && firstAllowed && authenticatedLegacyRole && firstAllowed.role !== authenticatedLegacyRole,

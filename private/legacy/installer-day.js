@@ -150,6 +150,11 @@ function installerDayTop() {
   try { window.scrollTo(0, 0); } catch (error) { /* the place on the page only */ }
 }
 function installerDayGo(sub) {
+  if (window.__RP_FIELD_ROLE__ === 'installer' && window.top !== window.self && typeof window.crmStay === 'function') {
+    const section = sub === '' && state.view === 'installerMore' ? 'installerProfile' : ({docs:'documents',academy:'academy',gena:'gena'})[sub];
+    const href = (window.__RP_FIELD_PATHS__ || {})[section];
+    if (href && window.parent.location.pathname !== href) { window.crmStay(href); return; }
+  }
   const box = installerDayBox();
   box.sub = sub;
   box.form = {};
