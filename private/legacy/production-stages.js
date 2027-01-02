@@ -3241,7 +3241,7 @@ function calendarEventsForOrder(o, type) {
   // are shown once, with the source ID, even after a subsequent manual schedule edit.
   const remaining = live.filter(ev => {
     if (type === 'install' && replaces && o.installationAt === replaces && !o.serviceSchedules?.length && ev.id === `${o.id}_install_installationAt`) return false;
-    return !historical.some(source => source.dt.getTime() === ev.dt.getTime());
+    return !historical.some(source => source.dt.getTime() === ev.dt.getTime() || (ev.historicalActual && type==='measure' && new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(source.dt) === String(o.historicalMeasurementDate)));
   });
   return [...remaining, ...historical].sort((a,b) => a.dt - b.dt || a.id.localeCompare(b.id));
 }
@@ -3282,7 +3282,8 @@ function calendarPrimaryEventsForOrder(o, type) {
     o,
     kind: type,
     dt: calendarEventInstant(x.at),
-    info,
+    info: x.historicalActual ? {...info,title:'Замер · факт'} : info,
+    historicalActual: x.historicalActual===true,
     note: x.note || '',
   })).filter(ev => ev.dt);
 }

@@ -637,5 +637,5 @@ function calendarEventDatesForOrder(o, type) {
     return fields.map(field => o[field] ? ({ at: o[field], source: field }) : null).filter(Boolean);
   }
   const info = orderEventInfo(type);
-  return info.field && o[info.field] ? [{ at: o[info.field], source: info.field }] : [];
+  return calendarHistoricalMeasurementDate(o,type,info.field && o[info.field] ? [{ at: o[info.field], source: info.field }] : []);
 }
