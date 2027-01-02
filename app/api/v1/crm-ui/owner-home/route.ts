@@ -26,6 +26,7 @@ import {
   type OwnerOrder,
   type OwnerPeriod,
 } from "@/features/crm-shell/owner-home";
+import { currentWork } from "@/features/crm-shell/current-work";
 import { adReport } from "@/features/crm-shell/advertising";
 import type { CrmLeadLinks, CrmCalendar, CrmOverview, CrmProjectsBoard } from "@/features/crm-shell/types";
 
@@ -162,6 +163,7 @@ export async function GET(request: NextRequest) {
 
   return apiSuccess({
     ...periodData,
+    work: currentWork(board, calendar, overview.balances?.review ?? []),
     overview,
     marginFloor: rules.marginThresholdPercent,
     marginQueue: cards

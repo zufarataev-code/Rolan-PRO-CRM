@@ -110,6 +110,9 @@ function crmShellMarkerWorkKinds(o) {
   if (typeof projectServiceGroups !== 'function' || typeof installWorkKind !== 'function') return [];
   try { return [...new Set(projectServiceGroups(o).map(installWorkKind))]; } catch (_) { return []; }
 }
+function crmWorkFinished(o) {
+  return ["installation_done","act_signed","payment_received","completed","review_received"].includes(o.status);
+}
 function crmShellCard(o) {
   const client = getClient(o.clientId) || {};
   const revenue = Number(orderKanbanRevenue(o)) || 0;
@@ -126,6 +129,8 @@ function crmShellCard(o) {
     address: crmShellAddress(o, client),
     miles: typeof projectOneWayMiles === 'function' ? projectOneWayMiles(o) : 0,
     status: statusLabel(o.status),
+    stageCode: o.status || "",
+    workDone: crmWorkFinished(o),
     sum: revenue,
     paid,
     // The CRM's one debt rule: a price the client has not agreed to is not owed (orderClientOwes), and an old
@@ -261,13 +266,12 @@ function crmShellMoneyIncome(rows, start, end) {
 /** Keep the full contract register and split it by completion for both financial screens.
  * Never post a receipt, change a contract or infer a reversal from equal manual entries. */
 function crmShellMoneyDebt(user) {
-  const finished = new Set(['installation_done','act_signed','payment_received','completed','review_received']);
   const seen = new Set(), rows = [], review = [];
   for (const order of financialOrders(crmShellOrders(user))) {
     if (!order.id || seen.has(order.id) || ['cancelled','canceled','lost','archived'].includes(order.status)) continue;
     seen.add(order.id);
     const card = crmShellCard(order);
-    const done = finished.has(order.status);
+    const done = crmWorkFinished(order);
     const external = user.role === 'owner' && crmShellExternalSaleEvidence(order);
     const paid = crmShellCents(Math.max(Number(orderPaidTotal(order)) || 0, Number(order.paid) || 0));
     const sum = crmShellCents(external ? external.price : card.sum);
@@ -970,19 +974,29 @@ function crmShellProjects(user) {
     // Owner, 2026-12-18: «проекты… должны быть то, что мы последние добавили» — an open stage shows the project
     // added last on top (one made from a lead too); the closed stage keeps the last finished on top.
     const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)) : [...items].sort(crmNewestFirst);
-    return { id: stage.id, title: stage.title, color: stage.color, count: items.length,
-      sum: items.reduce((sum, order) => sum + (Number(orderKanbanRevenue(order)) || 0), 0),
-      hidden: items.length - shown.length, cards: shown.map(order => {
+    const cards = shown.map(order => {
         const card = crmShellCard(order);
-        if (user.role !== 'owner') return card;
+        const directions = crmShellMarkerDirections(order);
+        const markers = {markerDirections:directions, markerWorkKinds:crmShellMarkerWorkKinds(order)};
+        if (user.role !== 'owner') return {...card,...markers};
+        const external = crmShellExternalSaleEvidence(order);
+        if (external) {
+          card.sum = external.price;
+          card.paid = crmShellCents(Math.max(orderPaidTotal(order) || 0,Number(order.paid)||0));
+          card.debt = crmShellCents(Math.max(0,external.price-card.paid));
+          card.externalReview = true;
+          card.next = "Сверить принятое КП и услугу";
+        }
         // Pre-tax contribution margin, the same direct costs the project economics already count.
         let marginPct = null;
         try {
           const margin = typeof projectNetMargin === 'function' ? projectNetMargin(order) : null;
           if (margin && Number(margin.price) > 0) marginPct = Math.round(((Number(margin.price) - Number(margin.directCosts)) / Number(margin.price)) * 1000) / 10;
         } catch (error) { marginPct = null; }
-        return Object.assign({}, card, { marginPct, markerDirections: crmShellMarkerDirections(order), markerWorkKinds: crmShellMarkerWorkKinds(order) });
-      }) };
+        return Object.assign({}, card, { marginPct:external ? null : marginPct, ...markers });
+      });
+    return {id:stage.id, title:stage.title, color:stage.color, count:items.length,
+      sum:cards.reduce((sum,card)=>sum+card.sum,0), hidden:items.length-shown.length, cards};
   });
   // The list sets a client's tags itself, so it gets the shared list of tags (id, name, colour).
   let tagList = [];
@@ -1136,6 +1150,7 @@ function crmShellCalendar(user, from, to) {
     return {
       id: String(ev.id),
       kind: ev.kind,
+      ...(ev.kind === 'install' && o.installationTentative === true ? { tentative:true } : {}),
       workKind,
       workKinds: orderKinds,
       // Field roles never see prices (Owner: монтажники не видят цен в названиях услуг).
@@ -1244,6 +1259,7 @@ function crmShellCalendar(user, from, to) {
     events.push({
       id: `task:${task.id}`,
       kind: 'task',
+      ...(typeof task.tentative === 'boolean' ? { tentative:task.tentative } : {}),
       workKind,
       workKinds: workKind ? [workKind] : [],
       service: '',

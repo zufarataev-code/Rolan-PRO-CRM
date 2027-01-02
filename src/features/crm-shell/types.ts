@@ -3,6 +3,9 @@
 export type CrmShellUser = { id: string; name: string; role: "owner" | "manager" | "installer" | "measurer"; roleLabel: string };
 
 export type CrmProjectCard = {
+  stageCode?: string;
+  workDone?: boolean;
+  externalReview?: boolean;
   id: string;
   number: string;
   client: string;
@@ -339,6 +342,7 @@ export type CrmLeadLink = {
 export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, CrmLeadLink> };
 
 export type CrmCalendarEvent = {
+  tentative?: boolean;
   id: string;
   kind: "consultation" | "measure" | "install" | "complaint" | "task";
   /** Paint metadata only; not part of the existing work filters. */

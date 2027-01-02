@@ -81,8 +81,17 @@ ${EMERALD} :where(${DARK_BOXES.join(", ")})${NOT_DOCUMENT} {
 }
 ${EMERALD} :where(.btn-ghost, .tag) { background: #145a4c !important; }
 /* Workspace sheets inherit their actual background from the CRM dialog theme. */
-html[data-rp-embed="1"][data-rp-crm-theme="emerald"] body #app :is(.order-workspace-modal-body:not(.hist-page),.rp-dirwin-body,.project-estimate-kpi,.project-estimate-quick-card,.estimate-pane .project-estimate-quick,.project-estimate-footer,.mm-layout,.ts-modal) {
+${EMERALD} #app :is(.order-workspace-modal-body:not(.hist-page),.rp-dirwin-body,.project-estimate-kpi,.project-estimate-quick-card,.estimate-pane .project-estimate-quick,.project-estimate-footer,.mm-layout,.ts-modal) {
   ${LIGHT_INK} ${ALIASES}
+}
+${EMERALD} #app button.install-row.open[data-install-whole] {
+  ${LIGHT_INK} ${ALIASES}
+  background: #103d38 !important;
+}
+${EMERALD} #app button.install-row.open[data-install-whole] .install-row-go { color: var(--ink-info) !important; }
+${EMERALD} #app .estimate-dialog :is(.project-estimate-kpi,.project-estimate-quick-card) {
+  ${LIGHT_INK} ${ALIASES}
+  background: #0f3d30 !important;
 }
 /* One window or room opened beside the list of sizes: its light boxes stand on the panel's own dark ground. */
 ${EMERALD} .mm-cs-panel :is(.manager-window-card, .manager-window-card-head, .manager-window-service-bar, .manager-room-focus-head, .manager-measure-services, .manager-size-placeholder) { ${LIGHT_INK} ${ALIASES} }

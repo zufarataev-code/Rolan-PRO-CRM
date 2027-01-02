@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import type { currentWork } from "./current-work";
+import { TENTATIVE_COLOR } from "./calendar";
 import { ServiceProfit } from "./dashboard-charts";
 import { DirectionProfit } from "./direction-profit";
 import { OwnerSaleIndicators } from "./owner-sale-indicators";
@@ -25,6 +27,7 @@ const UNITS: { id: OwnerPeriod; title: string }[] = [
 ];
 
 type OwnerHomePayload = {
+  work: ReturnType<typeof currentWork>;
   period: OwnerPeriod;
   shift: number;
   label: string;
@@ -72,6 +75,43 @@ function routeDay(calendar: CrmCalendar) {
 }
 const days = (count: number) => `${count} ${plural(count, "день", "дня", "дней")}`;
 
+function WorkQueue({ work }: { work: OwnerHomePayload["work"] }) {
+  const [group, select] = useState<"visits"|"waiting"|"review">("visits");
+  const [expanded, expand] = useState(false);
+  const rows = work[group];
+  const date = (day:string) => day.slice(5).split("-").reverse().join(".");
+  return (
+    <MoneyCard className="is-wide" label="Текущие дела" title="Текущие дела">
+      <div className="flex flex-wrap items-center gap-2">
+        {([["visits","Выезды"],["waiting","Ждём"],["review","Сверить"]] as const).map(([key,label]) => (
+          <button key={key} type="button" className="min-h-11 rounded-lg border px-3 text-sm font-semibold"
+            aria-pressed={group===key} onClick={()=>{select(key);expand(false);}}
+            style={group===key ? {background:"var(--rp-action)",color:"var(--rp-on-action)"} : undefined}>
+            {label} · {work[key].length}
+          </button>
+        ))}
+        <Link className="ml-auto py-2 text-sm underline" href="/crm/calendar">Календарь ↗</Link>
+      </div>
+      <p className="crm-m-note">{group==="visits" ? `${date(work.today)} – ${date(work.to)} · Лос-Анджелес. Розовым отмечены предварительные даты.` :
+        group==="waiting" ? "Проекты без следующей даты монтажа" : "Расхождения в датах, этапах и платежах"}</p>
+      <div aria-live="polite">
+        {!rows.length ? <p className="py-2 text-sm">В этом списке пока пусто.</p> : null}
+        {rows.slice(0,expanded ? rows.length : 5).map((row,i) => (
+          <Link key={i} href={row.id ? projectLink(row.id,HOME) : `/crm/calendar?mode=day&day=${row.day}&selected=${row.day}`}
+            className="grid min-h-11 items-center gap-1 border-t py-2 text-sm sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,2fr)] sm:gap-3">
+            <span className="font-semibold tabular-nums" style={row.tentative ? { borderLeft:`5px solid ${TENTATIVE_COLOR}`,paddingLeft:6 } : undefined}>
+              {row.day ? `${date(row.day)} · ${row.time || "без времени"}` : row.number}
+            </span>
+            <b className="wrap-anywhere">{row.client}</b>
+            <span className="wrap-anywhere">{row.reason}</span>
+          </Link>
+        ))}
+      </div>
+      {rows.length>5 ? <button className="min-h-11 text-sm underline" type="button" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded ? "Свернуть" : `Показать ещё ${rows.length-5}`}</button> : null}
+    </MoneyCard>
+  );
+}
+
 export function OwnerHome() {
   const [period, setPeriod] = useState<OwnerPeriod>("week");
   const [shift, setShift] = useState(0);
@@ -114,6 +154,7 @@ export function OwnerHome() {
           .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days td.crm-home-ad-cell { grid-column:1/-1; }
         }
       `}</style>
+      {initial.data?.work ? <WorkQueue work={initial.data.work} /> : null}
       <MoneyCard className="is-wide is-ok-card" label="Период" title="Период">
         <PeriodBar<OwnerPeriod> value={{ unit: period, offset: shift }} options={UNITS} label="Период" range={data?.label ?? ownerPeriodLabel(period, ownerPeriodRange(period, shift))} onChange={(next) => { setPeriodChanged(true); setPeriod(next.unit); setShift(next.offset); }} />
       </MoneyCard>

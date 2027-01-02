@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { money, moneyExact, plural } from "@/features/crm-shell/format";
 import { MoneyCard, MoneyChip, MoneyTile, projectLink, weekText } from "@/features/crm-shell/money-ui";
@@ -164,12 +164,13 @@ export default function CrmHomePage() {
 }
 
 function OfficeHomePage() {
+  const [revision, refresh] = useState(0);
   const { data, error, loading, reload } = useCrmData<CrmOverview>("/api/v1/crm-ui/overview?period=week&shift=0");
   const today = useViewerToday();
   const owner = data?.user.role === "owner";
   return (
     <div className="crm-m-page">
-      <PageHeader title={owner ? "Пульт владельца" : "Главная"} loading={loading} onReload={() => void reload()}>
+      <PageHeader title={owner ? "Пульт владельца" : "Главная"} loading={loading} onReload={() => { void reload(); if (owner) refresh(value => value+1); }}>
         <QuickProjectButton className="rp-create">
           <span className="rp-create-long">+ Создать проект</span>
           <span className="rp-create-short">+ Проект</span>
@@ -177,7 +178,7 @@ function OfficeHomePage() {
       </PageHeader>
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
-      {data && owner ? <OwnerHome /> : null}
+      {data && owner ? <OwnerHome key={revision} /> : null}
       {data && !owner ? (
         <div className="crm-m-grid is-home">
           <Urgent data={data} today={today} />

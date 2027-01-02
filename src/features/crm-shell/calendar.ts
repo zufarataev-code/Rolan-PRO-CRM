@@ -117,6 +117,16 @@ export const CALENDAR_WORK_COLORS = {
   other: "#f59e0b",
 } as const;
 
+export const TENTATIVE_COLOR = "#f9a8d4";
+const tentativePrefix = /^Предварительно\s*·\s*/iu;
+export function isTentative(event: { kind: string; tentative?: boolean; title?: string }) {
+  // Tasks saved in the previous version only carry the explicit label.
+  return event.tentative ?? (event.kind === "task" && tentativePrefix.test(event.title || ""));
+}
+export function calendarTitle(event: { kind: string; title: string; service?: string; tentative?: boolean }) {
+  const label = event.title || event.service || "";
+  return isTentative(event) ? "Предварительно · " + label.replace(tentativePrefix, "") : label;
+}
 export const CALENDAR_WORK_LEGEND = [
   { id: "electric", title: "Электрика", color: CALENDAR_WORK_COLORS.electric },
   { id: "finish", title: "Стройка", color: CALENDAR_WORK_COLORS.finish },
@@ -160,7 +170,8 @@ export function installerJobWorkCounts(events: Array<{ id: string; kind: string;
 }
 
 /** A service card uses its work colour. A task uses the colour saved on the task. Other events keep the kind colour. */
-export function calendarEventColor(event: { kind: string; color?: string; workKind?: string; markerWorkColor?: string }) {
+export function calendarEventColor(event: { kind: string; title?: string; tentative?: boolean; color?: string; workKind?: string; markerWorkColor?: string }) {
+  if (isTentative(event)) return TENTATIVE_COLOR;
   // Only the calendar rendering uses the scoped service paint; the original color and work filters stay intact.
   if (event.kind === "install" && event.markerWorkColor) return event.markerWorkColor;
   if ((event.kind === "install" || event.kind === "task") && event.color) return event.color;

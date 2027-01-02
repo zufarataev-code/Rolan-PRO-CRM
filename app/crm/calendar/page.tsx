@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ColourChips } from "@/features/crm-shell/project-colour-chips";
 import { PeriodBar } from "@/features/crm-shell/period-bar";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
-import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarPeriodLabel, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, serviceCountLabel, shiftAnchor, softHyphens, solidCardColors, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
+import { isTentative, calendarTitle, TENTATIVE_COLOR, CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarPeriodLabel, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, serviceCountLabel, shiftAnchor, softHyphens, solidCardColors, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
 import { calendarViewHref, readCalendarView, type CalendarView } from "@/features/crm-shell/calendar-view";
 import { calendarEventHref } from "@/features/crm-shell/calendar-route";
 import { CrmLink } from "@/features/crm-shell/crm-link";
@@ -39,6 +39,8 @@ function useEventHref(event: CrmCalendarEvent) {
   return calendarEventHref(event, role, useContext(CalendarReturnContext));
 }
 
+const tentativeOutline = (event:CrmCalendarEvent): CSSProperties => isTentative(event) ? {outline:"1px dashed currentColor",outlineOffset:"-3px"} : {};
+
 /** The large card of one visit: time, type, the whole client name, the people and the address. Nothing is cut. */
 function EventCard({ event, onOpenTask }: { event: CrmCalendarEvent; onOpenTask?: (taskId: string) => void }) {
   const body = (
@@ -46,7 +48,7 @@ function EventCard({ event, onOpenTask }: { event: CrmCalendarEvent; onOpenTask?
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
         <b className="crm-cal-event-kind min-w-0 text-xs">
           {event.mapNumber ? <span className="crm-cal-num mr-1">{event.mapNumber}</span> : null}
-          {event.lead ? "Лид · " : ""}{event.title || event.service}
+          {event.lead ? "Лид · " : ""}{calendarTitle(event)}
         </b>
         <span className="shrink-0 text-xs font-semibold tabular-nums">{event.time}</span>
       </div>
@@ -70,8 +72,8 @@ function EventCard({ event, onOpenTask }: { event: CrmCalendarEvent; onOpenTask?
     </>
   );
   // Owner, 2026-12-30: calendar cards are filled with the visit colour, the same colours as the counter chips.
-  const className = "bg-card crm-cal-event";
-  const style = cardPaint(calendarEventColor(event));
+  const className = cn("bg-card crm-cal-event", isTentative(event) && "is-tentative");
+  const style = { ...cardPaint(calendarEventColor(event)), ...tentativeOutline(event) };
   const href = useEventHref(event);
   if (event.kind === "task" && onOpenTask) {
     return <div role="button" tabIndex={0} className={className} style={style} onClick={() => onOpenTask(event.id)} onKeyDown={(key) => { if (key.key === "Enter" || key.key === " ") { key.preventDefault(); onOpenTask(event.id); } }}>{body}</div>;
@@ -90,10 +92,10 @@ function crewInitials(name: string) {
 function ServiceRow({ event }: { event: CrmCalendarEvent }) {
   const people = eventPeople(event);
   // A production stage has no service name: its own title comes in the note.
-  const name = event.service || (event.kind === "install" && event.note) || event.title;
+  const name = (isTentative(event) ? "Предварительно · " : "") + (event.service || (event.kind === "install" && event.note) || event.title);
   const tip = [event.time, name, event.note === name ? "" : event.note, event.client, event.people, event.address].filter(Boolean).join(" · ");
   return (
-    <CrmLink href={useEventHref(event)} className="crm-cal-row" style={cardPaint(calendarEventColor(event))} title={tip}>
+    <CrmLink href={useEventHref(event)} className="crm-cal-row" style={{ ...cardPaint(calendarEventColor(event)), ...tentativeOutline(event) }} title={tip}>
       <span className="crm-cal-row-time">{event.time}</span>
       <span className="crm-cal-row-kind">{event.mapNumber ? `${event.mapNumber} · ` : ""}{name}</span>
       <ColourChips directions={event.markerDirections} compact />
@@ -149,7 +151,7 @@ function DayCards({ events, className, onOpenTask }: { events: CrmCalendarEvent[
  * the address stay on the full card, which a tap opens.
  */
 function WeekCard({ event, onOpenTask }: { event: CrmCalendarEvent; onOpenTask?: (taskId: string) => void }) {
-  const kind = `${event.lead ? "Лид · " : ""}${event.title || event.service}`;
+  const kind = `${event.lead ? "Лид · " : ""}${calendarTitle(event)}`;
   const tip = [event.time, kind, event.client, event.address].filter(Boolean).join(" · ");
   // Owner, 2026-12-26: «фон должен быть полностью цветным». The whole card takes its kind's colour, with
   // letters in the ink that reads on it. Each word of the client stays whole on its own line; a word wider
@@ -163,7 +165,7 @@ function WeekCard({ event, onOpenTask }: { event: CrmCalendarEvent; onOpenTask?:
     {words.length ? <span className="crm-wk-client">{words.map((word, i) => <span key={i} className="crm-wk-word">{word}</span>)}</span> : null}
   </>);
   const className = event.kind === "task" ? "bg-card crm-cal-event crm-wk-card crm-wk-task" : "bg-card crm-cal-event crm-wk-card";
-  const style = { ...kindStyle(calendarEventColor(event)), "--crm-wk-bg": bg, "--crm-wk-card-ink": ink } as CSSProperties;
+  const style = { ...tentativeOutline(event), ...kindStyle(calendarEventColor(event)), "--crm-wk-bg": bg, "--crm-wk-card-ink": ink } as CSSProperties;
   const href = useEventHref(event);
   if (event.kind === "task" && onOpenTask) {
     return <div role="button" tabIndex={0} className={className} style={style} title={tip} aria-label={tip} onClick={() => onOpenTask(event.id)} onKeyDown={(key) => { if (key.key === "Enter" || key.key === " ") { key.preventDefault(); onOpenTask(event.id); } }}>{body}</div>;
@@ -413,6 +415,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           {CALENDAR_WORK_LEGEND.map((item) => (
             <li key={item.id}><i style={{ background: item.color }} />{item.title}</li>
           ))}
+          <li><i style={{ background: TENTATIVE_COLOR, border:"1px dashed currentColor" }} />Предварительно</li>
         </ol>
         {/* On a phone's week the map switch is a small icon here, so the week grid shows at once. */}
         {mode === "week" ? (
@@ -485,8 +488,8 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                   </span>
                   <span className="hidden gap-0.5 lg:grid">
                     {events.slice(0, 3).map((event) => (
-                      <span key={event.id} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={cardPaint(calendarEventColor(event))}>
-                        {event.time} {event.service || event.client}<ColourChips directions={event.markerDirections} compact />
+                      <span key={event.id} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={{ ...cardPaint(calendarEventColor(event)), ...tentativeOutline(event) }}>
+                        {isTentative(event) ? "Предв. · " : ""}{event.time} {event.service || event.client || event.title}<ColourChips directions={event.markerDirections} compact />
                       </span>
                     ))}
                     {events.length > 3 ? <span className="text-muted-foreground text-[11px]">ещё {events.length - 3}</span> : null}

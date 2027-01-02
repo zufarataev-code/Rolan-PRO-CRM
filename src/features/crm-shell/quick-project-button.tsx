@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { AddressFields, AddressInput } from "@/features/crm-shell/address-input";
 import { EMPTY_ADDRESS_PARTS, joinAddress, type AddressParts } from "@/features/crm-shell/address-suggest";
-import { CHANNELS, COMPANY_TYPES, QUICK_SOURCES, intakeFieldErrors, type ClientHit } from "@/features/crm-shell/quick-project";
+import { INTAKE_SERVICES, CHANNELS, COMPANY_TYPES, QUICK_SOURCES, intakeFieldErrors, type ClientHit } from "@/features/crm-shell/quick-project";
 import { contactFieldRules, requiredFieldRules, type StageFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { refreshWorkingCrm } from "@/features/crm-shell/working-frame";
 
@@ -136,7 +136,9 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const extras = sites.map((line) => line.trim()).filter(Boolean);
+    const serviceId = String(form.get("initialDirection") || "");
     const problems = intakeFieldErrors({
+      serviceId,
       clientId: picked?.id,
       firstName: picked ? picked.name : firstName,
       lastName,
@@ -188,6 +190,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
           whatsappConsent: form.get("whatsappConsent") === "on",
           birthday: form.get("birthday"),
           notes: form.get("notes"),
+          serviceId,
           siteType: accountType === "b2b" ? "COMMERCIAL" : "RESIDENTIAL",
           objectAddresses: extras,
           contacts: accountType === "b2b" ? contacts.filter((item) => item.name.trim()) : [],
@@ -293,6 +296,12 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
                   {relationship === "regular" ? <small>После сохранения появится ссылка: клиент сам заполнит данные компании.</small> : null}
                 </label>
               ) : null}
+              <label>Направление работ
+                <select name="initialDirection" defaultValue="">
+                  <option value="">Уточнить при подборе услуги</option>
+                  {INTAKE_SERVICES.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+                </select>
+              </label>
               <label className={fieldErrors.source ? "is-bad" : ""}>Источник
                 <select name="source" value={source} onChange={(event) => setSource(event.target.value)} aria-invalid={Boolean(fieldErrors.source)}>
                   <option value="">Выберите источник</option>

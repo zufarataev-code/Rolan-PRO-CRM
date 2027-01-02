@@ -1,5 +1,6 @@
 "use client";
 
+import { TENTATIVE_COLOR, isTentative } from "./calendar";
 import { crmPortalHost } from "./dialog-surface";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -11,6 +12,7 @@ export type TaskFormProject = { id: string; number: string; client: string; addr
 export type TaskFormPerson = { id: string; name: string; role: string };
 export type TaskFormPalette = { id: string; title: string; color: string };
 export type TaskFormDraft = {
+  tentative?: boolean;
   id?: string;
   title: string;
   date: string;
@@ -80,7 +82,10 @@ export function TaskFormDialog({
         const model = body.data;
         setModel(model);
         const existing = model.task;
-        setDraft(existing ?? {
+        setDraft(existing ? calendar ? {
+          ...existing, tentative: isTentative({ ...existing, kind: "task" }),
+          title: existing.title.replace(/^Предварительно\s*·\s*/iu, ""),
+        } : existing : {
           title: "",
           date: day,
           time: time || "",
@@ -209,7 +214,14 @@ export function TaskFormDialog({
           {error ? <p className="text-sm font-semibold text-[#8f2027]" role="alert">{error}</p> : null}
           {!draft || !model ? <p className="text-sm">Открываю форму…</p> : (
             <>
-              <fieldset className="grid gap-2">
+              {calendar ? (
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border p-2 text-sm">
+                  <input type="checkbox" className="size-5" checked={!!draft.tentative} onChange={e => setDraft({ ...draft, tentative:e.target.checked })} />
+                  <i aria-hidden className="size-4 shrink-0 rounded border border-dashed border-black" style={{ background:TENTATIVE_COLOR }} />
+                  <span><b>Предварительная дата</b><br />Можно без времени. Бригада не назначается.</span>
+                </label>
+              ) : null}
+              <fieldset className="grid gap-2" hidden={!!draft.tentative} style={draft.tentative ? { display:"none" } : undefined}>
                 <legend className="text-sm font-bold">Проект</legend>
                 <input
                   value={query}
