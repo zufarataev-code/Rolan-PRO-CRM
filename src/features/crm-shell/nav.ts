@@ -1,3 +1,4 @@
+import { OFFICE_ROUTES } from "./section-routes";
 import type { LucideIcon } from "lucide-react";
 import { FIELD_GROUPS, FIELD_SECTIONS, fieldFrame, isFieldRole, type FieldRole } from "./field-sections";
 import {
@@ -158,6 +159,7 @@ export const CRM_LEGACY_SECTIONS = [...ALL_ITEMS.filter((item) => item.section),
 /** The working CRM address for a section; null when there is no such section or this role may not open it. */
 export function crmSectionSrc(key: string, role: "owner" | "manager" | "installer" | "measurer") {
   if (isFieldRole(role)) return fieldFrame(role, `/crm/section/${key}`);
+  if (Object.hasOwn(OFFICE_ROUTES, key) || key === "newProject" || key in Object.prototype) return null;
   const kept = KEPT[key] ?? KEPT_OWNER[key];
   const item = kept ? { title: kept, ownerOnly: Boolean(KEPT_OWNER[key]) } : ALL_ITEMS.find((entry) => entry.section === key);
   if (!item || (item.ownerOnly && role !== "owner")) return null;
@@ -244,6 +246,7 @@ export function crmMoneyFrame(pathname: string, role: "owner" | "manager" | "ins
 /** Sections with a screen of their own in /crm: an old address or bookmark opens the new one. */
 export function crmSectionMoved(key: string, role: "owner" | "manager" | "installer" | "measurer"): { title: string; href: string } | null {
   if (isFieldRole(role)) return null;
+  if (Object.hasOwn(OFFICE_ROUTES, key)) return { title: KEPT[key] ?? "Почта", href: OFFICE_ROUTES[key] };
   if (key === "team") return { title: "Команда", href: "/crm/team" };
   if (role !== "owner") return null;
   if (key === "accounting") return { title: "Деньги", href: "/crm/money?tab=operations" };

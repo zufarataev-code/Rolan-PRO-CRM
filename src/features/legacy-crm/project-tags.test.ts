@@ -45,8 +45,8 @@ test("the list, the kanban card and the filter carry the tags", () => {
   assert.match(html, /if \(state\.projectTagFilter && !\(o\.statusTags \|\| \[\]\)\.includes\(state\.projectTagFilter\)\) return false;/);
 });
 
-test("the project cabinet and the new /crm cards show the tags", () => {
-  assert.match(readFileSync("private/legacy/project-cabinet.js", "utf8"), /<div data-cabinet-tags>\$\{projectTagsHtml\(o\)\}<\/div>/);
+test("the shared project card and the new /crm cards show the tags", () => {
+  assert.match(readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8"), /function projectReferenceHeaderHtml[\s\S]*?projectTagsHtml\(o\)/);
   assert.match(readFileSync("private/legacy/crm-shell-models.js", "utf8"), /tags: \(Array\.isArray\(o\.statusTags\)/);
   assert.match(readFileSync("src/features/crm-shell/project-card.tsx", "utf8"), /data-project-tags/);
 });

@@ -1150,21 +1150,21 @@ ${UI} .orders-command-head {
 }
 /* Named role dashboards use the same continuous panorama as the office home. */
 ${FIELD_SHELL} .field-day-hero {
-  background-color: #014248 !important;
-  background-image: linear-gradient(160deg, #014248, #012428) !important;
-  border-block-start-color: #68d9b9;
+  background-color: var(--rp-panel, var(--lg-panel)) !important;
+  background-image: none !important;
+  border-block-start-color: var(--rp-line, var(--lg-line));
   border-radius: 2px;
-  color: #eaf7f1 !important;
+  color: var(--rp-ink, var(--lg-text)) !important;
 }
 ${FIELD_SHELL} .field-section-head > :is(h3,button) {
   background: var(--lg-input);
   border-radius: 2px;
   padding: 3px 7px;
 }
-${UI} .orders-command-head :is(h1,h2,h3,p,small,.orders-command-subtitle,.orders-command-title),
+${UI} .orders-command-head :is(h1,h2,h3,p,small,.orders-command-subtitle,.orders-command-title) { color: #eaf7f1 !important; -webkit-text-fill-color: #eaf7f1 !important; }
 ${FIELD_SHELL} .field-day-hero > :is(h2,p,.field-day-overline) {
-  color: #eaf7f1 !important;
-  -webkit-text-fill-color: #eaf7f1 !important;
+  color: var(--rp-ink, var(--lg-text)) !important;
+  -webkit-text-fill-color: var(--rp-ink, var(--lg-text)) !important;
 }
 ${FIELD_SHELL} .app-content :is(.field-task-card,.field-metric-strip) {
   background: var(--coast-panel);

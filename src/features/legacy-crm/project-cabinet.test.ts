@@ -59,7 +59,7 @@ function load(order: Row, role = 'owner', flag = '1') {
     uid: () => 'm1',
     save: () => calls.push('save'), render: () => calls.push('render'), renderNow: () => calls.push('renderNow'), preservePositionForNextRender: () => undefined,
   });
-  const start = html.indexOf('function projectCabinetEnabled(');
+  const start = html.indexOf('function projectCabinetEntryBar(');
   assert.ok(start > 0, 'cabinet module is composed into the legacy page');
   // The cabinet's functions are appended last, right before the boot anchor.
   vm.runInContext(html.slice(start, html.indexOf('// ---------- BOOT ----------', start)), context);
@@ -79,18 +79,17 @@ function order(): Row {
   };
 }
 
-test('the working card has no second set of rings on top — only a link to the overview (Owner, 2026-11-22)', () => {
+test('one working card even with the old local preference', () => {
   const o = order();
   const { context } = load(o, 'owner', '');
-  assert.equal(context.projectCabinetEnabled({ role: 'owner' }), false, 'the full view replaces the card only by the owner\'s choice');
-  assert.equal(load(o, 'owner', '1').context.projectCabinetEnabled({ role: 'owner' }), true);
+  assert.equal(load(o, 'owner', '1').context.projectCabinetEnabled, undefined);
   assert.ok(context.projectCabinetEntryBar(o, { role: 'manager' }).includes('Редактировать проект'), 'a manager gets the edit button');
   assert.equal(context.projectCabinetEntryBar(o, { role: 'installer' }), '');
   const strip = context.projectCabinetEntryBar(o, { role: 'owner' });
   assert.ok(strip.includes('Редактировать проект'));
   assert.ok(!strip.includes('этапов пройдено'), 'no rings above the working card');
   assert.ok(!strip.includes('Фото объекта'), 'no tour above the working card');
-  assert.ok(strip.includes('projectCabinetToggle(true)'), 'one link opens the overview');
+  assert.doesNotMatch(strip, /projectCabinetToggle|Обзор проекта/);
 });
 
 test('stages, services, windows and money come from the working CRM functions', () => {
@@ -140,15 +139,12 @@ test('each service has its own ring, and incomplete sizes stay on the service ca
   assert.match(css, /\.rpc \.order-clean-stage-btn:not\(\.current\)\{background:#0d2821/);
 });
 
-test('the page keeps the working next step and marks a window on a photo', () => {
+test('mark a window on a photo inside the working card without another copy of the funnel', () => {
   const o = order();
   const { context, calls } = load(o);
   const page = context.projectCabinetHtml(o, { name: 'Michael' }, { role: 'owner' }, { canSeeMoney: true, canManage: true });
-  assert.ok(page.includes("openInstallPlan('o1')"));
-  assert.ok(page.includes('stage3()'), 'the full view shows the card\'s stage buttons with their actions');
-  assert.ok(page.includes("projectCabinetOpenWorkspace('payment')") && !page.includes("projectCardOpenWorkspace('payment')"));
-  context.projectCabinetOpenWorkspace('payment');
-  assert.deepEqual(calls.slice(-2), ['renderNow', 'workspace:payment'], 'a card-only window opens on the working card');
+  assert.doesNotMatch(page, /stage3|openInstallPlan|projectCabinetOpenWorkspace/);
+  assert.match(page, /Тур по объекту/);
   assert.ok(page.includes('$400'));
   context.projectCabinetPickWindow('r1|w1');
   context.projectCabinetPhotoTap({ clientX: 150, clientY: 50, currentTarget: { getBoundingClientRect: () => ({ left: 100, top: 0, width: 200, height: 100 }) } }, 'o1', 'p1');
@@ -161,18 +157,14 @@ test('the page keeps the working next step and marks a window on a photo', () =>
   assert.equal(o.photos[0].marks[0].x, 50);
 });
 
-test('the optional owner overview has a direct return, the same tracker and guarded owner finance', () => {
+test('owner progress stays inside Files, without a second tracker or finances', () => {
   const o = order();
   const { context } = load(o);
-  context.projectTouchTrackerHtml = (_o: Row, _c: Row, u: Row, money: boolean) => ['owner','manager'].includes(u.role) ? `tracker; money=${money}` : '';
+  context.projectTouchTrackerHtml = () => 'tracker-fixture';
   context.projectOwnerFinanceHtml = () => 'owner-finance-fixture';
-  const ownerPage = context.projectCabinetHtml(o, {}, { role:'owner' }, { canSeeMoney:true, canManage:true });
-  assert.match(ownerPage, /projectCabinetToggle\(false\).*Рабочая карточка/);
-  assert.match(ownerPage, /tracker; money=true/);
-  assert.match(ownerPage, /owner-finance-fixture/);
-  const managerPage = context.projectCabinetHtml(o, {}, { role:'manager' }, { canSeeMoney:true, canManage:true });
-  assert.doesNotMatch(managerPage, /owner-finance-fixture/);
-  const hiddenPage = context.projectCabinetHtml(o, {}, { role:'owner' }, { canSeeMoney:false, canManage:true });
-  assert.doesNotMatch(hiddenPage, /owner-finance-fixture/);
-  assert.match(hiddenPage, /tracker; money=false/);
+  const page = context.projectCabinetHtml(o, {}, { role:'owner' }, { canSeeMoney:true, canManage:true });
+  assert.doesNotMatch(page, /projectCabinetToggle|tracker-fixture|owner-finance-fixture/);
+  const source = readFileSync("private/legacy/production-stages.js", "utf8");
+  assert.match(source, /u\?\.role === 'owner' && typeof projectCabinetHtml === 'function'/);
+  assert.match(source, /Ход работ и разметка фото/);
 });

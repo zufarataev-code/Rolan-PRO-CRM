@@ -72,7 +72,7 @@ test("the visit on the card is the coming one, not the electrician who was there
 test("the next step and the work order name the same visit as the card", () => {
   assert.match(fn(html, "orderPrimaryNextAction"), /projectNextInstallPlan\(/);
   assert.match(fn(html, "renderWorkOrderHtml"), /projectNextInstallPlan\(/);
-  assert.match(cabinet, /<section class="rpc-card project-command-hero">\$\{projectPassHtml\(o, c\)\}/, "the overview opens with the same card");
+  assert.match(fn(html, "projectReferenceHeaderHtml"), /projectPassHtml\(o, c, \{ showVisit: false, stageHue \}\)/);
   assert.match(fn(html, "renderProjectCommandHeader"), /\$\{projectPassHtml\(o, c, \{ showVisit: !office \}\)\}\s*\$\{notices\.trim\(\)/, "the card first, then what is missing");
 });
 

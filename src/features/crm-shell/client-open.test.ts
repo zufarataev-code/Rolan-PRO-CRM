@@ -34,8 +34,12 @@ test("the clients page opens the edit window from the card and from the name", (
   const page = readFileSync("app/crm/clients/page.tsx", "utf8");
   assert.match(page, /onClick=\{openCard\}/);
   assert.match(page, /onClick=\{\(\) => onOpen\(client\)\}/);
-  assert.match(page, /router\.push\(LEGACY_CLIENTS\)/);
-  assert.match(page, /win\.openClientContactProfile\?\.\(client\.id\)/);
+  assert.doesNotMatch(page, /\/crm\/section\/clients/);
+  assert.match(page, /openWorkingDialog\(\{ section: "clients", id: client.id, reload \}\)/);
+  const frame = readFileSync("src/features/crm-shell/working-frame.tsx", "utf8");
+  assert.match(frame, /clientEditorReady\(win, dialog.id\)/);
+  assert.match(frame, /win\.openClientContactProfile!\(dialog.id\)/);
+  assert.match(frame, /win\.openClientModal!\(\)/);
 });
 
 test("search results close on a tap outside, when the window loses focus and on another screen", () => {

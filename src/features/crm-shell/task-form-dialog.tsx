@@ -1,5 +1,7 @@
 "use client";
 
+import { crmPortalHost } from "./dialog-surface";
+
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 
@@ -173,8 +175,7 @@ export function TaskFormDialog({
     }
   };
 
-  const dark = typeof document !== "undefined" && document.documentElement.getAttribute("data-rp-crm-theme") === "emerald";
-  const host = typeof document !== "undefined" ? document.querySelector(".rp-crm") ?? document.body : null;
+  const host = typeof document !== "undefined" ? crmPortalHost() : null;
   if (!host) return null;
   return createPortal(
     <div
@@ -189,9 +190,9 @@ export function TaskFormDialog({
       <form
         className="crm-task-dialog-panel flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-t-[10px] border shadow-xl sm:rounded-[10px]"
         style={{
-          background: dark ? "#0f3d30" : "#ffffff",
-          color: dark ? "#f7fffb" : "#002e32",
-          borderColor: dark ? "#8fd0b4" : "#d2e3da",
+          background: "var(--rp-panel)",
+          color: "var(--rp-ink)",
+          borderColor: "var(--rp-line)",
         }}
         onClick={(event) => event.stopPropagation()}
         onSubmit={(event) => void submit(event)}
@@ -289,7 +290,7 @@ export function TaskFormDialog({
           <button
             type="submit"
             className="min-h-11 w-full rounded-lg px-4 text-sm font-bold"
-            style={{ background: dark ? "#0b6b4e" : "#004d4f", color: dark ? "#f7fffb" : "#f7f8f9" }}
+            style={{ background: "var(--rp-action)", color: "var(--rp-on-action)" }}
             disabled={busy || !draft}
           >
             {busy ? "Сохраняю…" : "Сохранить задачу"}

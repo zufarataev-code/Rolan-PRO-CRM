@@ -1,3 +1,4 @@
+import { OFFICE_ROUTES as REDRAWN } from "../crm-shell/section-routes";
 /**
  * One entrance for the office (owner, 2026-12-02).
  *
@@ -35,9 +36,6 @@ export function fieldEntryHtml(paths: Record<string, string>) {
 </script>`;
 }
 
-/** Sections the new frame has redrawn: their own page, not /crm/section/<key>. */
-const REDRAWN: Record<string, string> = { orders: "/crm/projects", leads: "/crm/leads", calendar: "/crm/calendar", clients: "/crm/clients", tasks: "/crm/tasks" };
-
 /** Addresses the working CRM opens without #/section/. */
 const OWN: Record<string, string> = { "#/service-pricing": "/crm/section/servicePricing", "#/installer-operations": "/crm/section/installerOps" };
 
@@ -50,7 +48,7 @@ export function singleEntryTarget(hash: string, sections: readonly string[]): st
   if (order) return `/crm/projects/${order[1]}`;
   const section = /^#\/section\/([A-Za-z0-9_-]+)$/.exec(value);
   if (section) {
-    if (REDRAWN[section[1]]) return REDRAWN[section[1]];
+    if (Object.hasOwn(REDRAWN, section[1])) return REDRAWN[section[1]];
     if (sections.includes(section[1])) return `/crm/section/${section[1]}`;
   }
   return null;
@@ -74,7 +72,7 @@ export function singleEntryHtml(sections: readonly string[]) {
     if (hash === '' || hash === '#' || hash === '#/') target = '/crm';
     else if (OWN[hash]) target = OWN[hash];
     else if (order) target = '/crm/projects/' + order[1];
-    else if (section && REDRAWN[section[1]]) target = REDRAWN[section[1]];
+    else if (section && Object.hasOwn(REDRAWN, section[1])) target = REDRAWN[section[1]];
     else if (section && sections.includes(section[1])) target = '/crm/section/' + section[1];
     if (target) window.location.replace(target);
   } catch (error) { /* stay in the working CRM */ }
@@ -112,11 +110,11 @@ export function directProjectExitHtml(sections: readonly string[]) {
         if (view === undefined || view === 'orders') return '/crm/projects';
         if (view === 'orderDetails') return null;
         if (view === 'dashboard') return '/crm';
-        if (REDRAWN[view]) return REDRAWN[view];
+        if (Object.hasOwn(REDRAWN, view)) return REDRAWN[view];
         return sections.includes(view) ? '/crm/section/' + view : null;
       }
       if (OWN[hash]) return OWN[hash];
-      if (section && REDRAWN[section[1]]) return REDRAWN[section[1]];
+      if (section && Object.hasOwn(REDRAWN, section[1])) return REDRAWN[section[1]];
       if (section && sections.includes(section[1])) return '/crm/section/' + section[1];
       return null;
     };

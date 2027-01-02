@@ -2,14 +2,12 @@
 
 import { useState } from "react";
 import { PhoneIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { clientEditorReady, type ClientEditWindow } from "@/features/crm-shell/client-open";
 import { LeadCallButton, type LeadCallMode } from "@/features/crm-shell/lead-call";
 import { telHref } from "@/features/crm-shell/task-links";
-import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
+import { openWorkingDialog } from "@/features/crm-shell/working-frame";
 
 /**
  * «Позвонить» on a task (Owner, 2026-12-19: «если написано позвонить клиенту, то тут уже логично нужно нажать»).
@@ -57,15 +55,6 @@ export function TaskCallButton({ leadId, phone, mode, strong }: { leadId: string
   );
 }
 
-/** The client's passport opens in the working «Клиенты» section, as from the clients list. */
 export function useOpenClient() {
-  const router = useRouter();
-  return (clientId: string) => {
-    router.push("/crm/section/clients");
-    void runInWorkingCrm<ClientEditWindow, void>(
-      (win) => clientEditorReady(win, clientId),
-      (win) => win.openClientContactProfile?.(clientId),
-      60000,
-    );
-  };
+  return (clientId: string) => openWorkingDialog({ section: "clients", id: clientId });
 }

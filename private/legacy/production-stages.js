@@ -2003,6 +2003,8 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
     // each direction as one tile; services are added and removed in its window.
     const tone = typeof rpDir === 'function' ? rpDir(direction.key) : null;
     const count = directionLines.length + direction.pending.length;
+    const fold = referenceCompact && manage && directions.length > 1 && count > 0;
+    const showRows = directionLines.some(line => line.key === state.projectCardSelection?.[o.id]);
     const open = `openProjectDirectionWindow('${o.id}','${jsQuote(direction.key)}')`;
     return `<section class="project-direction-card ${excluded?'excluded':''}" data-project-direction="${academyEsc(direction.key)}" style="--direction-color:${academyEsc(tone?.color || '#2563eb')}">
       <button type="button" class="project-direction-tile" onclick="${open}" aria-label="Открыть направление ${academyEsc(direction.title)}">
@@ -2011,7 +2013,9 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
         ${money ? `<span class="project-direction-tile-sum">${fmtMoneyCents(amount('price'))}</span>` : ''}
         <span class="project-direction-tile-arrow">›</span>
       </button>
+      ${fold ? `<details class="project-ref-schedule" data-direction-rows="${academyEsc(direction.key)}" ${showRows || state.openDirectionRows?.[o.id + ':' + direction.key] ? 'open' : ''} ontoggle="if(this.isConnected)(state.openDirectionRows ||= {})['${o.id}:' + this.dataset.directionRows]=this.open"><summary>Услуги и цены</summary>` : ''}
       <div class="project-direction-services">${directionLines.map(row).join('') + direction.pending.map(pendingRow).join('')}${!directionLines.length && !direction.pending.length ? `<button type="button" class="project-direction-line pending" onclick="${open}"><span>Услуг пока нет</span><span>добавить →</span></button>` : ''}</div>
+      ${fold ? '</details>' : ''}
     </section>`;
   }).join('');
   const recommendations = manage ? projectRecommendationsHtml(o) : '';
@@ -5752,7 +5756,9 @@ function projectReferenceFilesHtml(o, u) {
       return `<button type="button" class="btn-ghost text-left" data-project-file-id="${academyEsc(p.id)}" onclick="openPhotoLightbox('${oid}','${jsQuote(p.id)}')">${isImage ? `<img src="${academyEsc(preview)}" class="w-full h-24 object-cover rounded" alt="">` : `<span class="block">${isPdf?'PDF':p.kind==='video'?'▶ Видео':'Файл'}</span>`}<span class="block break-all">${academyEsc(p.name || 'Файл')}</span><small>${academyEsc(room?.name || 'Весь объект')}</small></button>`;
     }).join('')}</div>` : `<p class="text-xs">Файлов пока нет.</p>`}</div>`;
   }).join('');
-  return `<section data-project-files-gallery>${controls}${gallery}</section>`;
+  const progress = u?.role === 'owner' && typeof projectCabinetHtml === 'function'
+    ? `<details class="project-ref-schedule" ${state.projectProgressOpen === o.id ? 'open' : ''} ontoggle="if(this.isConnected)state.projectProgressOpen=this.open?'${oid}':''"><summary>Ход работ и разметка фото</summary>${projectCabinetHtml(o, getClient(o.clientId), u, { canManage: !projectEditLocked(o,u), canSeeMoney: orderUserCanSeeMoney(o,u) })}</details>` : '';
+  return `<section data-project-files-gallery>${controls}${progress}${gallery}</section>`;
 }
 function projectReferenceDocs(o, proposal, invoices, windows) {
   const proposalStatus = !proposal ? 'КП ещё не собрано' : ({Draft:'Черновик',Sent:'КП отправлено',Viewed:'Просмотр КП зафиксирован',Accepted:'Подписано','Deposit Paid':'Аванс получен','Paid in Full':'Оплачено'})[proposal.status] || proposal.status || 'Статус не указан';
@@ -5785,7 +5791,7 @@ function projectReferenceFeedHtml(o,c,u,ctx,{lines,windows,proposal,invoices,tot
   const selectedContent = tab === 'files' ? projectReferenceFilesHtml(o,u) : tab === 'documents' ? `<div class="project-ref-doc-groups">${docs.html}</div>`
     : tab === 'notes' ? (typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : '')
     : tab === 'calls' ? (typeof projectTouchTrackerHtml === 'function' ? projectTouchTrackerHtml(o,c,u,money,{showPulse:false}) : '')
-    : `<div class="project-ref-history-files">${projectFeedBtn('Фото и файлы', "projectCardOpenWorkspace('history')")}</div>${projectFeedHistoryHtml(o,u)}${projectReferenceLinkedTasksHtml(o,u)}`;
+    : `${projectFeedHistoryHtml(o,u)}${projectReferenceLinkedTasksHtml(o,u)}`;
   const serviceSection = showServices ? `<div class="project-feed-services project-ref-ledger" data-project-feed="services">
     <div class="project-feed-head project-ref-band" style="--ref-band:#22c55e"><h3>Состав проекта</h3>${projectSizesBarHtml(o,windows)}${money ? totalView.noteHtml : ''}</div>
     ${renderProjectCardServices(o,{money,economics:ctx.canSeeInternalEconomics,manage:canManage,referenceCompact:true})}</div>` : projectSizesBarHtml(o,windows);
@@ -9867,7 +9873,7 @@ function historyDone() {
   if (state.view === 'quickEntry') { quickEntryState().openId = ''; render(); return; }
   if (state.plainEditOrderId) {
     const oid = state.plainEditOrderId;
-    if (projectIsHistory(getOrder(oid)) && !orderIsHistoricalDraft(getOrder(oid))) { historyOpenFullCard(oid); return; }
+    if (!orderIsHistoricalDraft(getOrder(oid))) { historyOpenFullCard(oid); return; }
     state.plainEditOrderId = null;
     if (/\/edit\/?$/.test(location.hash) && history.replaceState) history.replaceState(null, '', `${location.pathname}${location.search}`);
   }
@@ -10619,6 +10625,30 @@ function historyClientFieldsHtml(o, client) {
       ${b2b ? `<label class="hist-f">Компания<input value="${academyEsc(client?.companyName || '')}" placeholder="Название компании" onchange="historySetClient('${o.id}','companyName',this.value)"></label>` : ''}
     </div>`;
 }
+// Use the calendar's permission-filtered event projection. A visit date has no
+// clock time. The original appointment remains editable even after a visit.
+function projectMeasureDatesHtml(o, edit = false) {
+  const events = typeof calendarEventsForOrder === 'function' ? calendarEventsForOrder(o, 'measure') : [];
+  const dates = new Map();
+  const add = (value, actual) => {
+    if (!value) return;
+    const parts = /^\d{4}-\d{2}-\d{2}$/.test(value) ? { date: value } : officeWallParts(value);
+    if (!parts.date) return;
+    const clock = actual || !parts.time ? '' : ' ' + parts.time;
+    const label = parts.date.split('-').reverse().join('.') + clock;
+    dates.set(`${actual}:${label}`, `<span>${actual ? 'Замер · факт' : 'Замер · план'} <b>${academyEsc(label)}</b></span>`);
+  };
+  for (const event of events) add(event.dt, event.historicalActual === true);
+  if (o.measurementAt) add(o.measurementAt, false);
+  if (o.historicalMeasurementDate) add(o.historicalMeasurementDate, true);
+  const noVisit = typeof orderClosedWithoutMeasure === 'function' && orderClosedWithoutMeasure(o);
+  if (noVisit && !dates.size) return '<span>Размеры от клиента · без выезда</span>';
+  const change = edit && !noVisit && (o.measurementAt || !dates.size)
+    ? `<button type="button" class="hist-link" onclick="scheduleMeasurementPrompt('${jsQuote(o.id)}')">${o.measurementAt ? 'Изменить назначение' : 'Назначить замер'}</button>` : '';
+  if (!dates.size && !change) return '';
+  return `<div class="project-ref-mini" data-measure-dates>${Array.from(dates.values()).join('')}${change}</div>`;
+}
+
 function renderHistoryEntryCard(o) {
   const owner = currentUser()?.role === 'owner';
   const client = getClient(o.clientId);
@@ -10729,12 +10759,13 @@ function renderHistoryEntryCard(o) {
   const paidShown = draft ? historyDraftPaid(o) : recordedPayments.length ? recordedPayments.reduce((sum,p) => sum + (Number(p.amount) || 0),0) : (Number(o.paid) || 0);
   const issues = draft && editable && typeof projectQuickCompletionIssues === 'function' ? projectQuickCompletionIssues(o) : [];
   const liveEdit = historyLiveEdit(o);
+  const measurement = projectMeasureDatesHtml(o, liveEdit && editable && !closed);
   // Owner, 2026-12-20: «карточка проекта отличается от этапов CRM, мы вообще не применяем овальные окна (поля)… тени».
   // The entry card wears the stage card's own parts: the header panel (kicker «Проект R-…», the client's name,
   // three fact cells) and the same panels below it; the client's fields get their own panel.
   return `<div class="hist-card" data-history-card="${o.id}">
     <div class="hist-hero project-command-hero" data-hist-hero>
-      <div class="project-command-kicker hist-kicker">Проект ${academyEsc(o.number || '')} · ${closed ? 'выполнен' : 'ввод задним числом'} · без этапов · клиенту ничего не уходит</div>
+      <div class="project-command-kicker hist-kicker">Проект ${academyEsc(o.number || '')} · ${liveEdit ? 'редактирование проекта' : (closed ? 'выполнен' : 'ввод задним числом') + ' · без этапов'} · клиенту ничего не уходит</div>
       <h1 class="project-command-title hist-title">${academyEsc(client?.name && client.name !== 'Новый клиент' ? client.name : 'Без клиента')}</h1>
       ${address ? `<div class="project-command-meta">${academyEsc(address)}</div>` : ''}
       <div class="project-command-facts hist-facts">
@@ -10745,7 +10776,8 @@ function renderHistoryEntryCard(o) {
         <div class="project-command-fact hist-fact" data-hist-film-summary><span>Плёнка услуг</span><strong>${filmNames.length ? academyEsc(filmNames.join(' · ')) : 'Не указана'}</strong></div>
       </div>
     </div>
-    ${owner && !draft ? projectOwnerFinanceHtml(o, currentUser(), { historical: true }) : ''}
+    <div class="hist-edit-body">
+    <div class="hist-edit-main" data-workspace-scroll>
     ${o.quickEntry && editable ? `<section class="hist-sec" data-hist-client-sec>
       <h4>Клиент</h4>
       ${historyClientFieldsHtml(o, client)}
@@ -10770,25 +10802,38 @@ function renderHistoryEntryCard(o) {
     </section>
 
     <section class="hist-sec">
-      <h4><span class="hist-num">2</span>Кто вёл</h4>
+      <h4><span class="hist-num">2</span>Команда и замер</h4>
       <div class="hist-g2">
         <label class="hist-f">Менеджер<select ${dis} onchange="historySetField('${o.id}','managerId',this.value)"><option value="">—</option>${managers.map(user => `<option value="${user.id}" ${o.managerId === user.id ? 'selected' : ''}>${academyEsc(user.name)}</option>`).join('')}</select></label>
         <label class="hist-f">Замерщик<select ${dis} onchange="historySetField('${o.id}','measurerId',this.value)"><option value="">—</option>${measurers.map(user => `<option value="${user.id}" ${o.measurerId === user.id ? 'selected' : ''}>${academyEsc(user.name)}</option>`).join('')}</select></label>
       </div>
-      ${o.measurerId ? `<div class="hist-g2"><label class="hist-f">Дата замера<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${historyDateValue(o.historicalMeasurementDate)}" onchange="if(historyDateOk(this))historySetField('${o.id}','measurementDate',this.value)"></label><span></span></div>` : ''}
+      ${measurement}
+      ${(o.historicalMeasurementDate || (o.measurerId && !liveEdit && !measurement)) ? `<div class="hist-g2"><label class="hist-f">Дата замера · факт<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${historyDateValue(o.historicalMeasurementDate)}" onchange="if(historyDateOk(this))historySetField('${o.id}','measurementDate',this.value)"></label><span></span></div>` : ''}
     </section>
 
+    </div>
+    <div class="hist-edit-detail" data-workspace-scroll>
     <section class="hist-sec">
-      <h4><span class="hist-num">3</span>Услуги</h4>
+      <h4><span class="hist-num">3</span>Направления и услуги
+        ${editable && rows.some(row => row.type === 'windows') ? `<button type="button" class="hist-add" onclick="openManagerMeasureModal('${o.id}', { historyEntry: true })">Все размеры</button>` : ''}</h4>
       ${typeof claimProjectBarHtml === 'function' ? claimProjectBarHtml(o) : ''}
       ${editable && typeof claimCanManage === 'function' && claimCanManage() ? `<div class="hist-add-row"><button type="button" class="hist-add" data-hist-add-claim onclick="claimOpenCreate('${o.id}',true)">+ Рекламация</button></div>` : ''}
       ${typeof projectFilmBarHtml === 'function' ? projectFilmBarHtml(o, projectFilmScopes(o), editable) : ''}
       ${projectCrew}
-      ${rows.length ? rows.map(serviceBlock).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу ниже или внесите размеры.</div>'}
       ${editable ? `<div class="hist-add-row" data-hist-add-measures><button type="button" class="hist-add hist-add-measures" onclick="historyAddMeasuredService('${o.id}')">📐 Добавить замеры</button><button type="button" class="hist-add" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга</button><button type="button" class="hist-add" onclick="historyAddSiliconeService('${o.id}')">+ Силикон</button></div>
       <div class="hist-muted">Есть замеры — «Добавить замеры»: ширина и высота каждого окна, квадратура посчитается сама, плёнка спишется точно. Замеров нет — «+ Услуга» и впишите общую квадратуру.</div>` : ''}
+      ${rows.length ? rows.map((row,index) => {
+        if (!liveEdit) return serviceBlock(row,index);
+        const key = jsQuote(row.key);
+        const expanded = state.editService?.oid === o.id && state.editService.key === row.key;
+        const initial = row.type === 'quick' && !Number(row.qty);
+        return `<details class="hist-edit-service" ${expanded || initial ? 'open' : ''} ontoggle="if(this.isConnected){if(this.open)state.editService={oid:'${o.id}',key:'${key}'};else if(state.editService?.key==='${key}')state.editService=null}">
+          <summary>${row.serviceType ? academyEsc(directionTitle(row.serviceType)) + ' · ' : ''}${academyEsc(row.name || 'Услуга')} <b>${fmtMoney(row.price)}</b></summary>
+          ${serviceBlock(row,index)}</details>`;
+      }).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу или внесите размеры.</div>'}
     </section>
 
+    ${liveEdit ? '<details class="hist-edit-extra" data-edit-section="crew"><summary>Исполнители, часы и дорога</summary>' : ''}
     ${typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
 
     ${(() => { const crewIds = [...new Set(rows.flatMap(row => row.installerIds || []))]; return crewIds.length ? `<section class="hist-sec" data-hist-hours>
@@ -10798,6 +10843,7 @@ function renderHistoryEntryCard(o) {
     </section>` : ''; })()}
     ${typeof projectTravelCompensationHtml === 'function' ? projectTravelCompensationHtml(o, [...new Set(rows.flatMap(row => row.installerIds || []))]) : ''}
 
+    ${liveEdit ? '</details><details class="hist-edit-extra" data-edit-section="payment"><summary>Оплата и расходы</summary>' : ''}
     <section class="hist-sec">
       <h4><span class="hist-num">4</span>Оплата</h4>
       <div class="hist-g2">
@@ -10815,6 +10861,10 @@ function renderHistoryEntryCard(o) {
     ${owner || historyServiceCostEditable(o) ? historyExpensesSectionHtml(o, rows, filmUse, 5) : ''}
 
     ${owner ? historyEconomicsHtml(o, editable) : ''}
+    ${owner && !draft ? projectOwnerFinanceHtml(o, currentUser(), { historical: !liveEdit }) : ''}
+    ${liveEdit ? '</details>' : ''}
+    </div></div>
+    <div class="hist-edit-controls">
 
     ${draft && editable ? `<div class="hist-todo ${issues.length ? '' : 'ok'}" data-hist-todo>${issues.length
       ? `Чтобы добавить проект, осталось: ${academyEsc(issues.join(', '))}.`
@@ -10828,6 +10878,7 @@ function renderHistoryEntryCard(o) {
         : draft && editable
         ? `<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button><button type="button" class="btn-primary" data-hist-add onclick="historyAddProject('${o.id}')">✓ Добавить проект</button>`
         : `${!closed && editable ? `<button type="button" class="hist-link" onclick="historyMarkDone('${o.id}')">Выполнен, но оплачен не весь</button>` : ''}<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button>${editable && owner && !draft && !(o.status === 'completed' && Number(o.paid) >= orderRevenue(o) - 0.5) ? `<button type="button" class="btn-primary" data-hist-finish onclick="historyFinish('${o.id}')">✓ Готово: смонтировано и оплачено</button>` : ''}`}</div>
+    </div>
     </div>
   </div>`;
 }

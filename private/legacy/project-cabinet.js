@@ -1,31 +1,4 @@
-// «Кабинет проекта» — пробный вид карточки Project (Owner, 2026-11-17).
-//
-// Composed into the legacy page by composeProductionHtml(), so only top-level
-// functions live here. The cabinet reads the same Project and calls the same
-// helpers as the working card (projectLines, orderRevenue, orderPaidTotal,
-// orderPrimaryNextAction, projectSetServiceProgress): no second calculation.
-// Owner, 2026-11-17 (evening): the cabinet must be visible on the project
-// card itself, not behind a trial button. So the owner's working card now
-// opens with the cabinet's rings and the tour above it; every function of the
-// working card stays below, untouched. «Весь кабинет» opens the full view on
-// that device (kept in localStorage, not in the workspace).
-
-function projectCabinetEnabled(u) {
-  if (!u || u.role !== 'owner') return false;
-  try { return localStorage.getItem('rp_project_cabinet') === '1'; } catch (error) { return false; }
-}
-
-function projectCabinetToggle(on) {
-  try {
-    if (on) localStorage.setItem('rp_project_cabinet', '1');
-    else localStorage.removeItem('rp_project_cabinet');
-  } catch (error) { /* private mode: the full view simply stays off */ }
-  render();
-}
-
-/** Above the owner's working card (Owner, 2026-11-22: «новый дизайн поверх старого — зачем?»):
- * no second set of rings and no tour on top of the card any more — only a light
- * link to the overview. Nothing is computed here, so the card opens faster. */
+// Project actions and owner progress tools within the shared project card.
 function projectCabinetEntryBar(o, u) {
   if (!o || !u) return '';
   // Managers get the edit button too (the window checks the lock itself).
@@ -34,7 +7,7 @@ function projectCabinetEntryBar(o, u) {
   const fresh = o.clientId ? `<button type="button" class="btn-ghost text-sm" data-new-project-for-client onclick="projectNewForClient('${jsQuote(o.clientId)}')">＋ Новый проект<span class="project-entry-long"> для этого клиента</span></button>` : '';
   if (u.role === 'manager') return (typeof orderUserCanSeeMoney !== 'function' || orderUserCanSeeMoney(o, u)) ? `<div class="project-entry-bar">${fresh}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>` : '';
   if (u.role !== 'owner') return '';
-  return `<div class="project-entry-bar"><button type="button" class="btn-ghost text-sm" onclick="projectCabinetToggle(true)">Обзор проекта</button>${fresh}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>`;
+  return `<div class="project-entry-bar">${fresh}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>`;
 }
 /** The short new-project form of /crm, with this client already chosen (no second client card). */
 function projectNewForClient(clientId) {
@@ -104,13 +77,6 @@ function projectCabinetModel(o, c, u, opts = {}) {
 }
 
 /** A stage whose window lives on the working card: switch to the card, then open it there. */
-function projectCabinetOpenWorkspace(key) {
-  try { localStorage.removeItem('rp_project_cabinet'); } catch (error) { /* nothing to remember in private mode */ }
-  // The window is built from the card's own DOM, so the card must be painted first.
-  renderNow();
-  return projectCardOpenWorkspace(key);
-}
-
 function projectCabinetRing(pct, title, sub, color, note = '') {
   const length = 2 * Math.PI * 27;
   const value = Math.max(0, Math.min(100, Number(pct) || 0));
@@ -353,12 +319,7 @@ function projectCabinetHtml(o, c, u, opts = {}) {
   const model = projectCabinetModel(o, c, u, opts);
   const canManage = !!opts.canManage;
   const oid = jsQuote(o.id);
-  const address = orderAddress(o, c);
-  // Owner, 2026-12-17: the distance to the site is counted by itself when the project is opened.
-  if (canManage && typeof projectEnsureDistance === 'function') projectEnsureDistance(o);
-  const miles = Number(o.distanceKm) > 0 && (!o.distanceFor || o.distanceFor === address) ? Math.round(Number(o.distanceKm) / 1.609) : 0;
   const labels = { planned: ['wait', 'в плане'], in_progress: ['prog', 'в работе'], done: ['done', 'готово'] };
-  const primary = model.primary;
   const works = model.lines.map(line => {
     const label = labels[line.status] || labels.planned;
     const when = line.installationAt ? fmtDate(line.installationAt) : 'дата не назначена';
@@ -374,19 +335,6 @@ function projectCabinetHtml(o, c, u, opts = {}) {
     </div>`;
   }).join('');
   return `${projectCabinetCss()}<div class="rpc">
-    <header class="rpc-passbar">
-      <button type="button" class="rpc-btn small ghost" onclick="state.view='orders'; location.hash=''; render();">← Проекты</button>
-      <span class="rpc-chip">${academyEsc(statusLabel(o.status))}</span>
-      ${miles ? `<span class="rpc-chip">${miles} миль от офиса</span>` : ''}
-      <button type="button" class="rpc-btn small ghost" onclick="projectCabinetToggle(false)">Рабочая карточка</button>
-      <button type="button" class="rpc-btn small" onclick="projectEditStart('${oid}')">✏️ Редактировать<span class="project-entry-long"> проект</span></button>
-    </header>
-    <section class="rpc-card project-command-hero">${projectPassHtml(o, c)}
-      ${typeof projectTagsHtml === 'function' ? `<div data-cabinet-tags>${projectTagsHtml(o)}</div>` : ''}
-      ${model.canSeeMoney ? `<div class="project-command-facts"><div class="project-command-fact"><span>Сумма</span><strong>${fmtMoney(model.revenue)}</strong></div><div class="project-command-fact"><span>Метраж</span><strong>${model.sqft > 0 ? model.sqft.toFixed(2) + ' sq ft' : 'Нет замеров'}</strong></div>${u?.role === 'owner' && typeof projectOwnerFinanceHtml === 'function' ? projectOwnerFinanceHtml(o, u, { historical: typeof projectIsHistory === 'function' && projectIsHistory(o), compact: true }) : ''}</div>` : ''}
-    </section>
-    ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
-    ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o, c) : ''}
     <section class="rpc-rings" aria-label="Ход проекта по услугам">
       ${projectCabinetRing(model.stagePct, `${model.stageDone} из ${model.stageTotal}`, 'этапов пройдено', '#178a52')}
       ${model.lines.map(line => {
@@ -398,20 +346,10 @@ function projectCabinetHtml(o, c, u, opts = {}) {
       }).join('')}
       ${model.canSeeMoney ? projectCabinetRing(model.paidPct, fmtMoney(model.paid), `оплачено из ${fmtMoney(model.revenue)}`, '#7d4fc4') : projectCabinetRing(model.workPct, `${model.sqft.toFixed(0)} sq ft`, 'по замеру', '#7d4fc4')}
     </section>
-    <section class="rpc-card"><h2>Этапы проекта</h2>
-      ${model.stageHtml.split('projectCardOpenWorkspace(').join('projectCabinetOpenWorkspace(') || '<span class="rpc-note">Этапы недоступны.</span>'}
-      <p class="rpc-note">Та же линия этапов, что в обычной карточке: нажатие открывает окно этого шага.</p>
-    </section>
-    <section class="rpc-card"><h2>Следующий шаг</h2>
-      ${primary ? `<div class="rpc-next"><div style="flex:1;min-width:220px"><b>${primary.icon || ''} ${academyEsc(primary.title || '')}</b><span>${academyEsc(primary.sub || '')}</span></div>${primary.href && !primary.disabled ? `<a class="rpc-btn" href="${primary.href}" target="_blank" rel="noopener">${academyEsc(primary.title || 'Открыть')}</a>` : primary.onclick && !primary.disabled ? `<button type="button" class="rpc-btn" onclick="${primary.onclick}">${academyEsc(primary.title || 'Открыть')}</button>` : ''}</div>` : '<span class="rpc-note">Для этого проекта нет действия.</span>'}
-    </section>
     <section class="rpc-card"><h2>Услуги проекта</h2>
       ${works || '<p class="rpc-note">Услуги ещё не добавлены. Добавить их можно в обычной карточке.</p>'}
-      ${model.canSeeMoney && works && typeof projectTotalEditHtml === 'function' && !CLOSED_PROJECT_STATUSES.includes(o.status) ? `<div style="display:flex;justify-content:flex-end;border-top:1px solid var(--line);margin-top:6px;padding-top:10px" data-cabinet-total>${projectTotalEditHtml(o)}</div>` : ''}
     </section>
-    ${typeof projectTouchTrackerHtml === 'function' ? projectTouchTrackerHtml(o, c, u, model.canSeeMoney) : ''}
     ${projectCabinetTourHtml(o, model, canManage)}
-    <p class="rpc-note" style="text-align:center">Суммы, статусы и следующий шаг считают те же функции, что и в обычной карточке.</p>
   </div>`;
 }
 
@@ -494,7 +432,7 @@ function projectEditStart(oid) {
   // метраж, из которого будет начисляться зарплата, расходные составляющие». One plain card: the
   // entry card, with nothing sent to the client while it is open.
   closeModal();
-  state.projectCabinetBypass = oid;
+  state.historyLegacyForm = false;
   if (state.historyFullCard) delete state.historyFullCard[oid];
   state.plainEditOrderId = oid;
   state.view = 'orderDetails';
@@ -741,7 +679,6 @@ function projectEditorOpenService(oid, key) {
   const o = getOrder(oid);
   if (!o) return;
   closeModal();
-  state.projectCabinetBypass = oid; // the overview has no service editing — show the working card
   state.projectCardSelection = { ...(state.projectCardSelection || {}), [oid]: key };
   if (state.view !== 'orderDetails' || state.openOrderId !== oid) openOrder(oid);
   else render();

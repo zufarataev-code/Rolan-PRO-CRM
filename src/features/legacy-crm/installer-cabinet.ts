@@ -289,12 +289,12 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
   font-weight: 800 !important;
 }
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(button.btn-ghost, .installer-doc-actions button, .installer-shift-stop, .installer-more-row) {
-  background: #0d3a32 !important;
+  background: var(--rp-panel, #0d3a32) !important;
   background-image: none !important;
-  color: #F7FFFB !important;
-  -webkit-text-fill-color: #F7FFFB !important;
-  border: 1px solid #8FD0B4 !important;
-  box-shadow: 0 0 12px rgb(143 208 180 / .28) !important;
+  color: var(--rp-ink, #F7FFFB) !important;
+  -webkit-text-fill-color: var(--rp-ink, #F7FFFB) !important;
+  border: 1px solid var(--rp-edge, #8FD0B4) !important;
+  box-shadow: none !important;
 }
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-primary-action,
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-doc-actions button,

@@ -1,5 +1,7 @@
 "use client";
 
+import { crmPortalHost } from "./dialog-surface";
+
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -221,7 +223,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
       </Button>
       {open && typeof document !== "undefined" ? createPortal(
         <div className="rp-intake" role="presentation">
-          <form className="rp-intake-sheet" role="dialog" aria-label="Новый проект" noValidate onSubmit={(event) => void submit(event)}>
+          <form className="rp-intake-sheet" role="dialog" aria-modal="true" aria-label="Новый проект" noValidate onSubmit={(event) => void submit(event)}>
             <div className="rp-intake-scroll">
               <h2>Новый проект</h2>
               <p className="rp-intake-step">Клиент и контакт. После «Создать» откроются направления и их услуги.</p>
@@ -384,7 +386,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
             </div>
           </form>
         </div>,
-        document.body,
+        crmPortalHost(),
       ) : null}
     </>
   );

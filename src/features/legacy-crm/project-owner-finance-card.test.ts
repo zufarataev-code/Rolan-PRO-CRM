@@ -54,7 +54,7 @@ test('incomplete expenses and historical paid marker do not claim bank receipts 
 });
 test('same overview is present on the working and historical cards, not client documents', () => {
   assert.match(html,/internalEconomics && typeof projectOwnerFinanceHtml === 'function' \? projectOwnerFinanceHtml\(o, user, \{ historical: projectIsHistory\(o\), compact: true \}\)/);
-  assert.match(stages,/owner && !draft \? projectOwnerFinanceHtml\(o, currentUser\(\), \{ historical: true \}\)/);
+  assert.match(stages,/owner && !draft \? projectOwnerFinanceHtml\(o, currentUser\(\), \{ historical: !liveEdit \}\)/);
   assert.match(html,/html\[data-rp-crm-theme="emerald"\] \.rp-owner-finance/);
   assert.match(html,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 });

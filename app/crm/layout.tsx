@@ -8,6 +8,7 @@ import { calendarViewerKind } from "@/lib/auth/constants";
 import { getRequestSession } from "@/lib/auth/server";
 import { FIELD_CARD_COOKIE, fieldCabinet } from "@/features/crm-shell/field-cabinet";
 import { fieldMayOpen } from "@/features/crm-shell/field-sections";
+import { CRM_SURFACE_CSS } from "@/features/crm-shell/dialog-surface";
 import { CrmShell } from "@/features/crm-shell/shell";
 import { PERIOD_BAR_CSS } from "@/features/period-bar/period-bar-css";
 
@@ -38,6 +39,7 @@ export default async function CrmLayout({ children }: { children: ReactNode }) {
     <CrmShell role={kind} userName={session.user.full_name} preview={Boolean(session.preview)}>
       <link rel="preload" as="image" href="/brand/bg-ocean-1280.webp" media="(max-width: 1023px)" />
       <link rel="preload" as="image" href="/brand/bg-ocean-2560.webp" media="(min-width: 1024px)" />
+      <style dangerouslySetInnerHTML={{ __html: CRM_SURFACE_CSS }} />
       <style dangerouslySetInnerHTML={{ __html: PERIOD_BAR_CSS }} />
       {children}
     </CrmShell>

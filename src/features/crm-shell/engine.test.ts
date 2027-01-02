@@ -389,8 +389,12 @@ test("every old section in the new menu is one the working CRM agrees to open by
   const managerTitles = crmNavFor("manager").flatMap((group) => group.items).map((item) => item.title);
   assert.ok(!managerTitles.includes("Деньги") && !managerTitles.includes("Аналитика") && !managerTitles.includes("Настройки"));
   assert.ok(CRM_LEGACY_SECTIONS.some((item) => item.key === "orders"));
-  assert.equal(crmSectionSrc("leads", "manager")?.src, "/legacy-crm#/section/leads");
-  assert.equal(crmSectionSrc("calendar", "manager")?.src, "/legacy-crm#/section/calendar");
+  for (const role of ["owner", "manager"] as const) {
+    for (const section of ["leads", "calendar", "clients", "mail", "tasks", "orders"]) {
+      assert.equal(crmSectionSrc(section, role), null);
+      assert.equal(crmSectionMoved(section, role)?.href, "/crm/" + (section === "orders" ? "projects" : section));
+    }
+  }
   assert.equal(crmSectionSrc("servicePricing", "manager")?.src, "/legacy-crm#/service-pricing");
   assert.equal(crmSectionSrc("installerOps", "owner")?.src, "/legacy-crm#/installer-operations");
   assert.equal(crmSectionSrc("accounting", "manager"), null);

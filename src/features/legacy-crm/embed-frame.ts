@@ -1,3 +1,5 @@
+import { CRM_SURFACE_CSS } from "../crm-shell/dialog-surface";
+
 /**
  * The working CRM inside the frame of the new interface (/crm).
  *
@@ -22,6 +24,7 @@ const CARD = `${ON} .app-shell[data-view="orderDetails"]`;
 // The phone bar of the working CRM (phone-topbar.ts) is drawn with a stronger selector, so it is hidden once more
 // with the same strength: inside /crm it must not come back as a second bar under the shell's own one.
 export const EMBED_FRAME_CSS = `
+${CRM_SURFACE_CSS.replace(/^html/gm, 'html[data-rp-embed="1"]')}
 ${ON} .app-shell, ${ON} .app-shell.sidebar-collapsed { grid-template-columns: minmax(0, 1fr) !important; }
 ${ON} .app-sidebar,
 ${ON} .mobile-sidebar-scrim,
@@ -383,6 +386,36 @@ html[data-rp-embed="1"] body #app > .app-shell.role-installer .tech-sheet .cut-r
     max-width: 100% !important;
   }
 }
+
+html[data-rp-embed="1"][data-rp-dialog-only="1"],
+html[data-rp-embed="1"][data-rp-dialog-only="1"] body,
+html[data-rp-embed="1"][data-rp-dialog-only="1"] body #app { background:transparent !important; }
+html[data-rp-embed="1"][data-rp-dialog-only="1"] body #app > .app-shell { display:none !important; }
+/* Menus and editable panels use the same surface as the native dialogs. */
+html[data-rp-embed="1"] body #app :is(.project-more-menu-body,.hist-sec,.hist-edit-extra,.hist-edit-service,.hist-edit-controls,.project-estimate-kpi,.project-estimate-quick-card,.project-estimate-footer,.rpc-card,.installer-more,.installer-more-row,.iday-card),
+html[data-rp-embed="1"] body :is(.modal-content.workspace-modal,.order-workspace-modal-head,.order-workspace-modal-body:not(.hist-page),.estimate-pane .project-estimate-quick) {
+  background: var(--rp-panel) !important;
+  color: var(--rp-ink) !important;
+  border-color: var(--rp-line) !important;
+  color-scheme: var(--rp-scheme);
+}
+html[data-rp-embed="1"] body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.installer-more,.installer-more-row,.installer-profile-screen input,.installer-profile-screen select,.iday-card),
+html[data-rp-embed="1"] body #app :is(.hist-card,.estimate-dialog,.project-more-menu-body,.mm-cs-sketch) :is(select,textarea,input:not([type="checkbox"],[type="radio"],[type="range"])) {
+  background-color: var(--rp-control) !important;
+  color: var(--rp-ink) !important;
+  -webkit-text-fill-color: var(--rp-ink) !important;
+  border-color: var(--rp-edge) !important;
+  color-scheme: var(--rp-scheme);
+}
+html[data-rp-embed="1"] body #app :is(.project-estimate-quick-card,.project-estimate-kpi) > :is(span,small,strong:not([class*="text-"])),
+html[data-rp-embed="1"] body #app :is(.hist-edit-service,.hist-edit-extra) > summary,
+html[data-rp-embed="1"] body #app .project-more-menu-body button {
+  color: var(--rp-ink) !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+html[data-rp-embed="1"] body #app .mm-cs-sketch { flex-wrap: wrap; gap: .75rem; }
+html[data-rp-embed="1"] .mm-cs-sketch label { display: grid; gap: .35rem; max-width: 100%; }
+html[data-rp-embed="1"] .mm-cs-sketch select { min-height: 36px; max-width: 100%; }
 
 `;
 
