@@ -9,7 +9,7 @@ import {assertServerUsesTestDatabase} from './guard';
 
 // Phone measurement: quantity can be typed, a saved window stays in flow, photos retry, submit never sticks.
 const OUT = 'test-results/measure-qty-submit';
-const ART = '/opt/cursor/artifacts';
+const ART = process.env.E2E_ARTIFACTS_DIR || '/opt/cursor/artifacts';
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
 const OID = 'qty-phone';
 const mm = (inches: number) => Math.round(inches * 2540) / 100;

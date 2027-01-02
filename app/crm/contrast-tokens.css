@@ -72,6 +72,12 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-filter:not(.is-on) {
   -webkit-text-fill-color: #08372c !important;
 }
 
+/* The avatar keeps its green surface in both themes, including the camera fallback. */
+html[data-rp-crm-theme] .rp-crm header.rp-crm-topbar .rp-user-photo {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+
 /* Dark top bar: the name and role were dark green on #002024. */
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-user-text b,
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-user-photo-add,
